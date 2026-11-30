@@ -15,7 +15,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateVapidKeys, sendPush } from './webpush.mjs';
-import { cleanSettings, cleanSubscription, subId, messagesFor, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs } from './core.mjs';
+import { cleanSettings, cleanSubscription, subId, messagesFor, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs, othersNear } from './core.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(process.env.PUBLIC_DIR || path.join(HERE, '..', 'web'));
@@ -209,7 +209,15 @@ async function handler(req, res) {
         const norm = normalizeSubs([...subs.values()]);
         if (norm.changed) subs = new Map(norm.subs.map((x) => [x.id, x]));
         persist();
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, others: othersNear([...subs.values()], subs.get(id)).length });
+      }
+      if (p === '/api/prune') {
+        const me = subs.get(await subId(String(body.endpoint || '')));
+        if (!me) return json(res, 404, { error: 'Abo unbekannt' });
+        const drop = othersNear([...subs.values()], me);
+        for (const x of drop) subs.delete(x.id);
+        if (drop.length) persist();
+        return json(res, 200, { ok: true, removed: drop.length });
       }
       if (p === '/api/unsubscribe') { subs.delete(await subId(String(body.endpoint || ''))); persist(); return json(res, 200, { ok: true }); }
       if (p === '/api/test') {

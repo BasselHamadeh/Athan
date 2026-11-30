@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.8.1';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -68,6 +68,20 @@ const playAthan = (id) => player.play(id, { volume: S.volume, kind: 'athan', lim
 const soundFor = (prayer) => { const id = voiceFor(prayer); return id === 'custom' ? DEFAULTS.voice : id; };
 const pushSettings = () => ({ ...S, sound: { fajr: soundFor('fajr'), other: soundFor('dhuhr') } });
 
+// Beim Server anmelden. Meldet er weitere Athan-Apps in der Nähe (z. B. eine zweite, ältere Installation auf
+// demselben iPhone), kann der Nutzer sie mit „Nur dieses Gerät“ abmelden – sonst kämen Mitteilungen doppelt.
+let pushOthers = 0;
+async function sync() {
+  const r = await plat.syncPush(pushSettings());
+  if (r?.ok) { pushOthers = r.others || 0; renderDup(); }
+  return r;
+}
+function renderDup() {
+  const n = plat.isDesktop ? 0 : pushOthers;
+  $('#dupBox').hidden = !n;
+  if (n) $('#dupText').textContent = `Noch ${n === 1 ? 'eine weitere Athan-App' : `${n} weitere Athan-Apps`} in deiner Nähe ${n === 1 ? 'bekommt' : 'bekommen'} Mitteilungen. Kommen sie bei dir doppelt, ist das der Grund.`;
+}
+
 function toast(msg, ms = 2600) {
   const t = $('#toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
@@ -89,7 +103,7 @@ function commit(change = {}) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     if (plat.isDesktop) { plat.api('/api/settings', { method: 'PUT', body: S }).catch(() => toast('Speichern in der Windows-App fehlgeschlagen')); }
-    else if (plat.notifPermission() === 'granted') { plat.syncPush(pushSettings()).then(renderNotifyStatus).catch(() => {}).finally(refreshPushActive); }
+    else if (plat.notifPermission() === 'granted') { sync().then(renderNotifyStatus).catch(() => {}).finally(refreshPushActive); }
   }, 500);
 }
 
@@ -407,7 +421,7 @@ async function enableAll() {
   const p = await plat.requestNotifications();
   if (p === 'granted') {
     toast('Benachrichtigungen sind aktiv');
-    try { await plat.syncPush(pushSettings()); } catch {}
+    try { await sync(); } catch {}
     refreshPushActive();
   } else if (p === 'denied') toast('Benachrichtigungen wurden blockiert');
   renderPrompts(); renderNotifyStatus();
@@ -735,7 +749,7 @@ async function saveBark() {
 }
 async function barkTest(saved = false) {
   try {
-    const r = await plat.syncPush(pushSettings());
+    const r = await sync();
     if (!r?.ok) throw new Error(r?.reason);
     const t = await plat.testPush(0);
     if (!t) { toast('Bitte 10 Sekunden warten und noch einmal testen.', 4000); return; }
@@ -979,6 +993,11 @@ function bind() {
   $('#barkRemove').onclick = () => { commit({ bark: { key: '', critical: false } }); toast('Bark getrennt', 3000); };
 
   $('#notifyEnable').onclick = enableAll;
+  $('#pruneBtn').onclick = async () => {
+    const r = await plat.pruneOthers().catch(() => null);
+    if (r?.ok) { pushOthers = 0; renderDup(); toast('Erledigt: Mitteilungen nur noch auf diesem Gerät', 4000); }
+    else toast('Hat nicht geklappt – bitte später noch einmal', 4000);
+  };
   $('#notifyTest').onclick = async () => {
     if (plat.isDesktop) { await plat.api('/api/test', { method: 'POST' }).catch(() => {}); toast('Test gesendet'); return; }
     if (plat.notifPermission() !== 'granted') { await enableAll(); if (plat.notifPermission() !== 'granted') return; }
@@ -1079,7 +1098,7 @@ async function init() {
   } else {
     hasCustom = !!(await loadCustom());
     await plat.registerSW();
-    if (plat.notifPermission() === 'granted' && S.location) plat.syncPush(pushSettings()).catch(() => {}).finally(refreshPushActive);
+    if (plat.notifPermission() === 'granted' && S.location) sync().catch(() => {}).finally(refreshPushActive);
     refreshPushActive();
   }
   bind();

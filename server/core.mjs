@@ -82,6 +82,16 @@ export function normalizeSubs(subs) {
   return { subs: changed ? subs.filter((s) => keep.has(s)) : subs, changed };
 }
 
+/** Entfernung zweier Orte in km */
+export function distKm(a, b) {
+  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+/** Andere Abos in der Nähe (z. B. eine zweite Athan-App auf demselben iPhone) */
+export const othersNear = (subs, me, km = 30) =>
+  subs.filter((x) => x.id !== me.id && x.settings?.location && distKm(x.settings.location, me.settings.location) <= km);
+
 /** Kalendertag (am Ort) als Schlüssel, z. B. 2026-11-30 */
 export const dayKey = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
 

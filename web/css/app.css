@@ -494,3 +494,8 @@ html.ramadan .day-done { filter: drop-shadow(0 0 5px rgba(242, 181, 76, .7)); }
 .cd-ic { width: 17px; height: 17px; color: var(--gold); flex: none; }
 .cd-pre { color: var(--parchment-2); font-size: .95rem; }
 .countdown-row .countdown { margin: 0; font: 400 1.25rem/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--parchment); }
+
+/* Hinweis: weitere Athan-App in der Nähe bekommt Mitteilungen (mögliche Ursache für doppelte) */
+.dup { margin: 10px 0 6px; padding: 12px 14px; border: 1px solid var(--gold-line); border-radius: var(--r-md); background: rgba(216, 178, 110, .08); }
+.dup[hidden] { display: none; }
+.dup p { margin: 0 0 10px; font-size: .9rem; color: var(--parchment-2); }

@@ -1,7 +1,7 @@
 // Athan auf Cloudflare Workers (kostenlos): liefert die Web-App aus, verschickt jede Minute fällige
 // Push-Benachrichtigungen (auch bei geschlossener App / gesperrtem Handy) und hält die Athan-Aufnahmen bereit.
 // Speicher: ein KV-Namespace (Bindung ATHAN). Keine Datenbank nötig.
-import { cleanSettings, cleanSubscription, subId, messagesFor, httpError, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs } from '../server/core.mjs';
+import { cleanSettings, cleanSubscription, subId, messagesFor, httpError, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs, othersNear } from '../server/core.mjs';
 import catalog from '../web/muezzins.json' with { type: 'json' };
 import appConfig from '../web/config.json' with { type: 'json' };
 import { generateVapidKeys, sendPush } from './webpush.js';
@@ -113,7 +113,7 @@ async function api(req, env, url) {
       && JSON.stringify(subs[i].settings) === JSON.stringify(settings) && subs[i].device === device;
     // unverändert und kein anderes Abo für dieses Gerät / diesen Bark-Schlüssel → nichts schreiben (KV: 1000 Schreibvorgänge/Tag)
     if (same && !normalizeSubs(subs).changed && !subs.some((x) => x.id !== id && ((device && x.device === device) || (settings.bark && x.settings.bark?.key === settings.bark.key)))) {
-      return json({ ok: true, unchanged: true });
+      return json({ ok: true, unchanged: true, others: othersNear(subs, subs[i]).length });
     }
     // immer „neuer“ als alle bisherigen Einträge – auch wenn zwei Anmeldungen in derselben Millisekunde kommen
     const entry = { id, subscription, settings, device, updated: Math.max(Date.now(), ...subs.map((x) => (x.updated || 0) + 1)) };
@@ -121,8 +121,21 @@ async function api(req, env, url) {
     else if (subs.length >= MAX_SUBS) return json({ error: 'Server voll' }, 503);
     else subs.push(entry);
     // ältere Abos desselben Geräts bzw. desselben Bark-Schlüssels entfernen – sonst kämen Mitteilungen doppelt
-    await saveSubs(env, normalizeSubs(subs).subs);
-    return json({ ok: true });
+    const kept = normalizeSubs(subs).subs;
+    await saveSubs(env, kept);
+    // weitere Abos in der Nähe melden – meist eine zweite Athan-App auf demselben iPhone (Mitteilungen doppelt)
+    return json({ ok: true, others: othersNear(kept, entry).length });
+  }
+  if (p === '/api/prune') {
+    // „Nur dieses Gerät“: andere Abos in der Nähe entfernen. Aktive Apps melden sich beim nächsten Öffnen von selbst neu an.
+    if (limited(req, 'prune', 5)) return json({ error: 'Zu viele Anfragen' }, 429);
+    const id = await subId(String(body.endpoint || ''));
+    const subs = await loadSubs(env);
+    const me = subs.find((s) => s.id === id);
+    if (!me) return json({ error: 'Abo unbekannt' }, 404);
+    const drop = new Set(othersNear(subs, me).map((x) => x.id));
+    if (drop.size) await saveSubs(env, subs.filter((s) => !drop.has(s.id)));
+    return json({ ok: true, removed: drop.size });
   }
   if (p === '/api/unsubscribe') {
     const id = await subId(String(body.endpoint || ''));

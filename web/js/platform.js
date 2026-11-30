@@ -94,7 +94,16 @@ export async function syncPush(settings) {
   });
   if (!r.ok) throw new Error('Server lehnte das Abo ab (' + r.status + ')');
   setPushOn(true);
-  return { ok: true };
+  const j = await r.json().catch(() => ({}));
+  return { ok: true, others: +j.others || 0 }; // others: weitere Athan-Installationen in der Nähe
+}
+
+/** „Nur dieses Gerät“: andere Abos in der Nähe beim Server abmelden (z. B. eine alte zweite Athan-App). */
+export async function pruneOthers() {
+  const sub = await currentPushSubscription();
+  if (!sub) return null;
+  const r = await fetch('api/prune', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
+  return r.ok ? r.json() : null;
 }
 
 // Merkt sich (auch über App-Neustarts), dass dieses Gerät seine Mitteilungen vom Server bekommt.

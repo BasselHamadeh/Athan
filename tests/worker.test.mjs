@@ -293,6 +293,25 @@ globalThis.fetch = realFetch;
   ok('Ganzer Tag: höchstens ein Schreibvorgang pro Mitteilung', sent >= 4 && w <= sent, `${sent} Mitteilungen, ${w} Schreibvorgänge (vorher 1440)`);
 }
 
+// 13) Zweite Athan-App in der Nähe (z. B. alte Installation auf demselben iPhone): Server meldet sie,
+//     „Nur dieses Gerät“ meldet sie ab – Apps weiter weg bleiben
+{
+  await env.ATHAN.put('subs', '[]');
+  const near = { ...berlin, lat: 52.55, lon: 13.3 }; // gut 8 km daneben
+  const far = { name: 'München', lat: 48.137, lon: 11.575, tz: 'Europe/Berlin' };
+  const ep = (x) => ({ ...subscription, endpoint: endpoint.replace('/abc', '/' + x) });
+  await post('/api/subscribe', { subscription: ep('appC'), settings: { ...settings, location: far }, device: '11'.repeat(16) });
+  await post('/api/subscribe', { subscription: ep('appA'), settings: { ...settings, location: near }, device: '22'.repeat(16) });
+  const rb = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
+  ok('Weitere App in der Nähe gemeldet (München nicht)', rb.others === 1, JSON.stringify(rb));
+  const again = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
+  ok('Auch bei unverändertem Abo gemeldet', again.unchanged === true && again.others === 1, JSON.stringify(again));
+  const pr = await (await post('/api/prune', { endpoint: ep('appB').endpoint })).json();
+  const left = (await env.ATHAN.get('subs', 'json')).map((x) => x.subscription.endpoint);
+  ok('„Nur dieses Gerät“ entfernt nur die App in der Nähe', pr.removed === 1 && left.includes(ep('appB').endpoint) && left.includes(ep('appC').endpoint) && !left.includes(ep('appA').endpoint), JSON.stringify(pr));
+  ok('Unbekanntes Abo darf nichts entfernen', (await post('/api/prune', { endpoint: 'https://x.invalid/y' })).status === 404);
+}
+
 mock.close();
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle Worker-Tests bestanden');
 process.exit(failed ? 1 : 0);
