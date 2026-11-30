@@ -56,7 +56,11 @@ async function deliver(env, vapid, s, data, ttl) {
       const r = await sendBark(env, s, data);
       if (r.ok) return { status: 201, via: 'bark' };
       console.log('Bark abgelehnt', r.status, r.text);
-    } catch (e) { console.log('Bark-Fehler', e.message); }
+    } catch (e) {
+      // keine Antwort: Bark hat die Mitteilung vermutlich trotzdem zugestellt – kein zweiter Versand
+      console.log('Bark ohne Antwort', e.message);
+      return { status: 202, via: 'bark' };
+    }
   }
   try {
     return { ...(await sendPush(s.subscription, data, vapid, subject(env), { ttl })), via: 'push' };
@@ -94,14 +98,17 @@ async function api(req, env, url) {
     const id = await subId(subscription.endpoint);
     const subs = await loadSubs(env);
     const i = subs.findIndex((s) => s.id === id);
-    if (i >= 0 && JSON.stringify(subs[i].subscription) === JSON.stringify(subscription) && JSON.stringify(subs[i].settings) === JSON.stringify(settings)) {
+    if (i >= 0 && JSON.stringify(subs[i].subscription) === JSON.stringify(subscription) && JSON.stringify(subs[i].settings) === JSON.stringify(settings) && (subs[i].device || '') === String(body.device || '') && !subs.some((x) => x.id !== id && body.device && x.device === body.device)) {
       return json({ ok: true, unchanged: true });
     }
-    const entry = { id, subscription, settings, updated: Date.now() };
+    const device = /^[0-9a-f]{32}$/.test(String(body.device || '')) ? body.device : undefined;
+    const entry = { id, subscription, settings, device, updated: Date.now() };
     if (i >= 0) subs[i] = entry;
     else if (subs.length >= MAX_SUBS) return json({ error: 'Server voll' }, 503);
     else subs.push(entry);
-    await saveSubs(env, subs);
+    // altes Abo desselben Geräts (z. B. nach neuem Abonnieren) entfernen – sonst kämen Mitteilungen doppelt
+    const keep = device ? subs.filter((x) => x.id === id || x.device !== device) : subs;
+    await saveSubs(env, keep);
     return json({ ok: true });
   }
   if (p === '/api/unsubscribe') {
@@ -173,11 +180,21 @@ const testMessage = (s) => testData(s.settings);
 /** Läuft jede Minute: verschickt alle Benachrichtigungen, die genau in dieser Minute fällig sind. */
 export async function runMinute(scheduledTime, env) {
   const minute = Math.floor(scheduledTime / 60000) * 60000;
+  // dieselbe Minute nie zweimal (falls Cloudflare den Zeitplan doppelt auslöst)
+  const last = +(await env.ATHAN.get('lastMinute')) || 0;
+  if (minute === last) return { sent: 0, skipped: true };
+  await env.ATHAN.put('lastMinute', String(minute));
   const subs = await loadSubs(env);
   const due = [];
+  const seen = new Set(); // jedes Ziel (Bark-Schlüssel bzw. Push-Abo) bekommt jede Mitteilung nur einmal
   let tests = 0;
   for (const s of subs) {
-    for (const m of messagesFor(s.settings, minute - 60000, minute)) due.push({ s, m });
+    for (const m of messagesFor(s.settings, minute - 60000, minute)) {
+      const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : `push:${s.id}`;
+      if (seen.has(`${dest}|${m.key}`)) continue;
+      seen.add(`${dest}|${m.key}`);
+      due.push({ s, m });
+    }
     if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 } }); delete s.testAt; tests++; }
   }
   if (tests) await saveSubs(env, subs);

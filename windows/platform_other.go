@@ -59,6 +59,7 @@ func (p *devPlatform) Stop() {
 	}
 }
 func (p *devPlatform) SetTooltip(s string)        {}
+func (p *devPlatform) SetRamadan(on bool)         {}
 func (p *devPlatform) OpenWindow(url string)      { log.Printf("[Fenster] %s", url) }
 func (p *devPlatform) Autostart() bool            { return p.auto }
 func (p *devPlatform) SetAutostart(on bool) error { p.auto = on; return nil }

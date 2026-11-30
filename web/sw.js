@@ -1,5 +1,5 @@
 // Service Worker: Offline-Betrieb und Push-Benachrichtigungen
-const CACHE = 'athan-v1.5.2';
+const CACHE = 'athan-v1.6.0';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/praytimes.js', 'js/store.js', 'js/audio.js', 'js/platform.js', 'js/astro.js', 'js/hijri.js', 'js/sky.js', 'js/palette.js', 'js/export.js',
   'widget/athan-widget.js',
@@ -34,7 +34,8 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Athan', body: e.data?.text() || '' }; }
   const title = d.title || 'Athan';
   const opts = {
-    body: d.body || '', tag: d.tag || 'athan', renotify: true, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
+    body: d.body || '', tag: d.tag || 'athan', renotify: false, // gleiche Mitteilung zweimal → still ersetzen, nicht doppelt läuten
+    icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
     data: { url: d.url || './', prayer: d.prayer, at: d.at }, requireInteraction: !!d.athan, vibrate: [180, 90, 180],
   };
   e.waitUntil((async () => {

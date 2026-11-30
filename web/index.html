@@ -53,11 +53,23 @@
   </svg>
 
   <div class="sky" id="sky" aria-hidden="true"><canvas id="starfield"></canvas><div class="twinkles" id="twinkles"></div></div>
+  <svg class="garland" id="garland" viewBox="0 0 1200 140" preserveAspectRatio="xMidYMin slice" aria-hidden="true" hidden>
+    <path class="g-string" d="M-20 18 Q 150 70 300 30 T 600 34 T 900 30 T 1220 18"/>
+    <g class="g-item" transform="translate(110 46)"><line y2="18"/><use href="#i-lantern" x="-9" y="16" width="18" height="54"/></g>
+    <g class="g-item" transform="translate(230 52)"><line y2="10"/><path class="g-moon" d="M0 10 a12 12 0 1 0 10 17 a9.5 9.5 0 1 1 -10 -17z"/></g>
+    <g class="g-item" transform="translate(360 34)"><line y2="22"/><use href="#i-lantern" x="-11" y="20" width="22" height="66"/></g>
+    <g class="g-item" transform="translate(480 33)"><line y2="12"/><path class="g-star" d="M0 12 l3.5 7.2 7.9 1.1 -5.7 5.6 1.4 7.9 -7.1 -3.8 -7.1 3.8 1.4 -7.9 -5.7 -5.6 7.9 -1.1z"/></g>
+    <g class="g-item" transform="translate(600 34)"><line y2="26"/><use href="#i-lantern" x="-13" y="24" width="26" height="78"/></g>
+    <g class="g-item" transform="translate(720 33)"><line y2="12"/><path class="g-star" d="M0 12 l3.5 7.2 7.9 1.1 -5.7 5.6 1.4 7.9 -7.1 -3.8 -7.1 3.8 1.4 -7.9 -5.7 -5.6 7.9 -1.1z"/></g>
+    <g class="g-item" transform="translate(840 34)"><line y2="22"/><use href="#i-lantern" x="-11" y="20" width="22" height="66"/></g>
+    <g class="g-item" transform="translate(970 50)"><line y2="10"/><path class="g-moon" d="M0 10 a12 12 0 1 0 10 17 a9.5 9.5 0 1 1 -10 -17z"/></g>
+    <g class="g-item" transform="translate(1090 44)"><line y2="18"/><use href="#i-lantern" x="-9" y="16" width="18" height="54"/></g>
+  </svg>
 
   <div class="app" id="app">
     <nav class="nav" aria-label="Bereiche">
       <a class="nav-brand" href="#heute" aria-label="Athan">
-        <img src="icons/icon.svg" alt="" width="28" height="28">
+        <img class="brand-logo" src="icons/icon.svg" alt="" width="28" height="28">
         <span>Athan</span>
       </a>
       <a href="#heute" data-tab="heute"><svg><use href="#i-today"/></svg><span>Heute</span></a>
@@ -70,6 +82,7 @@
       <!-- HEUTE -->
       <section class="view view-today" data-view="heute" aria-labelledby="today-title">
         <header class="topbar">
+          <img class="brand-logo top-logo" src="icons/icon.svg" alt="" width="30" height="30">
           <button class="place" id="placeBtn" type="button" aria-label="Ort ändern">
             <svg><use href="#i-pin"/></svg><span id="placeName">Ort wählen</span>
           </button>
@@ -103,6 +116,7 @@
               <g id="moonG"></g>
               <g id="arcMarks"></g>
               <g id="orb"></g>
+              <text class="arc-clock" id="arcClock" x="180" y="100" text-anchor="middle"></text>
               <text class="hz-label" id="hzRise" x="34" y="123.5" text-anchor="end"></text>
               <text class="hz-label" id="hzSet" x="326" y="123.5" text-anchor="start"></text>
             </svg>
@@ -111,8 +125,8 @@
             <div class="next" aria-live="polite">
               <p class="next-label" id="nextLabel">Nächstes Gebet</p>
               <h1 class="next-name" id="today-title"><span id="nextName">—</span> <span class="next-ar" id="nextAr" lang="ar"></span></h1>
-              <p class="countdown" id="countdown" aria-label="Verbleibende Zeit">--:--:--</p>
               <p class="next-at" id="nextAt"></p>
+              <p class="countdown-row"><span class="cd-pre">noch</span> <span class="countdown" id="countdown" aria-label="Verbleibende Zeit">--:--:--</span></p>
               <div class="ramadan-bar" id="ramadanBar" hidden>
                 <div><span>Suhoor bis</span><b id="suhoorT"></b></div>
                 <div><span>Iftar</span><b id="iftarT"></b></div>

@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.5.2';
+const VERSION = '1.6.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,7 +88,7 @@ function commit(change = {}) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     if (plat.isDesktop) { plat.api('/api/settings', { method: 'PUT', body: S }).catch(() => toast('Speichern in der Windows-App fehlgeschlagen')); }
-    else if (plat.notifPermission() === 'granted') { plat.syncPush(pushSettings()).then(renderNotifyStatus).catch(() => {}); }
+    else if (plat.notifPermission() === 'granted') { plat.syncPush(pushSettings()).then(renderNotifyStatus).catch(() => {}).finally(refreshPushActive); }
   }, 500);
 }
 
@@ -99,7 +99,7 @@ function paintSky(now, ctx) {
   if (!S.location || !ctx) { root.setProperty('--stars', 0.6); return; }
   const alt = sunAltitude(now, S.location.lat, S.location.lon);
   const evening = isFinite(ctx.t.dhuhr) ? now >= ctx.t.dhuhr || now < ctx.t.fajr - 6 * 3600000 : zonedParts(now, tz()).h >= 12;
-  const c = skyAt(alt, evening);
+  const c = skyAt(alt, evening, isRamadanDay(now));
   root.setProperty('--sky-top', rgb(c.top));
   root.setProperty('--sky-mid', rgb(c.mid));
   root.setProperty('--sky-low', rgb(c.low));
@@ -161,10 +161,11 @@ function renderArc(now, ctx) {
   for (const k of order) {
     const p = arcPos(ctx.t[k], ctx);
     const cls = k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : '';
-    html += `<circle class="mark ${cls}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 5 : 3.6}"/>`;
+    html += `<circle class="mark ${cls}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 6 : 4.4}"/>`;
     if (labelled.has(k)) {
-      const ly = p.day ? p.y - 11 : p.y + 17;
+      const ly = p.day ? p.y - 21 : p.y + 18, ty = p.day ? p.y - 10 : p.y + 29;
       html += `<text class="mark-label ${cls}" x="${p.x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(label(k, ctx.date).name)}</text>`;
+      html += `<text class="mark-time ${cls}" x="${p.x.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle">${esc(fmtTime(ctx.t[k]))}</text>`;
     }
   }
   marks.innerHTML = html;
@@ -179,7 +180,16 @@ function renderArc(now, ctx) {
     done.setAttribute('d', `M40 120 A140 98 0 0 1 ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
   } else done.setAttribute('d', '');
   $('#hzRise').textContent = fmtTime(ctx.t.sunrise);
-  $('#hzSet').textContent = fmtTime(ctx.t.sunset);
+  $('#hzSet').textContent = ''; // Sonnenuntergang ≈ Maghrib – steht schon am Punkt
+}
+
+// Uhrzeit am Ort, groß im Bogen (Sekunden klein)
+let clockFmt = null, clockKey = '';
+function renderClock(now) {
+  const key = `${tz()}|${S.clock}`;
+  if (key !== clockKey) { clockKey = key; clockFmt = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: S.clock === '12' ? 'h12' : 'h23' }); }
+  const p = Object.fromEntries(clockFmt.formatToParts(now).map((x) => [x.type, x.value]));
+  $('#arcClock').innerHTML = `${p.hour}:${p.minute}<tspan class="sec" dx="2">${p.second}</tspan>`;
 }
 
 // Mond am Himmel: Position nach Azimut/Höhe am Ort, Phase und Lage der hellen Seite echt berechnet
@@ -235,12 +245,13 @@ function renderHeader(now) {
 function renderToday(now) {
   renderHeader(now);
   $('#onboard').hidden = !!S.location;
-  $('#arc').hidden = !S.location;
+  $('#arc').toggleAttribute('hidden', !S.location);
   if (!S.location) {
     $('#nextLabel').textContent = 'Willkommen';
     $('#nextName').textContent = 'Wo betest du?';
     $('#nextAr').textContent = '';
     $('#countdown').textContent = '';
+    $('.countdown-row').hidden = true;
     $('#nextAt').textContent = 'Wähle deinen Ort, dann berechnet Athan die Gebetszeiten.';
     $('#times').innerHTML = ''; $('#extras').innerHTML = ''; $('#methodNote').textContent = '';
     $('#arcMarks').innerHTML = ''; $('#orb').innerHTML = ''; $('#moonG').innerHTML = '';
@@ -251,6 +262,8 @@ function renderToday(now) {
   const ctx = dayContext(now);
   const minute = Math.floor(now / 60000);
   if (minute !== lastMinute) { lastMinute = minute; renderArc(now, ctx); renderList(now, ctx); paintSky(now, ctx); renderPrompts(); renderSeason(now, ctx); }
+  renderClock(now);
+  $('.countdown-row').hidden = !ctx.next;
   if (ctx.next) {
     const L = label(ctx.next.prayer, ctx.next.date);
     const ramadanNext = hijriParts(ctx.next.at, tz(), hijriAdj()).m === 9;
@@ -261,10 +274,21 @@ function renderToday(now) {
     const left = ctx.next.at - now;
     $('#countdown').textContent = hms(left);
     const tomorrow = ctx.next.date.d !== ctx.date.d;
-    $('#nextAt').textContent = `${tomorrow ? 'Morgen um' : 'Um'} ${fmtTime(ctx.next.at)}`;
+    const nt = $('#nextAt'), txt = `${tomorrow ? 'morgen' : 'heute'}|${fmtTime(ctx.next.at)}`;
+    if (nt.dataset.v !== txt) { nt.dataset.v = txt; nt.innerHTML = `<small>${tomorrow ? 'morgen' : 'heute'}</small>${esc(fmtTime(ctx.next.at))}`; }
     document.title = `${L.name} in ${hms(left).slice(0, -3)} – Athan`;
   }
   return ctx;
+}
+
+const isRamadanDay = (now) => !!S.location && hijriParts(now, tz(), hijriAdj()).m === 9;
+
+// Logo überall tauschen: Laterne im Ramadan, sonst Achtstern (App, Fenster-/Tab-Symbol)
+function setBrand(ramadan) {
+  const icon = ramadan ? 'icons/icon-ramadan.svg' : 'icons/icon.svg';
+  for (const img of document.querySelectorAll('.brand-logo')) if (!img.getAttribute('src').endsWith(icon)) img.setAttribute('src', icon);
+  const fav = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
+  if (fav && !fav.getAttribute('href').endsWith(icon)) fav.setAttribute('href', icon);
 }
 
 // Ramadan, Eid und besondere Tage
@@ -275,9 +299,11 @@ function renderSeason(now, ctx) {
   chip.classList.toggle('eid', sp?.kind === 'eid');
   if (sp) { $('#dayChipText').textContent = sp.de; $('#dayChipAr').textContent = sp.ar; }
   const ramadan = sp?.kind === 'ramadan';
-  // im Ramadan: Laterne statt Achtstern als Logo
-  const brand = $('.nav-brand img'), icon = ramadan ? 'icons/icon-ramadan.svg' : 'icons/icon.svg';
-  if (brand && !brand.src.endsWith(icon)) brand.src = icon;
+  // Ramadan: eigenes Design überall (Farben, Laternen-Girlande, Logo)
+  document.documentElement.classList.toggle('ramadan', ramadan);
+  document.documentElement.classList.toggle('eid', sp?.kind === 'eid');
+  $('#garland').toggleAttribute('hidden', !(ramadan || sp?.kind === 'eid')); // SVG kennt .hidden nicht
+  setBrand(ramadan);
   $('#ramadanBar').hidden = !ramadan;
   $('#lanterns').hidden = !(ramadan || sp?.kind === 'eid');
   if (ramadan) {
@@ -309,6 +335,11 @@ function checkSchedule(now) {
     }
   }
 }
+let pushActive = false; // dieses Gerät bekommt Mitteilungen vom Server
+async function refreshPushActive() {
+  try { pushActive = !plat.isDesktop && plat.notifPermission() === 'granted' && !!(await plat.currentPushSubscription()); } catch { pushActive = false; }
+}
+
 async function fire(e) {
   const L = label(e.prayer, e.date);
   const mode = e.test ? 'athan' : S.modes[e.prayer];
@@ -316,7 +347,8 @@ async function fire(e) {
   const title = e.test ? 'Athan – Test' : e.prayer === 'sunrise' ? `Sonnenaufgang (${L.ar})`
     : inRamadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${L.ar})`
     : inRamadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${L.ar})` : `Zeit für ${L.name} (${L.ar})`;
-  if (!e.fromPush) plat.showNotification(title, {
+  // Kommt die Mitteilung vom Server (Push oder Bark), zeigt die App keine eigene – sonst wären es zwei
+  if (!e.fromPush && !(pushActive && !plat.isDesktop && !e.test)) plat.showNotification(title, {
     body: `${fmtTime(e.at)} · ${S.location.name}`, tag: e.test ? 'athan-test' : `prayer-${e.prayer}-${e.at}`, requireInteraction: mode === 'athan' && !e.test,
   });
   if (mode === 'athan' && e.prayer !== 'sunrise') {
@@ -363,6 +395,7 @@ async function enableAll() {
   if (p === 'granted') {
     toast('Benachrichtigungen sind aktiv');
     try { await plat.syncPush(pushSettings()); } catch {}
+    refreshPushActive();
   } else if (p === 'denied') toast('Benachrichtigungen wurden blockiert');
   renderPrompts(); renderNotifyStatus();
 }
@@ -967,7 +1000,8 @@ async function init() {
   } else {
     hasCustom = !!(await loadCustom());
     await plat.registerSW();
-    if (plat.notifPermission() === 'granted' && S.location) plat.syncPush(pushSettings()).catch(() => {});
+    if (plat.notifPermission() === 'granted' && S.location) plat.syncPush(pushSettings()).catch(() => {}).finally(refreshPushActive);
+    refreshPushActive();
   }
   bind();
   route();

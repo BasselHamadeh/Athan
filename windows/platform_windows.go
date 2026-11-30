@@ -164,19 +164,22 @@ type notifyIconData struct {
 }
 
 type winPlatform struct {
-	app        *App
-	hwnd       uintptr
-	uiThread   uintptr
-	iconSmall  uintptr
-	iconLarge  uintptr
-	mu         sync.Mutex
-	tip        string
-	queue      []func()
-	qmu        sync.Mutex
-	playDone   func()
-	playing    bool
-	playGen    int
-	taskbarMsg uintptr
+	app         *App
+	hwnd        uintptr
+	uiThread    uintptr
+	iconSmall   uintptr
+	iconLarge   uintptr
+	mu          sync.Mutex
+	tip         string
+	queue       []func()
+	qmu         sync.Mutex
+	playDone    func()
+	playing     bool
+	playGen     int
+	iconNormal  uintptr
+	iconRamadan uintptr
+	ramadan     bool
+	taskbarMsg  uintptr
 }
 
 var thePlatform *winPlatform
@@ -211,6 +214,11 @@ func newPlatform(app *App) Platform {
 	lg, _, _ := pGetSystemMetrics.Call(smCxIcon)
 	p.iconSmall, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(icoPath))), imageIcon, sm, sm, lrLoadFromFile)
 	p.iconLarge, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(icoPath))), imageIcon, lg*2, lg*2, lrLoadFromFile)
+	p.iconNormal = p.iconSmall
+	ramPath := filepath.Join(app.cacheDir, "athan-ramadan.ico")
+	if os.WriteFile(ramPath, iconRamadanICO, 0o600) == nil {
+		p.iconRamadan, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(ramPath))), imageIcon, sm, sm, lrLoadFromFile)
+	}
 
 	cls := u16("AthanTrayWindow")
 	wc := wndClassEx{WndProc: wndProcCb, Instance: hInst, ClassName: cls, Icon: p.iconLarge, IconSm: p.iconSmall}
@@ -261,6 +269,25 @@ func (p *winPlatform) addIcon() {
 	} else {
 		log.Print("Tray-Symbol bereit")
 	}
+}
+
+// SetRamadan tauscht das Symbol im Infobereich (Laterne im Ramadan, sonst Achtstern)
+func (p *winPlatform) SetRamadan(on bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if on == p.ramadan || p.iconRamadan == 0 {
+		return
+	}
+	p.ramadan = on
+	p.iconSmall = p.iconNormal
+	if on {
+		p.iconSmall = p.iconRamadan
+	}
+	n := p.baseNID()
+	n.UFlags = nifIcon
+	n.HIcon = p.iconSmall
+	pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&n)))
+	log.Printf("Symbol: %s", map[bool]string{true: "Ramadan-Laterne", false: "Achtstern"}[on])
 }
 
 func (p *winPlatform) SetTooltip(s string) {

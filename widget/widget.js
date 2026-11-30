@@ -163,7 +163,7 @@ function skyImage(family, d) {
   const now = d.now;
   const alt = sunAltitude(now, C.lat, C.lon);
   const evening = Number.isFinite(d.tt.dhuhr) ? now >= d.tt.dhuhr || now < d.tt.fajr - 6 * 3600000 : zonedParts(now, C.tz).h >= 12;
-  const c = skyAt(alt, evening);
+  const c = skyAt(alt, evening, isRamadanNow(d));
   const ctx = new DrawContext();
   ctx.size = new Size(w, h);
   ctx.opaque = true;
@@ -393,7 +393,8 @@ function medium(d) {
   const head = hstack(w, 6);
   logo(head, d, 16);
   text(head, C.name || 'Athan', Font.semiboldSystemFont(12), INK2);
-  text(head, gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(12), INK3);
+  const rd = hijriParts(d.now, C.tz, C.hijriAdj || 0);
+  text(head, rd.m === 9 ? `Ramadan · Tag ${rd.d}` : gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(12), rd.m === 9 ? GOLD : INK3);
   head.addSpacer(26); // Platz für den Mond
   w.addSpacer(4);
   if (d.next) {

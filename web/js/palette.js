@@ -29,8 +29,22 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const lerp = (a, b, t) => a + (b - a) * t;
 const mixRGB = (h1, h2, t) => hex(h1).map((v, i) => Math.round(lerp(v, hex(h2)[i], t)));
 
-/** Farben für eine Sonnenhöhe (Grad): top/mid/low als [r,g,b], glow als [r,g,b,a], stars 0–1. */
-export function skyAt(alt, evening) {
+// Ramadan: violette Nacht, Laternen-Bernstein statt Gold
+const RAMADAN = { top: [12, 6, 38], mid: [30, 16, 72], low: [66, 30, 86], glow: [255, 172, 70] };
+
+/** Farben für eine Sonnenhöhe (Grad): top/mid/low als [r,g,b], glow als [r,g,b,a], stars 0–1. Im Ramadan getönt. */
+export function skyAt(alt, evening, ramadan = false) {
+  const c = baseSky(alt, evening);
+  if (!ramadan) return c;
+  const k = 0.25 + 0.4 * c.stars; // nachts kräftiger, tagsüber nur ein Hauch
+  const tint = (a, b) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  return {
+    top: tint(c.top, RAMADAN.top), mid: tint(c.mid, RAMADAN.mid), low: tint(c.low, RAMADAN.low),
+    glow: [...tint(c.glow.slice(0, 3), RAMADAN.glow), Math.max(c.glow[3], 0.12 * c.stars)], stars: c.stars,
+  };
+}
+
+function baseSky(alt, evening) {
   const KF = evening ? EVENING : MORNING;
   let i = KF.findIndex((k) => k.a >= alt); if (i <= 0) i = 1;
   const a = KF[i - 1], b = KF[i], t = Math.min(1, Math.max(0, (alt - a.a) / (b.a - a.a)));

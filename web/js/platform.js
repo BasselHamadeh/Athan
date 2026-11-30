@@ -88,10 +88,23 @@ export async function syncPush(settings) {
   const bark = settings.bark?.key ? settings.bark : null; // iPhone: Athan-Ton über Bark
   const r = await fetch('api/subscribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), settings: { location, calc, modes, pre, clock, hijriAdj, sound, bark } }),
+    body: JSON.stringify({ subscription: sub.toJSON(), device: deviceId(), settings: { location, calc, modes, pre, clock, hijriAdj, sound, bark } }),
   });
   if (!r.ok) throw new Error('Server lehnte das Abo ab (' + r.status + ')');
   return { ok: true };
+}
+
+// Feste Kennung dieses Geräts (nur für den eigenen Server): ersetzt dort ältere Abos desselben Geräts,
+// damit nie zwei Mitteilungen für dasselbe Gebet ankommen.
+export function deviceId() {
+  try {
+    let id = localStorage.getItem('athan.device');
+    if (!/^[0-9a-f]{32}$/.test(id || '')) {
+      id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem('athan.device', id);
+    }
+    return id;
+  } catch { return undefined; }
 }
 
 /** Test über den Server. Antwort: { ok, via: 'bark' | 'push', scheduled } */

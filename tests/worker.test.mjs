@@ -203,6 +203,48 @@ globalThis.fetch = realFetch;
   globalThis.fetch = realFetch;
 }
 
+// 10) Nie doppelt: gleiches Gerät, gleiche Minute, gleicher Bark-Schlüssel, Bark ohne Antwort
+{
+  await env.ATHAN.put('subs', '[]');
+  const dev = 'ab'.repeat(16);
+  const subA = { ...subscription, endpoint: endpoint.replace('/abc', '/devA') };
+  const subB = { ...subscription, endpoint: endpoint.replace('/abc', '/devB') };
+  await post('/api/subscribe', { subscription: subA, settings, device: dev });
+  await post('/api/subscribe', { subscription: subB, settings, device: dev });
+  const list = await env.ATHAN.get('subs', 'json');
+  ok('Neues Abo desselben Geräts ersetzt das alte', list.length === 1 && list[0].subscription.endpoint === subB.endpoint);
+  await post('/api/subscribe', { subscription: subA, settings: { ...settings }, device: 'cd'.repeat(16) });
+  const before = inbox.length;
+  const r1 = await runMinute(t.maghrib + 5 * 60000, env); // keine Gebetszeit → nur Zähler setzen
+  let r = await runMinute(t.isha, env);
+  const r2 = await runMinute(t.isha, env);
+  await new Promise((x) => setTimeout(x, 100));
+  ok('Gleiche Minute nur einmal', r.sent === 2 && r2.skipped === true && inbox.length === before + 2, JSON.stringify([r1, r, r2]));
+  // zwei Abos mit demselben Bark-Schlüssel → eine Bark-Mitteilung
+  const bark = [];
+  let mode = 'ok';
+  globalThis.fetch = async (u, o) => {
+    if (String(u) === 'https://api.day.app/push') {
+      bark.push(JSON.parse(o.body));
+      if (mode === 'timeout') throw new Error('The operation was aborted due to timeout');
+      return Response.json({ code: 200, message: 'success' });
+    }
+    return realFetch(u, o);
+  };
+  const key = 'ynJ5Ft4atkMkWeo2PAvFhF';
+  await env.ATHAN.put('subs', '[]');
+  await post('/api/subscribe', { subscription: subA, settings: { ...settings, bark: { key } }, device: 'a1'.repeat(16) });
+  await post('/api/subscribe', { subscription: subB, settings: { ...settings, bark: { key } }, device: 'b2'.repeat(16) });
+  const pushes = inbox.length;
+  await runMinute(t.dhuhr, env);
+  ok('Gleicher Bark-Schlüssel: nur eine Mitteilung', bark.length === 1 && inbox.length === pushes, String(bark.length));
+  mode = 'timeout';
+  await runMinute(t.asr, env);
+  await new Promise((x) => setTimeout(x, 100));
+  ok('Bark ohne Antwort: kein zusätzlicher Web-Push', bark.length === 2 && inbox.length === pushes);
+  globalThis.fetch = realFetch;
+}
+
 mock.close();
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle Worker-Tests bestanden');
 process.exit(failed ? 1 : 0);

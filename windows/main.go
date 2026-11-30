@@ -34,6 +34,9 @@ var webFS embed.FS
 //go:embed athan.ico
 var iconICO []byte
 
+//go:embed athan-ramadan.ico
+var iconRamadanICO []byte
+
 const fixedPort = 47863
 
 type Location struct {
@@ -55,6 +58,7 @@ type Settings struct {
 	OpenOnAthan bool              `json:"openOnAthan"`
 	AthanLength string            `json:"athanLength"` // "short" = die ersten Verse
 	V           int               `json:"v"`           // Stand der Einstellungen
+	HijriAdj    int               `json:"hijriAdj"`    // Hidschri-Datum ±1 Tag
 }
 
 type Voice struct {
@@ -98,6 +102,7 @@ type Platform interface {
 	Play(file string, volume float64, limit time.Duration, done func()) error
 	Stop()
 	SetTooltip(s string)
+	SetRamadan(on bool) // Symbol im Infobereich: Laterne im Ramadan
 	OpenWindow(url string)
 	Autostart() bool
 	SetAutostart(on bool) error
@@ -512,9 +517,17 @@ func (a *App) checkSchedule(now time.Time) {
 			}
 		}
 	}
+	// Ramadan (Hidschri-Monat 9, mit eingestellter Korrektur): Laterne als Symbol, Tag im Hinweis
+	ld := now.In(loc).AddDate(0, 0, s.HijriAdj)
+	h := hijriArithmetic(ld.Year(), int(ld.Month()), ld.Day())
+	a.plat.SetRamadan(h.M == 9)
 	if next != nil {
 		name, _ := a.displayName(next.Prayer, next.At.In(loc))
-		a.plat.SetTooltip(fmt.Sprintf("Athan – %s um %s (%s)", name, a.fmtTime(next.At.In(loc)), s.Location.Name))
+		tip := fmt.Sprintf("Athan – %s um %s (%s)", name, a.fmtTime(next.At.In(loc)), s.Location.Name)
+		if h.M == 9 {
+			tip = fmt.Sprintf("Ramadan, Tag %d – %s um %s", h.D, name, a.fmtTime(next.At.In(loc)))
+		}
+		a.plat.SetTooltip(tip)
 	}
 }
 
