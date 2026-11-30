@@ -213,31 +213,76 @@ export async function runMinute(scheduledTime, env) {
   const stored = await loadSubs(env);
   const { subs, changed } = normalizeSubs(stored);
   const due = [];
-  // jedes Ziel (Bark-Schlüssel bzw. Push-Abo) bekommt jedes Gebet pro Tag nur einmal
+  // jedes Ziel (Bark-Schlüssel, Gerät bzw. Push-Abo) bekommt jedes Gebet pro Tag nur einmal
   const seen = new Set();
   let tests = 0;
   for (const s of subs) {
-    const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : `push:${s.id}`;
+    const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : s.device ? `dev:${s.device}` : `push:${s.id}`;
     for (const m of messagesFor(s.settings, minute - 60000, minute)) {
-      if (seen.has(`${dest}|${m.key}`)) continue;
-      seen.add(`${dest}|${m.key}`);
-      due.push({ s, m });
+      const k = `${dest}|${m.key}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      due.push({ s, m, k });
     }
-    if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 } }); delete s.testAt; tests++; }
+    if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 }, k: `test|${s.id}|${s.testAt}` }); delete s.testAt; tests++; }
   }
   if (changed || tests) await saveSubs(env, subs).catch((e) => console.log('KV', e.message));
   if (!due.length) return { sent: 0, cleaned: changed };
-  // dieselbe Minute nie zweimal (falls Cloudflare den Zeitplan doppelt auslöst)
-  const mark = `sent:${minute}`;
-  if (await env.ATHAN.get(mark)) return { sent: 0, skipped: true };
-  // Lieber senden als schweigen: scheitert das Merken (z. B. Tageslimit), geht die Mitteilung trotzdem raus
-  await env.ATHAN.put(mark, '1', { expirationTtl: 3600 }).catch((e) => console.log('KV', e.message));
+  // Genau einmal: der Versand-Merker gibt nur frei, was für dieses Ziel heute noch nicht raus ist –
+  // in einem Schritt, auch wenn Cloudflare den Minutentakt doppelt oder parallel auslöst
+  let fresh = await claim(env, due.map((d) => d.k));
+  if (!fresh) {
+    // Ersatz, falls der Merker nicht erreichbar ist: dieselbe Minute nicht zweimal
+    const mark = `sent:${minute}`;
+    if (await env.ATHAN.get(mark)) return { sent: 0, skipped: true };
+    // Lieber senden als schweigen: scheitert das Merken (z. B. Tageslimit), geht die Mitteilung trotzdem raus
+    await env.ATHAN.put(mark, '1', { expirationTtl: 3600 }).catch((e) => console.log('KV', e.message));
+    fresh = new Set(due.map((d) => d.k));
+  }
+  const todo = due.filter((d) => fresh.has(d.k));
+  if (!todo.length) return { sent: 0, skipped: true };
   const vapid = await getVapid(env);
-  const results = await Promise.all(due.map(async ({ s, m }) => ({ s, r: await deliver(env, vapid, s, m.data, m.ttl) })));
+  const results = await Promise.all(todo.map(async ({ s, m }) => ({ s, r: await deliver(env, vapid, s, m.data, m.ttl) })));
   const gone = new Set(results.filter(({ r }) => r.status === 404 || r.status === 410).map(({ s }) => s.id));
   for (const { r } of results) if (r.status >= 400) console.log('Push abgelehnt', r.status, r.text);
   if (gone.size) await saveSubs(env, subs.filter((s) => !gone.has(s.id))).catch((e) => console.log('KV', e.message));
   return { sent: results.length, removed: gone.size };
+}
+
+/** Fragt den Versand-Merker, welche Schlüssel noch frei sind (und merkt sie sich dabei). null = nicht erreichbar. */
+async function claim(env, keys) {
+  if (!env.LEDGER) return null;
+  try {
+    const stub = env.LEDGER.get(env.LEDGER.idFromName('athan'));
+    const r = await stub.fetch('https://merker/claim', { method: 'POST', body: JSON.stringify({ keys }) });
+    if (!r.ok) throw new Error('Status ' + r.status);
+    return new Set((await r.json()).fresh);
+  } catch (e) {
+    console.log('Merker', e.message);
+    return null;
+  }
+}
+
+/**
+ * Versand-Merker (Durable Object mit SQLite, im kostenlosen Tarif enthalten). Ein einziges Objekt bearbeitet
+ * Anfragen strikt nacheinander: „Schon raus?“ und „Jetzt gemerkt“ sind ein Schritt (INSERT OR IGNORE).
+ * Schlüssel: Ziel|Gebet:Tag – z. B. dev:…|isha:2026-11-30. Einträge älter als 3 Tage werden gelöscht.
+ */
+export class Ledger {
+  constructor(state) {
+    this.sql = state.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS sent (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
+  }
+  async fetch(req) {
+    const { keys } = await req.json().catch(() => ({}));
+    const now = Date.now(), fresh = [];
+    for (const k of Array.isArray(keys) ? keys.slice(0, 5000) : []) {
+      const key = String(k);
+      if (key.length <= 512 && this.sql.exec('INSERT OR IGNORE INTO sent (k, t) VALUES (?, ?)', key, now).rowsWritten > 0) fresh.push(key);
+    }
+    this.sql.exec('DELETE FROM sent WHERE t < ?', now - 3 * 86400000);
+    return Response.json({ fresh });
+  }
 }
 
 export default {

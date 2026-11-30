@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.8.1';
+const VERSION = '1.8.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,7 +79,7 @@ async function sync() {
 function renderDup() {
   const n = plat.isDesktop ? 0 : pushOthers;
   $('#dupBox').hidden = !n;
-  if (n) $('#dupText').textContent = `Noch ${n === 1 ? 'eine weitere Athan-App' : `${n} weitere Athan-Apps`} in deiner Nähe ${n === 1 ? 'bekommt' : 'bekommen'} Mitteilungen. Kommen sie bei dir doppelt, ist das der Grund.`;
+  if (n) $('#dupText').textContent = `Am selben Ort ${n === 1 ? 'ist noch eine Athan-App' : `sind noch ${n} Athan-Apps`} angemeldet – oft eine zweite Installation auf diesem iPhone. Kommen Mitteilungen doppelt, tippe auf „Nur dieses Gerät“.`;
 }
 
 function toast(msg, ms = 2600) {

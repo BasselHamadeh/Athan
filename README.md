@@ -79,7 +79,7 @@ CarPlay (iOS 26): iPhone-Einstellungen → Allgemein → CarPlay → Auto → Wi
 
 ### Nur eine Mitteilung pro Gebet
 
-Der Server schickt jedes Gebet pro Tag und Empfänger genau einmal: pro Gerät und pro Bark-Schlüssel gilt nur das neueste Abo (ältere Installationen werden automatisch entfernt), die App selbst zeigt auf dem iPhone nie eine zusätzliche Mitteilung, und Wiederholungen tragen dieselbe Kennung (`athan-JJJJ-MM-TT-gebet`) und ersetzen sich still. Der Planer schreibt nur in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge pro Tag).
+Der Server schickt jedes Gebet pro Tag und Empfänger genau einmal – abgesichert durch einen Versand-Merker (Durable Object mit SQLite, im kostenlosen Tarif enthalten), der „schon raus?“ und „jetzt gemerkt“ in einem Schritt erledigt, auch wenn Cloudflare den Minutentakt doppelt auslöst. Außerdem: pro Gerät und pro Bark-Schlüssel gilt nur das neueste Abo (ältere Installationen werden automatisch entfernt), die App selbst zeigt auf dem iPhone nie eine zusätzliche Mitteilung, und Wiederholungen tragen dieselbe Kennung (`athan-JJJJ-MM-TT-gebet`) und ersetzen sich still. Der Planer schreibt nur in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge pro Tag).
 
 Android (Chrome): genauso, „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.
 

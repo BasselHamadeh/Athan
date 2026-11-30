@@ -15,6 +15,15 @@ id = "__KV_ID__"
 [triggers]
 crons = ["* * * * *"]
 
+# Versand-Merker: jede Mitteilung genau einmal (Durable Object mit SQLite – im kostenlosen Tarif enthalten)
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Ledger"]
+
 [vars]
 VAPID_SUBJECT = "https://github.com/BasselHamadeh/Athan"
 

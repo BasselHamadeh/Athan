@@ -88,9 +88,14 @@ export function distKm(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
   return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
 }
-/** Andere Abos in der Nähe (z. B. eine zweite Athan-App auf demselben iPhone) */
-export const othersNear = (subs, me, km = 30) =>
-  subs.filter((x) => x.id !== me.id && x.settings?.location && distKm(x.settings.location, me.settings.location) <= km);
+/**
+ * Mögliche zweite Athan-App auf demselben Handy: gleicher Push-Dienst und (fast) derselbe Ort – höchstens 1,5 km.
+ * Bewusst eng: Kollegen oder Freunde im Nachbarort (z. B. 11 km) zählen nie dazu.
+ */
+const pushHost = (s) => { try { return new URL(s.subscription.endpoint).host; } catch { return ''; } };
+export const othersNear = (subs, me, km = 1.5) =>
+  subs.filter((x) => x.id !== me.id && x.settings?.location && pushHost(x) === pushHost(me)
+    && distKm(x.settings.location, me.settings.location) <= km);
 
 /** Kalendertag (am Ort) als Schlüssel, z. B. 2026-11-30 */
 export const dayKey = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;

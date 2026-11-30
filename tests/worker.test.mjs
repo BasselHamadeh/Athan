@@ -297,19 +297,53 @@ globalThis.fetch = realFetch;
 //     „Nur dieses Gerät“ meldet sie ab – Apps weiter weg bleiben
 {
   await env.ATHAN.put('subs', '[]');
-  const near = { ...berlin, lat: 52.55, lon: 13.3 }; // gut 8 km daneben
-  const far = { name: 'München', lat: 48.137, lon: 11.575, tz: 'Europe/Berlin' };
+  const near = { ...berlin, lat: 52.524, lon: 13.41 }; // gut 500 m daneben (zweite App auf demselben Handy)
+  const far = { ...berlin, lat: 52.62, lon: 13.4 }; // 11 km weg (Kollege) – zählt nie dazu
   const ep = (x) => ({ ...subscription, endpoint: endpoint.replace('/abc', '/' + x) });
   await post('/api/subscribe', { subscription: ep('appC'), settings: { ...settings, location: far }, device: '11'.repeat(16) });
   await post('/api/subscribe', { subscription: ep('appA'), settings: { ...settings, location: near }, device: '22'.repeat(16) });
   const rb = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
-  ok('Weitere App in der Nähe gemeldet (München nicht)', rb.others === 1, JSON.stringify(rb));
+  ok('Zweite App am selben Ort gemeldet (Kollege 11 km weg nicht)', rb.others === 1, JSON.stringify(rb));
   const again = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
   ok('Auch bei unverändertem Abo gemeldet', again.unchanged === true && again.others === 1, JSON.stringify(again));
   const pr = await (await post('/api/prune', { endpoint: ep('appB').endpoint })).json();
   const left = (await env.ATHAN.get('subs', 'json')).map((x) => x.subscription.endpoint);
-  ok('„Nur dieses Gerät“ entfernt nur die App in der Nähe', pr.removed === 1 && left.includes(ep('appB').endpoint) && left.includes(ep('appC').endpoint) && !left.includes(ep('appA').endpoint), JSON.stringify(pr));
+  ok('„Nur dieses Gerät“ entfernt nur die App am selben Ort, nie den Kollegen', pr.removed === 1 && left.includes(ep('appB').endpoint) && left.includes(ep('appC').endpoint) && !left.includes(ep('appA').endpoint), JSON.stringify(pr));
   ok('Unbekanntes Abo darf nichts entfernen', (await post('/api/prune', { endpoint: 'https://x.invalid/y' })).status === 404);
+}
+
+// 14) Versand-Merker (Durable Object): auch parallele, doppelte Minutenläufe senden jede Mitteilung genau einmal
+{
+  const { Ledger } = await import('../cloudflare/worker.js');
+  const rows = new Map();
+  const sql = {
+    exec(q, ...a) {
+      if (/^CREATE/.test(q)) return { rowsWritten: 0 };
+      if (/^INSERT OR IGNORE/.test(q)) { if (rows.has(a[0])) return { rowsWritten: 0 }; rows.set(a[0], a[1]); return { rowsWritten: 1 }; }
+      if (/^DELETE/.test(q)) { let n = 0; for (const [k, v] of rows) if (v < a[0]) { rows.delete(k); n++; } return { rowsWritten: n }; }
+      throw new Error('SQL? ' + q);
+    },
+  };
+  const ledger = new Ledger({ storage: { sql } });
+  const env2 = { ...env, LEDGER: { idFromName: (n) => n, get: () => ({ fetch: (u, o) => ledger.fetch(new Request(u, o)) }) } };
+  fresh();
+  await env.ATHAN.put('subs', '[]');
+  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/merker') }, settings: { ...settings, pre: 0 }, device: 'a7'.repeat(16) });
+  const before = inbox.length;
+  const [r1, r2] = await Promise.all([runMinute(t.isha, env2), runMinute(t.isha, env2)]);
+  await runMinute(t.isha, env2);
+  await new Promise((x) => setTimeout(x, 100));
+  ok('Merker: doppelter, paralleler Minutenlauf → Isha genau einmal', inbox.length - before === 1 && r1.sent + r2.sent === 1, `${inbox.length - before} Mitteilungen`);
+  fresh(); // auch ohne KV-Minutenmerker (z. B. Tageslimit erreicht)
+  await runMinute(t.isha, env2);
+  await new Promise((x) => setTimeout(x, 50));
+  ok('Merker: unabhängig vom KV-Speicher', inbox.length - before === 1);
+  ok('Merker: Schlüssel pro Gerät, Gebet und Tag', [...rows.keys()].join() === `dev:${'a7'.repeat(16)}|isha:2026-11-27`, [...rows.keys()].join());
+  // nicht erreichbar → Ersatz über den Minutenmerker, die Mitteilung geht trotzdem raus
+  const env3 = { ...env, LEDGER: { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('weg'); } }) } };
+  fresh();
+  const r3 = await runMinute(t.maghrib, env3);
+  ok('Merker weg: Mitteilung geht trotzdem raus', r3.sent === 1, JSON.stringify(r3));
 }
 
 mock.close();
