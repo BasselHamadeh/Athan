@@ -90,6 +90,24 @@ Check '2 Verse: mittlerer Athan' ($m.Success -and [double]::Parse($m.Groups[1].V
 Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
 Start-Sleep 1
 
+# Nur eine Instanz: ein zweiter Start zeigt nur das Fenster der laufenden App und beendet sich (sonst käme jeder Athan doppelt)
+$p2 = Start-Process $exe -ArgumentList '--background' -PassThru
+Start-Sleep 5
+Check 'Zweiter Start: nur eine Instanz' ($p2.HasExited)
+
+# Neustart kurz nach dem Gebet (z. B. Update): derselbe Athan kommt nicht noch einmal
+$logPath = Join-Path $env:LOCALAPPDATA 'Athan\athan.log'
+$n1 = ([regex]::Matches((Get-Content $logPath -Raw), ' um \d\d:\d\d \(athan\)')).Count
+Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep 2
+$proc = Start-Process $exe -ArgumentList '--background' -PassThru
+Start-Sleep 7
+$sess = (Get-Content (Join-Path $cfg 'session')) -split ' '
+$base = "http://127.0.0.1:$($sess[0])"
+$h = @{ 'X-Athan-Token' = $sess[1] }
+$n2 = ([regex]::Matches((Get-Content $logPath -Raw), ' um \d\d:\d\d \(athan\)')).Count
+Check 'Neustart: Gebet nicht doppelt' ($n1 -ge 1 -and $n2 -eq $n1)
+
 # Sichtprüfung: Oberfläche mit Berlin als Ort im Edge-Fenster fotografieren
 $berlin = @{
   location = @{ name = 'Berlin'; region = 'Berlin'; country = 'Deutschland'; cc = 'DE'; lat = 52.52; lon = 13.405; tz = 'Europe/Berlin' }

@@ -107,9 +107,19 @@ a { color: var(--gold); }
 }
 .place svg { color: var(--gold); }
 .place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dates { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.dates { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; margin: 0; }
 .hijri-ar { font: 1.2rem/1.4 var(--arabic); color: var(--gold); }
 .greg { font-size: .82rem; color: var(--parchment-2); }
+.dates .greg { order: 2; }
+/* Handy: Datum als eigene, mittige Zeile über dem Sonnenbogen (statt rechts umgebrochen) */
+@media (max-width: 899px) {
+  .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; }
+  .topbar .place { justify-self: start; }
+  .dates { grid-column: 1 / -1; align-items: center; text-align: center; margin-top: 10px; gap: 2px; }
+  .dates .greg { order: 0; font-size: 1rem; color: var(--parchment); letter-spacing: .01em; }
+  .greg-y { display: none; }
+  .hijri-ar { font-size: 1.08rem; line-height: 1.35; }
+}
 
 /* Heute */
 .today-grid { display: grid; gap: 8px; }
@@ -151,13 +161,9 @@ a { color: var(--gold); }
 .moon { fill: #E8E2CF; }
 
 .next { margin-top: -6px; }
-.next-label { margin: 0; color: var(--parchment-2); font-size: .9rem; }
+.next-label { margin: 0; color: var(--parchment-2); font-size: .92rem; letter-spacing: .01em; }
 .next-name { margin: 2px 0 0; font: 500 var(--s4)/1.1 var(--serif); letter-spacing: .01em; }
 .next-ar { font: 400 .8em/1 var(--arabic); color: var(--gold); margin-inline-start: .25em; }
-.countdown {
-  margin: 6px 0 0; font: 200 clamp(3.2rem, 14vw, 4.6rem)/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.02em;
-}
-.next-at { margin: 6px 0 0; color: var(--parchment-2); font-size: .95rem; }
 
 .prompt {
   margin: 20px auto 0; max-width: 460px; padding: 16px 18px; border: 1px solid var(--gold-line); border-radius: var(--r-md);
@@ -281,6 +287,8 @@ table.month { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
   table.month { font-size: .84rem; }
   .month th, .month td { padding-left: 4px; padding-right: 4px; }
   .month th { font-size: .74rem; }
+  .month th:not(:first-child), .month td:not(:first-child) { text-align: center; }
+  .month-place { text-align: center; }
 }
 
 /* Einstellungen */
@@ -304,6 +312,10 @@ select { padding-right: 30px; }
 select, input[type="search"], input[type="text"], input[type="number"], input[type="url"] { font-size: 16px; }
 select option { background: var(--lapis-900); }
 input[type="range"] { accent-color: var(--gold); width: min(240px, 60%); }
+.vol { display: flex; align-items: center; gap: 10px; flex: 1 1 180px; max-width: 320px; min-width: 0; margin-left: auto; }
+.vol input[type="range"] { flex: 1; width: auto; min-width: 0; }
+.vol-ic { width: 18px; height: 18px; color: var(--gold); flex: none; }
+.vol-out { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; color: var(--parchment-2); font-size: .9rem; }
 input[type="file"] { max-width: 100%; font-size: .85rem; color: var(--parchment-2); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--iznik); }
 .current-loc { margin-bottom: 10px; }
@@ -471,10 +483,14 @@ html.ramadan .day-done { filter: drop-shadow(0 0 5px rgba(242, 181, 76, .7)); }
 .arc-clock { font: 200 38px var(--sans); fill: var(--parchment); font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
 .arc-clock .sec { font-size: 17px; fill: var(--parchment-3); }
 .arc-date { font: 500 9.5px var(--sans); fill: var(--parchment-3); letter-spacing: .4px; }
-.next-at { font: 500 var(--s3)/1.15 var(--sans); color: var(--gold); font-variant-numeric: tabular-nums; margin-top: 2px; }
-.next-at small { display: block; font: 400 .9rem var(--sans); color: var(--parchment-2); margin-bottom: 2px; }
-.next-at { font-size: clamp(2.6rem, 11vw, 3.6rem); font-weight: 300; }
+.next-at { margin: 0; font: 300 clamp(2.8rem, 12vw, 3.8rem)/1.05 var(--sans); color: var(--gold); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .top-logo + .place { margin-right: auto; }
-.countdown-row { margin: 4px 0 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
-.cd-pre { color: var(--parchment-3); font-size: .95rem; }
-.countdown-row .countdown { margin: 0; font-weight: 250; font-size: clamp(1.9rem, 8vw, 2.6rem); }
+/* Restzeit als ruhige Kapsel unter der Uhrzeit – klar zugeordnet, aber nicht so laut wie die Zeit selbst */
+.countdown-row {
+  display: inline-flex; align-items: center; gap: 7px; margin: 12px auto 0; padding: 7px 16px 7px 12px;
+  border: 1px solid var(--gold-line); border-radius: 999px; background: rgba(7, 20, 48, .5);
+}
+.countdown-row[hidden] { display: none; }
+.cd-ic { width: 17px; height: 17px; color: var(--gold); flex: none; }
+.cd-pre { color: var(--parchment-2); font-size: .95rem; }
+.countdown-row .countdown { margin: 0; font: 400 1.25rem/1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: .01em; color: var(--parchment); }

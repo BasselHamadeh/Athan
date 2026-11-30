@@ -100,6 +100,7 @@ type Platform interface {
 	Run(app *App)
 	Notify(title, body string, silent bool)
 	Play(file string, volume float64, limit time.Duration, done func()) error
+	SetVolume(volume float64) // Lautstärke sofort ändern (läuft gerade ein Athan)
 	Stop()
 	SetTooltip(s string)
 	SetRamadan(on bool) // Symbol im Infobereich: Laterne im Ramadan
@@ -135,7 +136,11 @@ func main() {
 	}
 	log.Printf("Athan %s startet", version)
 
-	// Bereits laufende Instanz? Dann nur das Fenster öffnen.
+	// Bereits laufende Instanz? Dann nur das Fenster öffnen – zwei Instanzen würden jeden Athan doppelt melden.
+	if !singleInstance() {
+		showExisting()
+		return
+	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", fixedPort))
 	if err != nil {
 		if showExisting() {
@@ -152,6 +157,7 @@ func main() {
 
 	app.loadVoices()
 	app.loadSettings()
+	app.loadFired()
 	app.plat = newPlatform(app)
 
 	// beim ersten Start Autostart einschalten
@@ -262,8 +268,17 @@ func (a *App) applySettings(b []byte) error {
 }
 
 func (a *App) saveSettings(b []byte) error {
+	a.mu.Lock()
+	before := a.s.Volume
+	a.mu.Unlock()
 	if err := a.applySettings(b); err != nil {
 		return err
+	}
+	a.mu.Lock()
+	after, playing := a.s.Volume, a.playing != nil && !a.playing.Client
+	a.mu.Unlock()
+	if playing && after != before {
+		a.plat.SetVolume(after)
 	}
 	tmp := a.settingsFile() + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
@@ -502,7 +517,8 @@ func (a *App) checkSchedule(now time.Time) {
 		if mode == "off" {
 			continue
 		}
-		key := fmt.Sprintf("%s:%d", e.Prayer, e.At.Unix())
+		// ein Gebet pro Tag genau einmal – auch wenn sich die Zeit (Ort, Methode) kurz davor um eine Minute verschiebt
+		key := e.Prayer + ":" + at.Format("2006-01-02")
 		name, ar := a.displayName(e.Prayer, at)
 		if !at.After(now) && now.Sub(at) < 3*time.Minute && !a.wasFired(key) {
 			a.markFired(key)
@@ -545,6 +561,30 @@ func (a *App) markFired(k string) {
 	for key, t := range a.fired {
 		if time.Since(t) > 6*time.Hour {
 			delete(a.fired, key)
+		}
+	}
+	// merken, auch über einen Neustart hinweg (z. B. Update kurz nach dem Athan) – sonst käme er zweimal
+	b, _ := json.Marshal(a.fired)
+	tmp := filepath.Join(a.cfgDir, "fired.json.tmp")
+	if os.WriteFile(tmp, b, 0o600) == nil {
+		os.Rename(tmp, filepath.Join(a.cfgDir, "fired.json"))
+	}
+}
+
+func (a *App) loadFired() {
+	b, err := os.ReadFile(filepath.Join(a.cfgDir, "fired.json"))
+	if err != nil {
+		return
+	}
+	var m map[string]time.Time
+	if json.Unmarshal(b, &m) != nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, t := range m {
+		if time.Since(t) < 6*time.Hour {
+			a.fired[k] = t
 		}
 	}
 }

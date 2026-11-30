@@ -15,7 +15,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generateVapidKeys, sendPush } from './webpush.mjs';
-import { cleanSettings, cleanSubscription, subId, messagesFor, isAudio, barkPayload, BARK_URL, testData, widgetSettings } from './core.mjs';
+import { cleanSettings, cleanSubscription, subId, messagesFor, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs } from './core.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(process.env.PUBLIC_DIR || path.join(HERE, '..', 'web'));
@@ -73,11 +73,14 @@ async function deliver(s, data, ttl) {
 async function schedulerTick() {
   const now = Date.now();
   const jobs = [];
+  const seen = new Set(); // jedes Ziel (Bark-Schlüssel bzw. Abo) bekommt jedes Gebet pro Tag nur einmal
   for (const s of subs.values()) {
     s.sent ||= [];
+    const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : `push:${s.id}`;
     for (const m of messagesFor(s.settings, now - 5 * 60000, now)) {
-      if (s.sent.includes(m.key)) continue;
+      if (s.sent.includes(m.key) || seen.has(`${dest}|${m.key}`)) continue;
       s.sent.push(m.key);
+      seen.add(`${dest}|${m.key}`);
       jobs.push(deliver(s, m.data, m.ttl));
     }
     if (s.sent.length > 30) s.sent = s.sent.slice(-30);
@@ -200,7 +203,11 @@ async function handler(req, res) {
         const id = await subId(subscription.endpoint);
         if (!subs.has(id) && subs.size >= MAX_SUBS) return json(res, 503, { error: 'Server voll' });
         const old = subs.get(id);
-        subs.set(id, { id, subscription, settings, sent: old?.sent || [], updated: Date.now() });
+        const device = /^[0-9a-f]{32}$/.test(String(body.device || '')) ? body.device : undefined;
+        subs.set(id, { id, subscription, settings, device, sent: old?.sent || [], updated: Math.max(Date.now(), ...[...subs.values()].map((x) => (x.updated || 0) + 1)) });
+        // ältere Abos desselben Geräts bzw. desselben Bark-Schlüssels entfernen – sonst kämen Mitteilungen doppelt
+        const norm = normalizeSubs([...subs.values()]);
+        if (norm.changed) subs = new Map(norm.subs.map((x) => [x.id, x]));
         persist();
         return json(res, 200, { ok: true });
       }

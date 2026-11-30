@@ -1,6 +1,7 @@
 // ---------- Widget (Scriptable) ----------
 // Klein: alle Zeiten als Liste · Mittel: nächstes Gebet + alle Zeiten · Groß: dazu Datum, Hidschri, Mond
 // Sperrbildschirm: groß das nächste Gebet, klein das danach · rund · als Zeile über der Uhr.
+// CarPlay (iOS 26, kleines Widget) bzw. Parameter „carplay“: nur das nächste Gebet, groß und auf einen Blick lesbar.
 // Rechnet auf dem iPhone ohne Internet. Mit Internet: übernimmt Ort/Einstellungen aus der Athan-App
 // (stündlich) und aktualisiert sich selbst, wenn es eine neue Version gibt (zweimal am Tag).
 
@@ -13,6 +14,9 @@ const NAMES = {
 };
 const SYMBOL = { fajr: 'sun.haze.fill', sunrise: 'sunrise.fill', dhuhr: 'sun.max.fill', asr: 'sun.min.fill', maghrib: 'sunset.fill', isha: 'moon.stars.fill' };
 const ORDER = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'qiyam'];
+// Parameter des Widgets (lange drücken → Widget bearbeiten → Parameter): „carplay“ = große Ansicht fürs Auto
+const PARAM = String((typeof args !== 'undefined' && args && args.widgetParameter) || '').trim().toLowerCase();
+const GLANCE = /carplay|auto|fahrt|gro(ss|ß)|next|nächst/.test(PARAM);
 
 const GOLD = new Color('#D8B26E');
 const INK = new Color('#F1E9D6');
@@ -387,6 +391,31 @@ function small(d) {
   return w;
 }
 
+// Auf einen Blick (CarPlay): nächstes Gebet groß, darunter das danach. Helle Schrift – CarPlay zeigt
+// Widgets wie StandBy und blendet den Hintergrund teils aus.
+function glance(d) {
+  const w = newWidget('small', d);
+  w.setPadding(12, 13, 11, 13);
+  const head = hstack(w, 5);
+  logo(head, d, 13);
+  text(head, C.name || 'Athan', Font.semiboldSystemFont(11), INK2, { scale: 0.7 });
+  w.addSpacer();
+  if (!d.next) return w;
+  const nm = hstack(w, 6);
+  if (d.isNow) kaaba(nm, 19, INK); else symbol(nm, d.next.prayer, 15, GOLD);
+  text(nm, shownName(d, d.next), serif(22, true), INK, { scale: 0.6 });
+  text(w, d.isNow ? 'jetzt' : fmt(d.next.at), digits(38, 'semibold'), GOLD, { scale: 0.55 });
+  const n = d.after[0];
+  if (n) {
+    w.addSpacer(2);
+    const b = hstack(w, 5);
+    text(b, NAMES[n.prayer][0], Font.mediumSystemFont(12), INK2, { scale: 0.7 });
+    b.addSpacer();
+    text(b, fmt(n.at), digits(12, 'medium'), INK2, { scale: 0.7 });
+  }
+  return w;
+}
+
 function medium(d) {
   const w = newWidget('medium', d);
   w.setPadding(12, 14, 12, 14);
@@ -539,7 +568,7 @@ function build(family, now = Date.now()) {
     case 'accessoryRectangular': w = lockRect(d); break;
     case 'accessoryCircular': w = lockCircle(d); break;
     case 'accessoryInline': w = lockInline(d); break;
-    default: w = small(d);
+    default: w = GLANCE ? glance(d) : small(d);
   }
   // Neu zeichnen direkt nach dem nächsten Gebet. Home-Bildschirm zusätzlich für die Himmelsfarben
   // (Dämmerung alle 15 Min.); Sperrbildschirm nur zum Gebet – so bleibt iOS-Budget für pünktliches Umschalten.

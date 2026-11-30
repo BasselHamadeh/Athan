@@ -86,15 +86,21 @@ export async function syncPush(settings) {
     if (cur && (cur.length !== key.length || cur.some((v, i) => v !== key[i]))) { await sub.unsubscribe(); sub = null; }
   }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const { location, calc, modes, pre, clock, hijriAdj, sound } = settings;
+  const { location, calc, modes, pre, clock, hijriAdj, sound, volume } = settings;
   const bark = settings.bark?.key ? settings.bark : null; // iPhone: Athan-Ton über Bark
   const r = await fetch('api/subscribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), device: deviceId(), settings: { location, calc, modes, pre, clock, hijriAdj, sound, bark } }),
+    body: JSON.stringify({ subscription: sub.toJSON(), device: deviceId(), settings: { location, calc, modes, pre, clock, hijriAdj, sound, volume, bark } }),
   });
   if (!r.ok) throw new Error('Server lehnte das Abo ab (' + r.status + ')');
+  setPushOn(true);
   return { ok: true };
 }
+
+// Merkt sich (auch über App-Neustarts), dass dieses Gerät seine Mitteilungen vom Server bekommt.
+// Wird sofort beim Start gelesen – so zeigt die App nie zusätzlich eine eigene Mitteilung.
+export const pushOn = () => { try { return localStorage.getItem('athan.push') === '1'; } catch { return false; } };
+export function setPushOn(on) { try { if (on) localStorage.setItem('athan.push', '1'); else localStorage.removeItem('athan.push'); } catch { /* privat */ } }
 
 // Feste Kennung dieses Geräts (nur für den eigenen Server): ersetzt dort ältere Abos desselben Geräts,
 // damit nie zwei Mitteilungen für dasselbe Gebet ankommen.

@@ -55,6 +55,20 @@ for (const c of cases) {
   }
 }
 
+// CarPlay (Parameter „carplay“): nur das nächste Gebet groß, darunter das danach – keine Liste, kein Countdown
+for (const c of cases) {
+  const st = await run(code, { family: 'small', now: c.now, cfg, param: 'carplay' });
+  const tx = texts(st.widget, c.now);
+  const label = c.label.startsWith('Ramadan') ? 'Iftar' : c.next;
+  const n = upcomingEvents(loc, cfg.calc, c.now, 2).find((e) => e.at > c.now);
+  ok(`${c.label} · CarPlay: ${label} groß mit Uhrzeit`, tx.includes(label) && tx.includes(fmt(n.at)), tx.join(' '));
+  ok(`${c.label} · CarPlay: keine ganze Liste`, NAMES.filter((x) => tx.includes(x)).length <= 2 && !hasDate(st.widget), tx.join(' '));
+}
+{
+  const st = await run(code, { family: 'small', now: berlin(2026, 11, 27, 12, 0), cfg, param: ' CarPlay ' });
+  ok('CarPlay: Parameter unabhängig von Groß-/Kleinschreibung', texts(st.widget, 0).length <= 6);
+}
+
 // Ramadan: Hinweis mit Imsak/Iftar im großen Widget
 {
   const now = berlin(2027, 2, 20, 17, 0);

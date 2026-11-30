@@ -58,6 +58,8 @@ func (p *devPlatform) Stop() {
 		log.Print("[Wiedergabe] gestoppt")
 	}
 }
+func (p *devPlatform) SetVolume(v float64)        { log.Printf("[Wiedergabe] Lautstärke %.0f%%", v*100) }
+func singleInstance() bool                        { return true }
 func (p *devPlatform) SetTooltip(s string)        {}
 func (p *devPlatform) SetRamadan(on bool)         {}
 func (p *devPlatform) OpenWindow(url string)      { log.Printf("[Fenster] %s", url) }

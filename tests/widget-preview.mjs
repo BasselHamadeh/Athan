@@ -25,6 +25,7 @@ for (const s of scenes) {
   const [label, now] = TIMES[s];
   const cells = [];
   for (const f of ['small', 'medium', 'large']) cells.push(toHTML((await run(code, { family: f, now, cfg, screen })).widget, f, now));
+  cells.push(toHTML((await run(code, { family: 'small', now, cfg, screen, param: 'carplay' })).widget, 'small', now)); // CarPlay
   const lock = [];
   for (const f of ['accessoryInline', 'accessoryRectangular', 'accessoryCircular']) lock.push(toHTML((await run(code, { family: f, now, cfg })).widget, f, now));
   html += `<section><h2>${label}</h2><div class="row">${cells.join('')}<div class="lock">${lock.join('')}</div></div></section>`;

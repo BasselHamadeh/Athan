@@ -30,7 +30,11 @@ export function playChime(volume = 0.8, repeats = 3) {
   }
   let timer;
   const done = new Promise((res) => { timer = setTimeout(res, (end - c.currentTime) * 1000); });
-  return { stop() { clearTimeout(timer); try { master.disconnect(); } catch {} }, done };
+  return {
+    stop() { clearTimeout(timer); try { master.disconnect(); } catch {} },
+    setVolume(v) { try { master.gain.setTargetAtTime(v * 0.6, c.currentTime, 0.03); } catch {} },
+    done,
+  };
 }
 
 // ---- eigene Aufnahme ----
@@ -64,32 +68,82 @@ function silentWavUrl() {
   return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
 }
 
+// iPhone/iPad: die Lautstärke von <audio> lässt sich dort nicht setzen (bleibt immer 100 %). Darum läuft der Ton
+// dort über Web Audio mit einem Lautstärke-Knoten – nur bei Quellen dieser Seite (fremde Quellen gäben über Web Audio
+// nur Stille) und nur, wenn Web Audio wirklich läuft. Sonst lieber laut als stumm.
+const VOLUME_FIXED = (() => { try { const a = new Audio(); a.volume = 0.5; return a.volume === 1; } catch { return false; } })();
+const sameOrigin = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin || u.protocol === 'blob:'; } catch { return false; } };
+function playbackSession() {
+  // Safari: Ton auch bei Lautlos-Schalter (wie Musik), nicht wie ein Spiele-Effekt
+  try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch { /* älteres iOS */ }
+}
+async function contextRunning() {
+  const c = audioCtx();
+  if (!c) return false;
+  if (c.state !== 'running') { try { await Promise.race([c.resume(), new Promise((r) => setTimeout(r, 400))]); } catch { /* ohne Geste */ } }
+  return c.state === 'running';
+}
+
 /** Ein Abspieler für Athan und Vorschau. sources(id) liefert eine Liste möglicher URLs. */
 export class Player {
   constructor(sources) {
     this.sources = sources;
-    this.el = new Audio();
-    this.el.preload = 'none';
-    this.current = null;      // { id, kind }
+    this.el = this._element();  // direkt (überall, fremde Quellen)
+    this.gel = null;            // über Web Audio mit Lautstärke-Knoten (nur iPhone/iPad, eigene Quellen)
+    this.gain = null;
+    this.cur = this.el;         // gerade benutztes Element
+    this.current = null;        // { id, kind }
     this.chime = null;
     this.unlocked = false;
     this.listeners = new Set();
-    this.limit = 0;            // Sekunden; 0 = ganz abspielen
+    this.limit = 0;             // Sekunden; 0 = ganz abspielen
     this.base = 0.9;
-    this.el.addEventListener('ended', () => this._end());
-    this.el.addEventListener('timeupdate', () => this._checkLimit());
   }
 
-  // „1 Vers“ / „2 Verse“: an der Atempause sanft ausblenden und anhalten (iOS kennt keine Lautstärke – dort nur anhalten)
+  _element() {
+    const el = new Audio();
+    el.preload = 'none';
+    el.addEventListener('ended', () => { if (el === this.cur) this._end(); });
+    el.addEventListener('timeupdate', () => { if (el === this.cur) this._checkLimit(); });
+    return el;
+  }
+
+  _graph() {
+    if (this.gel) return this.gel;
+    const c = audioCtx();
+    if (!c) return null;
+    try {
+      const el = this._element();
+      const src = c.createMediaElementSource(el);
+      this.gain = c.createGain();
+      src.connect(this.gain).connect(c.destination);
+      this.gel = el;
+    } catch { this.gel = null; }
+    return this.gel;
+  }
+
+  // Lautstärke sofort ändern (Regler), auch während der Athan läuft
+  setVolume(v) {
+    this.base = Math.max(0, Math.min(1, +v || 0));
+    if (this._fade) return; // beim Ausblenden nicht dazwischenfunken
+    this._apply(this.base);
+    if (this.chime) this.chime.setVolume?.(this.base);
+  }
+  _apply(v) {
+    if (this.cur === this.gel && this.gain) { try { this.gain.gain.setTargetAtTime(v, audioCtx().currentTime, 0.03); } catch { this.gain.gain.value = v; } }
+    else { try { this.cur.volume = v; } catch { /* iOS: fest */ } }
+  }
+
+  // „1 Vers“ / „2 Verse“: an der Atempause sanft ausblenden und anhalten
   _checkLimit() {
     if (!this.limit || !this.current || this.current.id === 'chime') return;
-    const left = this.limit - this.el.currentTime;
-    if (left <= 0) { this.limit = 0; try { this.el.pause(); } catch {} this.el.volume = this.base; this._end(); return; }
+    const left = this.limit - this.cur.currentTime;
+    if (left <= 0) { this.limit = 0; try { this.cur.pause(); } catch {} this._apply(this.base); this._end(); return; }
     if (left < 1.2 && !this._fade) {
       this._fade = setInterval(() => {
-        const l = this.limit - this.el.currentTime;
+        const l = this.limit - this.cur.currentTime;
         if (!this.limit || l <= 0) { clearInterval(this._fade); this._fade = null; this._checkLimit(); return; }
-        try { this.el.volume = Math.max(0, this.base * (l / 1.2)); } catch {}
+        this._apply(Math.max(0, this.base * (l / 1.2)));
       }, 50);
     }
   }
@@ -103,9 +157,11 @@ export class Player {
   async unlock() {
     if (this.unlocked) return true;
     try {
+      playbackSession();
       this.el.src = silentWavUrl(); this.el.volume = 0.01;
       await this.el.play(); this.el.pause();
       const c = audioCtx(); if (c && c.state === 'suspended') await c.resume();
+      if (VOLUME_FIXED) this._graph();
       this.unlocked = true;
     } catch { /* noch keine Nutzergeste */ }
     return this.unlocked;
@@ -114,10 +170,11 @@ export class Player {
   async play(id, { volume = 0.9, kind = 'preview', limit = 0 } = {}) {
     this.stop();
     this.limit = limit > 0 ? limit : 0;
-    this.base = volume;
+    this.base = Math.max(0, Math.min(1, volume));
     this.current = { id, kind, loading: true }; this._emit();
     if (id === 'chime') {
-      this.chime = playChime(volume);
+      playbackSession();
+      this.chime = playChime(this.base);
       this.current = { id, kind }; this._emit();
       this.chime.done.then(() => { if (this.current?.id === 'chime') this._end(); });
       return true;
@@ -125,9 +182,14 @@ export class Player {
     const urls = await this.sources(id);
     for (const url of urls) {
       if (this.current?.id !== id) return false; // inzwischen gestoppt
+      // iPhone mit leiser gestellter Lautstärke: über Web Audio – nur wenn es läuft, sonst direkt (lieber laut als stumm)
+      const graph = VOLUME_FIXED && sameOrigin(url) && (await contextRunning()) ? this._graph() : null;
+      this.cur = graph || this.el;
       try {
-        this.el.src = url; this.el.volume = volume;
-        await this.el.play();
+        playbackSession();
+        this.cur.src = url;
+        this._apply(this.base);
+        await this.cur.play();
         this.current = { id, kind }; this._emit();
         return true;
       } catch (e) {
@@ -135,7 +197,7 @@ export class Player {
       }
     }
     // Quelle nicht erreichbar → Gong als Ersatz, damit niemand den Athan verpasst
-    if (kind === 'athan') { this.current = null; return this.play('chime', { volume, kind }); }
+    if (kind === 'athan') { this.current = null; return this.play('chime', { volume: this.base, kind }); }
     this._end();
     return false;
   }
@@ -143,7 +205,8 @@ export class Player {
   stop() {
     if (this.chime) { this.chime.stop(); this.chime = null; }
     if (this._fade) { clearInterval(this._fade); this._fade = null; }
-    try { this.el.pause(); this.el.volume = this.base; } catch {}
+    for (const el of [this.el, this.gel]) { if (el) try { el.pause(); } catch {} }
+    this._apply(this.base);
     if (this.current) { this.current = null; this._emit(); }
   }
   get playing() { return !!this.current; }

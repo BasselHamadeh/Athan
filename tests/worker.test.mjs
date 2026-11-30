@@ -47,6 +47,8 @@ class KV {
 }
 const env = { ATHAN: new KV(), ASSETS: { fetch: () => new Response('asset') }, VAPID_SUBJECT: 'https://example.org', ATHAN_TEST_ENDPOINTS: '1' };
 const call = (path, opts = {}) => worker.fetch(new Request('https://athan.test' + path, opts), env);
+// Merker „Minute schon verschickt“ löschen – die Tests spielen dieselben Minuten in mehreren Szenarien durch
+const fresh = () => { for (const k of [...env.ATHAN.m.keys()]) if (k.startsWith('sent:')) env.ATHAN.m.delete(k); };
 const post = (path, body, headers = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 const cfg = await (await call('/api/config')).json();
@@ -90,6 +92,7 @@ ok('Asr nur als Hinweis (kein Athan-Kennzeichen)', res.sent === 1 && inbox.at(-1
 res = await runMinute(t.sunrise, env);
 ok('Shuruq aus: kein Push', res.sent === 0);
 // ganzer Tag: jede Gebetsminute genau einmal
+fresh();
 let count = 0;
 for (let m = Math.floor(t.fajr / 60000) * 60000 - 3600000; m <= t.isha + 3600000; m += 60000) count += (await runMinute(m, env)).sent;
 ok('Ganzer Tag: 4 Athan + 1 Hinweis + 5 Erinnerungen = 10 Pushes', count === 10, String(count));
@@ -128,6 +131,7 @@ ok('Statische Dateien über ASSETS', (await (await call('/index.html')).text()) 
 { const d = await call('/athan.caf?v=abdulbaset'); ok('Bark-Import: athan.caf zum Laden', d.status === 200 && d.headers.get('content-disposition') === 'attachment; filename="athan.caf"' && d.headers.get('content-type') === 'audio/x-caf'); }
 
 // 7) Abgelaufenes Abo wird entfernt
+fresh();
 respondStatus = 410;
 await runMinute(t.maghrib, env);
 ok('410 → Abo gelöscht', (await env.ATHAN.get('subs', 'json')).every((s) => s.subscription.endpoint !== endpoint));
@@ -150,6 +154,7 @@ globalThis.fetch = realFetch;
 
 // 9) iPhone mit Bark: Athan als Mitteilungston (soundUrl), Ersatz über Web-Push
 {
+  fresh();
   const bark = [];
   let barkOk = true;
   globalThis.fetch = async (u, o) => {
@@ -187,9 +192,10 @@ globalThis.fetch = realFetch;
   const tr = await (await post('/api/test', { endpoint: ep2 })).json();
   ok('Test wie echtes Gebet (Text + Athan-Ton)', tr.via === 'bark' && /^Zeit für \w+ \(/.test(bark.at(-1)?.title) && bark.at(-1).body.endsWith('· Berlin') && /\/(abdulbaset|makkah_fajr)\.caf$/.test(bark.at(-1).soundUrl), bark.at(-1)?.title);
   // auch bei Lautlos (kritischer Hinweis)
-  await post('/api/subscribe', { subscription: sub2, settings: { ...st, bark: { key, critical: true } } });
+  await post('/api/subscribe', { subscription: sub2, settings: { ...st, volume: 0.7, bark: { key, critical: true } } });
   await runMinute(t.maghrib, env);
-  ok('Kritisch: läutet auch bei Lautlos', bark.at(-1)?.level === 'critical' && bark.at(-1).volume === 8);
+  ok('Kritisch: läutet auch bei Lautlos, Lautstärke aus den Einstellungen', bark.at(-1)?.level === 'critical' && bark.at(-1).volume === 7, String(bark.at(-1)?.volume));
+  ok('Bark-ID stabil pro Gebet und Tag', bark.at(-1)?.id === 'athan-2026-11-27-maghrib', bark.at(-1)?.id);
   // Bark lehnt ab → Web-Push als Ersatz
   barkOk = false;
   const before = inbox.length;
@@ -205,6 +211,7 @@ globalThis.fetch = realFetch;
 
 // 10) Nie doppelt: gleiches Gerät, gleiche Minute, gleicher Bark-Schlüssel, Bark ohne Antwort
 {
+  fresh();
   await env.ATHAN.put('subs', '[]');
   const dev = 'ab'.repeat(16);
   const subA = { ...subscription, endpoint: endpoint.replace('/abc', '/devA') };
@@ -232,6 +239,7 @@ globalThis.fetch = realFetch;
     return realFetch(u, o);
   };
   const key = 'ynJ5Ft4atkMkWeo2PAvFhF';
+  fresh();
   await env.ATHAN.put('subs', '[]');
   await post('/api/subscribe', { subscription: subA, settings: { ...settings, bark: { key } }, device: 'a1'.repeat(16) });
   await post('/api/subscribe', { subscription: subB, settings: { ...settings, bark: { key } }, device: 'b2'.repeat(16) });
@@ -243,6 +251,46 @@ globalThis.fetch = realFetch;
   await new Promise((x) => setTimeout(x, 100));
   ok('Bark ohne Antwort: kein zusätzlicher Web-Push', bark.length === 2 && inbox.length === pushes);
   globalThis.fetch = realFetch;
+}
+
+// 11) Frühere Installation mit demselben Bark-Schlüssel, anderer Ort (Isha eine Minute früher) → trotzdem nur eine Mitteilung
+{
+  fresh();
+  const bark = [];
+  globalThis.fetch = async (u, o) => {
+    if (String(u) === 'https://api.day.app/push') { bark.push(JSON.parse(o.body)); return Response.json({ code: 200, message: 'success' }); }
+    return realFetch(u, o);
+  };
+  const key = 'Qw7Fq9Lm2Zx8Vb4Np6Tr1Y';
+  const near = { ...berlin, lat: 52.62, lon: 13.2 }; // einige Kilometer daneben
+  const tn = computeDay({ y: 2026, m: 11, d: 27 }, near, { method: 'MWL' });
+  // alter Eintrag direkt im Speicher (wie von einer früheren Installation, ohne Geräte-Kennung)
+  const { cleanSettings } = await import('../server/core.mjs');
+  const oldEntry = { id: 'f'.repeat(32), subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/alt') }, settings: cleanSettings({ ...settings, location: near, bark: { key } }), updated: Date.now() - 86400000 };
+  await env.ATHAN.put('subs', JSON.stringify([oldEntry]));
+  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/neu') }, settings: { ...settings, bark: { key } }, device: 'e5'.repeat(16) });
+  const list = await env.ATHAN.get('subs', 'json');
+  ok('Altes Abo mit gleichem Bark-Schlüssel entfernt', list.length === 1 && list[0].device === 'e5'.repeat(16), String(list.length));
+  // auch wenn das alte Abo noch im Speicher steht (z. B. vor dem Update angelegt): der Planer räumt selbst auf
+  await env.ATHAN.put('subs', JSON.stringify([oldEntry, list[0]]));
+  const pushes = inbox.length;
+  for (let m = Math.min(t.isha, tn.isha) - 3 * 60000; m <= Math.max(t.isha, tn.isha) + 3 * 60000; m += 60000) await runMinute(m, env);
+  await new Promise((x) => setTimeout(x, 100));
+  ok('Isha nur einmal (nicht 18:25 und 18:26)', bark.filter((b) => b.title.startsWith('Zeit für Isha')).length === 1 && inbox.length === pushes, `${Math.round((t.isha - tn.isha) / 1000)} s Unterschied, ${bark.length} Bark`);
+  ok('Planer hat das alte Abo entfernt', (await env.ATHAN.get('subs', 'json')).length === 1);
+  globalThis.fetch = realFetch;
+}
+
+// 12) KV-Tageslimit (kostenlos: 1000 Schreibvorgänge): nur schreiben, wenn wirklich etwas verschickt wird
+{
+  await env.ATHAN.put('subs', JSON.stringify([]));
+  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/kv') }, settings: { ...settings, pre: 0 }, device: 'f6'.repeat(16) });
+  const w0 = env.ATHAN.writes;
+  const day = Date.UTC(2026, 11, 2); // 2. Dezember, ganzer Tag
+  let sent = 0;
+  for (let m = day; m < day + 86400000; m += 60000) sent += (await runMinute(m, env)).sent;
+  const w = env.ATHAN.writes - w0;
+  ok('Ganzer Tag: höchstens ein Schreibvorgang pro Mitteilung', sent >= 4 && w <= sent, `${sent} Mitteilungen, ${w} Schreibvorgänge (vorher 1440)`);
 }
 
 mock.close();

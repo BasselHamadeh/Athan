@@ -8,7 +8,7 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
-| Widget | – | ✓ iPhone (Home- und Sperrbildschirm) über **Scriptable** |
+| Widget | – | ✓ iPhone (Home- und Sperrbildschirm, CarPlay) über **Scriptable** |
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |
 
@@ -74,6 +74,12 @@ Der Node-Server (`server/`, keine Pakete) kann dasselbe auf einem VPS oder Raspb
 Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Rechnet ohne Internet. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst, wenn eine neue Version erscheint.
 
 Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → Mehr Einstellungen → iPhone-Widget → Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build-widget.mjs` aus derselben Engine wie die App.
+
+CarPlay (iOS 26): iPhone-Einstellungen → Allgemein → CarPlay → Auto → Widgets → Scriptable (klein) hinzufügen → Skript „Athan“, Parameter `carplay`. Dann zeigt das Widget nur das nächste Gebet, groß und auf einen Blick lesbar.
+
+### Nur eine Mitteilung pro Gebet
+
+Der Server schickt jedes Gebet pro Tag und Empfänger genau einmal: pro Gerät und pro Bark-Schlüssel gilt nur das neueste Abo (ältere Installationen werden automatisch entfernt), die App selbst zeigt auf dem iPhone nie eine zusätzliche Mitteilung, und Wiederholungen tragen dieselbe Kennung (`athan-JJJJ-MM-TT-gebet`) und ersetzen sich still. Der Planer schreibt nur in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge pro Tag).
 
 Android (Chrome): genauso, „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.
 

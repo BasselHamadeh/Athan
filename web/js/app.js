@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -164,9 +164,12 @@ function renderArc(now, ctx) {
     const cls = k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : '';
     html += `<circle class="mark ${cls}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 6 : 4.4}"/>`;
     if (labelled.has(k)) {
-      const ly = p.day ? p.y - 21 : p.y + 18, ty = p.day ? p.y - 10 : p.y + 29;
-      html += `<text class="mark-label ${cls}" x="${p.x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${esc(label(k, ctx.date).name)}</text>`;
-      html += `<text class="mark-time ${cls}" x="${p.x.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="middle">${esc(fmtTime(ctx.t[k]))}</text>`;
+      // nahe am Horizont-Ende: Beschriftung nach innen, sonst läge sie auf der Sonnenbahn
+      const edge = p.day && p.y > 92 && (p.x > 288 || p.x < 72);
+      const lx = edge ? (p.x > 180 ? p.x - 10 : p.x + 10) : p.x, anchor = edge ? (p.x > 180 ? 'end' : 'start') : 'middle';
+      const ly = edge ? p.y - 15 : p.day ? p.y - 21 : p.y + 18, ty = edge ? p.y - 4 : p.day ? p.y - 10 : p.y + 29;
+      html += `<text class="mark-label ${cls}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}">${esc(label(k, ctx.date).name)}</text>`;
+      html += `<text class="mark-time ${cls}" x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}">${esc(fmtTime(ctx.t[k]))}</text>`;
     }
   }
   marks.innerHTML = html;
@@ -240,7 +243,8 @@ function renderHeader(now) {
   const ha = $('#hijriAr');
   ha.textContent = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' }, 'ar');
   ha.title = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' });
-  $('#gregDate').textContent = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+  $('#gregDate').textContent = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  $('#gregYear').textContent = ' ' + new Intl.DateTimeFormat('de-DE', { timeZone: tz(), year: 'numeric' }).format(now);
 }
 
 function renderToday(now) {
@@ -268,15 +272,15 @@ function renderToday(now) {
   if (ctx.next) {
     const L = label(ctx.next.prayer, ctx.next.date);
     const ramadanNext = hijriParts(ctx.next.at, tz(), hijriAdj()).m === 9;
-    $('#nextLabel').textContent = ctx.next.prayer === 'sunrise' ? 'Die Fajr-Zeit endet mit'
-      : ramadanNext && ctx.next.prayer === 'maghrib' ? 'Iftar mit' : ramadanNext && ctx.next.prayer === 'fajr' ? 'Suhoor endet mit' : 'Nächstes Gebet';
+    const tomorrow = ctx.next.date.d !== ctx.date.d;
+    $('#nextLabel').textContent = (ctx.next.prayer === 'sunrise' ? 'Die Fajr-Zeit endet mit'
+      : ramadanNext && ctx.next.prayer === 'maghrib' ? 'Iftar mit' : ramadanNext && ctx.next.prayer === 'fajr' ? 'Suhoor endet mit' : 'Nächstes Gebet') + (tomorrow ? ' · morgen' : '');
     $('#nextName').textContent = L.name;
     $('#nextAr').textContent = L.ar;
     const left = ctx.next.at - now;
-    $('#countdown').textContent = hms(left);
-    const tomorrow = ctx.next.date.d !== ctx.date.d;
-    const nt = $('#nextAt'), txt = `${tomorrow ? 'morgen' : 'heute'}|${fmtTime(ctx.next.at)}`;
-    if (nt.dataset.v !== txt) { nt.dataset.v = txt; nt.innerHTML = `<small>${tomorrow ? 'morgen' : 'heute'}</small>${esc(fmtTime(ctx.next.at))}`; }
+    $('#countdown').textContent = left < 3600000 ? hms(left).slice(2) : hms(left); // unter einer Stunde: 16:58
+    const nt = $('#nextAt'), txt = fmtTime(ctx.next.at);
+    if (nt.textContent !== txt) nt.textContent = txt;
     document.title = `${L.name} in ${hms(left).slice(0, -3)} – Athan`;
   }
   return ctx;
@@ -315,6 +319,7 @@ function renderSeason(now, ctx) {
 }
 
 // ---------------- Athan auslösen (Web-Modus) ----------------
+const dayStr = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
 function remember(key) {
   fired.add(key);
   sessionStorage.setItem('athan.fired', JSON.stringify([...fired].slice(-40)));
@@ -331,15 +336,22 @@ function checkSchedule(now) {
       if (preAt <= now && now - preAt < 90000 && !fired.has(pkey)) {
         remember(pkey);
         const L = label(e.prayer, e.date);
-        plat.showNotification(`${L.name} in ${S.pre} Minuten`, { body: `Um ${fmtTime(e.at)} · ${S.location.name}`, tag: 'pre-' + key });
+        if (appMayNotify()) plat.showNotification(`${L.name} in ${S.pre} Minuten`, { body: `Um ${fmtTime(e.at)} · ${S.location.name}`, tag: `pre-${dayStr(e.date)}-${e.prayer}` });
       }
     }
   }
 }
-let pushActive = false; // dieses Gerät bekommt Mitteilungen vom Server
+let pushActive = plat.pushOn(); // dieses Gerät bekommt Mitteilungen vom Server (gemerkt → gilt schon beim Start)
 async function refreshPushActive() {
-  try { pushActive = !plat.isDesktop && plat.notifPermission() === 'granted' && !!(await plat.currentPushSubscription()); } catch { pushActive = false; }
+  try {
+    const has = !plat.isDesktop && plat.notifPermission() === 'granted' && !!(await plat.currentPushSubscription());
+    pushActive = has;
+    if (!has) plat.setPushOn(false);
+  } catch { /* Zustand behalten */ }
 }
+// Eigene Mitteilungen der App nur, wo kein Server zustellt: nie auf iPhone/iPad (dort kommen sie per Push oder Bark,
+// eine zweite aus der App wäre doppelt), nie in der Windows-App (die zeigt sie selbst), sonst nur ohne Push-Abo.
+const appMayNotify = () => !plat.isDesktop && !plat.isIOS && !pushActive && !plat.pushOn();
 
 async function fire(e) {
   const L = label(e.prayer, e.date);
@@ -349,8 +361,8 @@ async function fire(e) {
     : inRamadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${L.ar})`
     : inRamadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${L.ar})` : `Zeit für ${L.name} (${L.ar})`;
   // Kommt die Mitteilung vom Server (Push oder Bark), zeigt die App keine eigene – sonst wären es zwei
-  if (!e.fromPush && !(pushActive && !plat.isDesktop && !e.test)) plat.showNotification(title, {
-    body: `${fmtTime(e.at)} · ${S.location.name}`, tag: e.test ? 'athan-test' : `prayer-${e.prayer}-${e.at}`, requireInteraction: mode === 'athan' && !e.test,
+  if (e.test ? !plat.isDesktop : !e.fromPush && appMayNotify()) plat.showNotification(title, {
+    body: `${fmtTime(e.at)} · ${S.location.name}`, tag: e.test ? 'athan-test' : `athan-${dayStr(e.date)}-${e.prayer}`, requireInteraction: mode === 'athan' && !e.test,
   });
   if (mode === 'athan' && e.prayer !== 'sunrise') {
     player.stop();
@@ -527,7 +539,7 @@ const Compass = {
     if (initial && !this.denied) { btn.hidden = true; st.textContent = 'Kompass wird gesucht …'; return; }
     if (this.needsPerm) {
       btn.hidden = false;
-      st.textContent = this.denied ? 'Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.' : 'Tippe auf „Kompass einschalten“.';
+      st.textContent = this.denied ? 'Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.' : 'Damit sich die Scheibe mit dir dreht:';
       return;
     }
     btn.hidden = true;
@@ -628,6 +640,9 @@ function renderSettings() {
   $('#currentLoc').innerHTML = l
     ? `<b>${esc(l.name)}</b><small>${esc([l.region, l.country].filter(Boolean).join(', '))}${l.region || l.country ? '. ' : ''}${l.lat.toFixed(4)}, ${l.lon.toFixed(4)}, ${esc(l.tz)}</small>`
     : '<small>Noch kein Ort gewählt.</small>';
+  // Koordinaten von Hand: aktuelle Werte als Vorlage zeigen
+  $('#manLat').placeholder = l ? l.lat.toFixed(4) : 'z. B. 52.5200';
+  $('#manLon').placeholder = l ? l.lon.toFixed(4) : 'z. B. 13.4050';
 
   renderVoices();
 
@@ -636,6 +651,7 @@ function renderSettings() {
   fv.innerHTML = fajrOpts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
   fv.value = S.fajrVoice;
   $('#volume').value = S.volume;
+  $('#volumeOut').textContent = `${Math.round(S.volume * 100)} %`;
   $('#preReminder').value = String(S.pre);
 
   $('#modes').innerHTML = PRAYERS.map((k) => `
@@ -922,8 +938,14 @@ function bind() {
     } catch { toast('Tippe noch einmal, um abzuspielen'); }
   });
   $('#fajrVoice').onchange = (e) => commit({ fajrVoice: e.target.value });
-  $('#volume').oninput = (e) => { if (player.el) player.el.volume = +e.target.value; };
-  $('#volume').onchange = (e) => commit({ volume: +e.target.value });
+  // Lautstärke: sofort hörbar (läuft etwas, wird es lauter/leiser; sonst kurze Hörprobe der gewählten Stimme)
+  $('#volume').oninput = (e) => { const v = +e.target.value; player.setVolume(v); $('#volumeOut').textContent = `${Math.round(v * 100)} %`; };
+  $('#volume').onchange = async (e) => {
+    const v = +e.target.value;
+    commit({ volume: v });
+    if (!player.playing && !plat.isDesktop) { await player.unlock(); player.play(S.voice, { volume: v, kind: 'preview', limit: 6 }).catch(() => {}); }
+    else if (!player.playing && plat.isDesktop) player.play(S.voice, { volume: v, kind: 'preview', limit: 6 }).catch(() => {});
+  };
   $('#preReminder').onchange = (e) => commit({ pre: +e.target.value });
   $('#modes').addEventListener('change', (e) => { const k = e.target.name?.replace('mode-', ''); if (k) commit({ modes: { ...S.modes, [k]: e.target.value } }); });
   $('#customFile').onchange = async (e) => {
@@ -1062,17 +1084,18 @@ async function init() {
   }
   bind();
   route();
-  tick();
-  setInterval(tick, 1000);
+  // Geöffnet durch Tippen auf die Mitteilung: Athan hier abspielen – vor dem ersten Takt merken, damit der Planer
+  // dasselbe Gebet nicht noch einmal auslöst
   const q = new URLSearchParams(location.search);
   const qa = q.get('athan'), qat = +q.get('at');
   if (qa && INFO[qa] && qat && Math.abs(Date.now() - qat) < 20 * 60000 && S.location) {
     history.replaceState(null, '', location.pathname + (location.hash || '#heute'));
-    const key = `${qa}:${qat}`;
-    if (!fired.has(key)) remember(key);
+    remember(`${qa}:${qat}`);
     showOverlay(qa, zonedParts(qat, tz()), voiceFor(qa));
     playAthan(voiceFor(qa)).catch(() => setPending(qa));
   }
+  tick();
+  setInterval(tick, 1000);
 }
 
 init();

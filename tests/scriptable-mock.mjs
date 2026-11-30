@@ -92,7 +92,7 @@ class ListWidget extends Container {
  * Widget-Code ausführen. code = Inhalt von web/widget/athan-widget.js (optional mit eingesetzter CONFIG).
  * Liefert { widget, presented, alert, logs }.
  */
-export async function run(code, { family = 'small', now = Date.now(), cfg, inApp = false, choose = 1, screen = [390, 844], files = new Map(), net = null, iCloud = false } = {}) {
+export async function run(code, { family = 'small', now = Date.now(), cfg, inApp = false, choose = 1, screen = [390, 844], files = new Map(), net = null, iCloud = false, param = null } = {}) {
   if (cfg) code = code.replace(/\/\*CONFIG\*\/[\s\S]*?\/\*END\*\//, () => `/*CONFIG*/${JSON.stringify(cfg)}/*END*/`);
   const RealDate = globalThis.Date;
   class FakeDate extends RealDate {
@@ -125,7 +125,7 @@ export async function run(code, { family = 'small', now = Date.now(), cfg, inApp
     Device: { screenSize: () => new Size(...screen), screenScale: () => 3 },
     Script: { setWidget: (w) => { state.widget = w; }, complete: () => { state.completed = true; }, name: () => 'Athan' },
     config: { runsInWidget: !inApp, runsInApp: inApp, runsInAccessoryWidget: family.startsWith('accessory'), widgetFamily: inApp ? null : family },
-    args: { widgetParameter: null, queryParameters: {} },
+    args: { widgetParameter: param, queryParameters: {} },
     console: { log: (...a) => state.logs.push(a.join(' ')), error: (...a) => state.logs.push(a.join(' ')) },
     Date: FakeDate,
   };

@@ -1,5 +1,5 @@
 // Service Worker: Offline-Betrieb und Push-Benachrichtigungen
-const CACHE = 'athan-v1.7.0';
+const CACHE = 'athan-v1.8.0';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/praytimes.js', 'js/store.js', 'js/audio.js', 'js/platform.js', 'js/astro.js', 'js/hijri.js', 'js/sky.js', 'js/palette.js', 'js/export.js',
   'widget/athan-widget.js',
@@ -33,12 +33,17 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'Athan', body: e.data?.text() || '' }; }
   const title = d.title || 'Athan';
+  // Kennung pro Gebet und Tag (z. B. athan-2026-11-30-isha): kommt dieselbe Mitteilung ein zweites Mal an,
+  // ersetzt sie die erste still – es bleibt genau eine
+  const tag = String(d.tag || 'athan').slice(0, 80);
   const opts = {
-    body: d.body || '', tag: d.tag || 'athan', renotify: false, // gleiche Mitteilung zweimal → still ersetzen, nicht doppelt läuten
+    body: d.body || '', tag, renotify: false,
     icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
     data: { url: d.url || './', prayer: d.prayer, at: d.at }, requireInteraction: !!d.athan, vibrate: [180, 90, 180],
   };
   e.waitUntil((async () => {
+    const twice = (await self.registration.getNotifications({ tag }).catch(() => [])).length > 0;
+    if (twice) { opts.silent = true; delete opts.vibrate; }
     await self.registration.showNotification(title, opts);
     if (d.athan && d.prayer) {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

@@ -1,7 +1,7 @@
 // Athan auf Cloudflare Workers (kostenlos): liefert die Web-App aus, verschickt jede Minute fällige
 // Push-Benachrichtigungen (auch bei geschlossener App / gesperrtem Handy) und hält die Athan-Aufnahmen bereit.
 // Speicher: ein KV-Namespace (Bindung ATHAN). Keine Datenbank nötig.
-import { cleanSettings, cleanSubscription, subId, messagesFor, httpError, isAudio, barkPayload, BARK_URL, testData, widgetSettings } from '../server/core.mjs';
+import { cleanSettings, cleanSubscription, subId, messagesFor, httpError, isAudio, barkPayload, BARK_URL, testData, widgetSettings, normalizeSubs } from '../server/core.mjs';
 import catalog from '../web/muezzins.json' with { type: 'json' };
 import appConfig from '../web/config.json' with { type: 'json' };
 import { generateVapidKeys, sendPush } from './webpush.js';
@@ -16,6 +16,15 @@ const SEC = {
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...SEC, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 const subject = (env) => env.VAPID_SUBJECT || 'https://github.com/BasselHamadeh/Athan';
 const testTimes = new Map();
+// einfache Bremse pro IP (je Worker-Instanz) gegen Missbrauch der Schreib-Endpunkte
+const hits = new Map();
+function limited(req, bucket, max, windowMs = 60000) {
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
+  const k = `${bucket}|${ip}`, now = Date.now();
+  const h = hits.get(k);
+  if (!h || now - h.t > windowMs) { hits.set(k, { t: now, n: 1 }); if (hits.size > 5000) hits.clear(); return false; }
+  return ++h.n > max;
+}
 
 async function getVapid(env) {
   let v = await env.ATHAN.get('vapid', 'json');
@@ -93,22 +102,26 @@ async function api(req, env, url) {
   const allowAny = env.ATHAN_TEST_ENDPOINTS === '1';
 
   if (p === '/api/subscribe') {
+    if (limited(req, 'sub', 30)) return json({ error: 'Zu viele Anfragen' }, 429);
     const subscription = cleanSubscription(body.subscription, allowAny);
     const settings = cleanSettings(body.settings);
+    const device = /^[0-9a-f]{32}$/.test(String(body.device || '')) ? body.device : undefined;
     const id = await subId(subscription.endpoint);
     const subs = await loadSubs(env);
     const i = subs.findIndex((s) => s.id === id);
-    if (i >= 0 && JSON.stringify(subs[i].subscription) === JSON.stringify(subscription) && JSON.stringify(subs[i].settings) === JSON.stringify(settings) && (subs[i].device || '') === String(body.device || '') && !subs.some((x) => x.id !== id && body.device && x.device === body.device)) {
+    const same = i >= 0 && JSON.stringify(subs[i].subscription) === JSON.stringify(subscription)
+      && JSON.stringify(subs[i].settings) === JSON.stringify(settings) && subs[i].device === device;
+    // unverändert und kein anderes Abo für dieses Gerät / diesen Bark-Schlüssel → nichts schreiben (KV: 1000 Schreibvorgänge/Tag)
+    if (same && !normalizeSubs(subs).changed && !subs.some((x) => x.id !== id && ((device && x.device === device) || (settings.bark && x.settings.bark?.key === settings.bark.key)))) {
       return json({ ok: true, unchanged: true });
     }
-    const device = /^[0-9a-f]{32}$/.test(String(body.device || '')) ? body.device : undefined;
-    const entry = { id, subscription, settings, device, updated: Date.now() };
+    // immer „neuer“ als alle bisherigen Einträge – auch wenn zwei Anmeldungen in derselben Millisekunde kommen
+    const entry = { id, subscription, settings, device, updated: Math.max(Date.now(), ...subs.map((x) => (x.updated || 0) + 1)) };
     if (i >= 0) subs[i] = entry;
     else if (subs.length >= MAX_SUBS) return json({ error: 'Server voll' }, 503);
     else subs.push(entry);
-    // altes Abo desselben Geräts (z. B. nach neuem Abonnieren) entfernen – sonst kämen Mitteilungen doppelt
-    const keep = device ? subs.filter((x) => x.id === id || x.device !== device) : subs;
-    await saveSubs(env, keep);
+    // ältere Abos desselben Geräts bzw. desselben Bark-Schlüssels entfernen – sonst kämen Mitteilungen doppelt
+    await saveSubs(env, normalizeSubs(subs).subs);
     return json({ ok: true });
   }
   if (p === '/api/unsubscribe') {
@@ -177,33 +190,40 @@ function ranged(req, buf, type) {
 
 const testMessage = (s) => testData(s.settings);
 
-/** Läuft jede Minute: verschickt alle Benachrichtigungen, die genau in dieser Minute fällig sind. */
+/**
+ * Läuft jede Minute: verschickt alle Benachrichtigungen, die genau in dieser Minute fällig sind.
+ * Schreibt nur dann in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge/Tag –
+ * ein Schreibvorgang pro Minute wären 1440 und würden abends alle Mitteilungen stoppen).
+ */
 export async function runMinute(scheduledTime, env) {
   const minute = Math.floor(scheduledTime / 60000) * 60000;
-  // dieselbe Minute nie zweimal (falls Cloudflare den Zeitplan doppelt auslöst)
-  const last = +(await env.ATHAN.get('lastMinute')) || 0;
-  if (minute === last) return { sent: 0, skipped: true };
-  await env.ATHAN.put('lastMinute', String(minute));
-  const subs = await loadSubs(env);
+  const stored = await loadSubs(env);
+  const { subs, changed } = normalizeSubs(stored);
   const due = [];
-  const seen = new Set(); // jedes Ziel (Bark-Schlüssel bzw. Push-Abo) bekommt jede Mitteilung nur einmal
+  // jedes Ziel (Bark-Schlüssel bzw. Push-Abo) bekommt jedes Gebet pro Tag nur einmal
+  const seen = new Set();
   let tests = 0;
   for (const s of subs) {
+    const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : `push:${s.id}`;
     for (const m of messagesFor(s.settings, minute - 60000, minute)) {
-      const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : `push:${s.id}`;
       if (seen.has(`${dest}|${m.key}`)) continue;
       seen.add(`${dest}|${m.key}`);
       due.push({ s, m });
     }
     if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 } }); delete s.testAt; tests++; }
   }
-  if (tests) await saveSubs(env, subs);
-  if (!due.length) return { sent: 0 };
+  if (changed || tests) await saveSubs(env, subs).catch((e) => console.log('KV', e.message));
+  if (!due.length) return { sent: 0, cleaned: changed };
+  // dieselbe Minute nie zweimal (falls Cloudflare den Zeitplan doppelt auslöst)
+  const mark = `sent:${minute}`;
+  if (await env.ATHAN.get(mark)) return { sent: 0, skipped: true };
+  // Lieber senden als schweigen: scheitert das Merken (z. B. Tageslimit), geht die Mitteilung trotzdem raus
+  await env.ATHAN.put(mark, '1', { expirationTtl: 3600 }).catch((e) => console.log('KV', e.message));
   const vapid = await getVapid(env);
   const results = await Promise.all(due.map(async ({ s, m }) => ({ s, r: await deliver(env, vapid, s, m.data, m.ttl) })));
   const gone = new Set(results.filter(({ r }) => r.status === 404 || r.status === 410).map(({ s }) => s.id));
   for (const { r } of results) if (r.status >= 400) console.log('Push abgelehnt', r.status, r.text);
-  if (gone.size) await saveSubs(env, subs.filter((s) => !gone.has(s.id)));
+  if (gone.size) await saveSubs(env, subs.filter((s) => !gone.has(s.id))).catch((e) => console.log('KV', e.message));
   return { sent: results.length, removed: gone.size };
 }
 

@@ -55,9 +55,35 @@ export function cleanSettings(s) {
     calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24',
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
     sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other) },
+    volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
     bark: barkKey ? { key: barkKey, critical: s.bark.critical === true } : null,
   };
 }
+
+/**
+ * Pro Empfänger genau ein Abo – sonst kämen Mitteilungen doppelt:
+ * - pro Gerät (Kennung der App-Installation) nur das neueste Abo,
+ * - pro Bark-Schlüssel (= ein iPhone) nur das neueste Abo. Ältere Abos mit demselben Schlüssel stammen
+ *   von früheren Installationen (z. B. App neu zum Home-Bildschirm hinzugefügt) und würden über Bark
+ *   weiter läuten, weil Bark nie „abgelaufen“ meldet.
+ */
+export function normalizeSubs(subs) {
+  // neueste zuerst; bei gleicher Zeit gilt der spätere Eintrag als neuer
+  const newest = subs.map((s, i) => [s, i]).sort((a, b) => (b[0].updated || 0) - (a[0].updated || 0) || b[1] - a[1]).map(([s]) => s);
+  const devices = new Set(), barks = new Set(), keep = new Set();
+  for (const s of newest) {
+    const key = s.settings?.bark?.key;
+    if ((s.device && devices.has(s.device)) || (key && barks.has(key))) continue;
+    if (s.device) devices.add(s.device);
+    if (key) barks.add(key);
+    keep.add(s);
+  }
+  const changed = keep.size !== subs.length;
+  return { subs: changed ? subs.filter((s) => keep.has(s)) : subs, changed };
+}
+
+/** Kalendertag (am Ort) als Schlüssel, z. B. 2026-11-30 */
+export const dayKey = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
 
 // iPhone: Bark (kostenlose App) spielt den Athan als Mitteilungston – auch bei gesperrtem Bildschirm.
 // iOS erlaubt dafür höchstens 30 s, darum die ersten Verse als .caf (siehe scripts/athan-sounds.mjs).
@@ -68,14 +94,15 @@ export function barkPayload(settings, data, origin) {
   const voice = data.prayer === 'fajr' ? settings.sound?.fajr : settings.sound?.other;
   const p = {
     device_key: b.key, title: data.title, body: data.body, group: 'Athan',
-    icon: `${origin}/icons/icon-192.png`, id: String(data.tag || Date.now()),
+    // gleiche ID für dasselbe Gebet am selben Tag → eine zweite Zustellung ersetzt die erste statt sie zu verdoppeln
+    icon: `${origin}/icons/icon-192.png`, id: String(data.tag || Date.now()).replace(/[^\w-]/g, '').slice(0, 64),
     level: athan ? (b.critical ? 'critical' : 'timeSensitive') : (data.prayer ? 'timeSensitive' : 'active'),
   };
   if (athan) {
     p.image = `${origin}/img/makkah.jpg`; // Mekka-Bild in der Mitteilung (auch auf dem Sperrbildschirm)
     p.soundUrl = `${origin}/sounds/${/^[a-z0-9_]{1,40}$/.test(voice || '') ? voice : 'makkah_mulla'}.caf`;
     p.sound = 'athan'; // in Bark unter „Custom Sounds“ importierter Athan – falls soundUrl nicht geht
-    if (b.critical) p.volume = 8;
+    if (b.critical) p.volume = Math.max(1, Math.min(10, Math.round((settings.volume ?? 0.9) * 10)));
   }
   return p;
 }
@@ -102,7 +129,6 @@ function hijriMonth(epoch, tz, adj) {
   return f ? +f.format(epoch + (adj || 0) * 86400000) : 0;
 }
 
-/** Alle Benachrichtigungen, deren Zeitpunkt in (from, to] liegt. */
 /** Was das iPhone-Widget braucht (nichts weiter). */
 export function widgetSettings(s) {
   const { location: l, calc, clock, hijriAdj } = s;
@@ -118,7 +144,7 @@ export function prayerData(settings, e, mode = 'athan') {
     title: e.prayer === 'sunrise' ? `Sonnenaufgang (${ar})`
       : ramadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${ar})`
       : ramadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${ar})` : `Zeit für ${name} (${ar})`,
-    body: `${fmtTime(e.at, location.tz, clock)} · ${location.name}`, tag: `prayer-${e.prayer}-${e.at}`, prayer: e.prayer, at: e.at,
+    body: `${fmtTime(e.at, location.tz, clock)} · ${location.name}`, tag: `athan-${e.date ? dayKey(e.date) : e.at}-${e.prayer}`, prayer: e.prayer, at: e.at,
     athan: mode === 'athan' && e.prayer !== 'sunrise', url: './#heute',
   };
 }
@@ -141,13 +167,14 @@ export function messagesFor(settings, from, to) {
   for (const e of events) {
     const mode = modes[e.prayer];
     if (!mode || mode === 'off') continue;
+    const day = dayKey(e.date);
     // 8 Std. gültig: ist das Handy offline (z. B. Flugmodus), kommt die Mitteilung, sobald es wieder online ist
-    if (e.at > from && e.at <= to) out.push({ key: `${e.prayer}:${e.at}`, ttl: 8 * 3600, data: prayerData(settings, e, mode) });
+    if (e.at > from && e.at <= to) out.push({ key: `${e.prayer}:${day}`, ttl: 8 * 3600, data: prayerData(settings, e, mode) });
     if (pre > 0) {
       const p = e.at - pre * 60000;
       if (p > from && p <= to) {
         const name = INFO[e.prayer][0], when = fmtTime(e.at, location.tz, clock);
-        out.push({ key: `pre:${e.prayer}:${e.at}`, ttl: pre * 60, data: { title: `${name} in ${pre} Minuten`, body: `Um ${when} · ${location.name}`, tag: `pre-${e.prayer}-${e.at}`, url: './#heute' } });
+        out.push({ key: `pre:${e.prayer}:${day}`, ttl: pre * 60, data: { title: `${name} in ${pre} Minuten`, body: `Um ${when} · ${location.name}`, tag: `pre-${day}-${e.prayer}`, url: './#heute' } });
       }
     }
   }

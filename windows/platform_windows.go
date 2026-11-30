@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,6 +59,7 @@ var (
 	pShellNotifyIconW       = shell32.NewProc("Shell_NotifyIconW")
 	pShellExecuteW          = shell32.NewProc("ShellExecuteW")
 	pGetModuleHandleW       = kernel32.NewProc("GetModuleHandleW")
+	pCreateMutexW           = kernel32.NewProc("CreateMutexW")
 	pGetCurrentThreadId     = kernel32.NewProc("GetCurrentThreadId")
 	pGetProcAddress         = kernel32.NewProc("GetProcAddress")
 	pCoInitializeEx         = syscall.NewLazyDLL("ole32.dll").NewProc("CoInitializeEx")
@@ -176,6 +178,7 @@ type winPlatform struct {
 	playDone    func()
 	playing     bool
 	playGen     int
+	vol         int // aktuelle Lautstärke 0–1000 (für Ausblenden und Regler)
 	iconNormal  uintptr
 	iconRamadan uintptr
 	ramadan     bool
@@ -364,8 +367,8 @@ func (p *winPlatform) Play(file string, volume float64, limit time.Duration, don
 				return err
 			}
 		}
-		vol := int(volume * 1000)
-		mci(fmt.Sprintf("setaudio athan volume to %d", vol), 0)
+		p.vol = int(math.Max(0, math.Min(1, volume)) * 1000)
+		mci(fmt.Sprintf("setaudio athan volume to %d", p.vol), 0)
 		mci("set athan time format milliseconds", 0)
 		cmd := "play athan notify"
 		if limit > 0 {
@@ -390,12 +393,35 @@ func (p *winPlatform) Play(file string, volume float64, limit time.Duration, don
 				time.AfterFunc(limit-1200*time.Millisecond+time.Duration(step)*100*time.Millisecond, func() {
 					p.onUI(func() error {
 						if p.playing && p.playGen == gen {
-							mci(fmt.Sprintf("setaudio athan volume to %d", vol*(12-step)/12), 0)
+							mci(fmt.Sprintf("setaudio athan volume to %d", p.vol*(12-step)/12), 0)
 						}
 						return nil
 					})
 				})
 			}
+		}
+		return nil
+	})
+}
+
+// singleInstance: benannter Mutex pro Benutzer – nur eine Athan-Instanz meldet die Gebete.
+var instanceMutex uintptr
+
+func singleInstance() bool {
+	h, _, err := pCreateMutexW.Call(0, 0, uintptr(unsafe.Pointer(u16(`Local\AthanApp-SingleInstance`))))
+	if h == 0 {
+		return true // im Zweifel starten
+	}
+	instanceMutex = h
+	return err != syscall.Errno(183) // ERROR_ALREADY_EXISTS
+}
+
+// SetVolume ändert die Lautstärke eines laufenden Athans sofort (Regler in den Einstellungen).
+func (p *winPlatform) SetVolume(volume float64) {
+	p.onUI(func() error {
+		if p.playing {
+			p.vol = int(math.Max(0, math.Min(1, volume)) * 1000)
+			mci(fmt.Sprintf("setaudio athan volume to %d", p.vol), 0)
 		}
 		return nil
 	})

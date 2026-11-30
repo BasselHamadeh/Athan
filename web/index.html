@@ -49,6 +49,7 @@
       <line x1="20" y1="90" x2="20" y2="99" stroke="#D8B26E" stroke-width="1"/>
       <circle cx="20" cy="102" r="2.4" fill="#D8B26E"/>
     </symbol>
+    <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.2 4 5.6 4 8.5s-4 4.3-4 8.5M16 3.5c0 4.2-4 5.6-4 8.5s4 4.3 4 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M9.6 18.6c.6-1.6 2.4-2.4 2.4-2.4s1.8.8 2.4 2.4z" fill="currentColor"/></symbol>
     <symbol id="i-kaaba" viewBox="0 0 24 24"><path d="M4 8l8-3.5L20 8v9.5L12 21l-8-3.5z" fill="currentColor"/><path d="M4 10.2l8 3.4 8-3.4" fill="none" stroke="#D8B26E" stroke-width="1.4"/></symbol>
   </svg>
 
@@ -86,10 +87,10 @@
           <button class="place" id="placeBtn" type="button" aria-label="Ort ändern">
             <svg><use href="#i-pin"/></svg><span id="placeName">Ort wählen</span>
           </button>
-          <div class="dates">
+          <p class="dates">
+            <span class="greg"><span id="gregDate"></span><span class="greg-y" id="gregYear"></span></span>
             <span class="hijri-ar" id="hijriAr" lang="ar" dir="rtl"></span>
-            <span class="greg" id="gregDate"></span>
-          </div>
+          </p>
         </header>
 
         <div class="prompt prompt-move" id="movePrompt" hidden>
@@ -126,7 +127,7 @@
               <p class="next-label" id="nextLabel">Nächstes Gebet</p>
               <h1 class="next-name" id="today-title"><span id="nextName">—</span> <span class="next-ar" id="nextAr" lang="ar"></span></h1>
               <p class="next-at" id="nextAt"></p>
-              <p class="countdown-row"><span class="cd-pre">noch</span> <span class="countdown" id="countdown" aria-label="Verbleibende Zeit">--:--:--</span></p>
+              <p class="countdown-row"><svg class="cd-ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span class="cd-pre">noch</span> <span class="countdown" id="countdown" aria-label="Verbleibende Zeit">--:--:--</span></p>
               <div class="ramadan-bar" id="ramadanBar" hidden>
                 <div><span>Suhoor bis</span><b id="suhoorT"></b></div>
                 <div><span>Iftar</span><b id="iftarT"></b></div>
@@ -261,7 +262,11 @@
             <p class="voice-chosen" id="voiceChosen" aria-live="polite"></p>
             <div class="row">
               <label for="volume">Lautstärke</label>
-              <input id="volume" type="range" min="0" max="1" step="0.05">
+              <div class="vol">
+                <svg class="vol-ic" aria-hidden="true"><use href="#i-athan"/></svg>
+                <input id="volume" type="range" min="0.05" max="1" step="0.05" aria-describedby="volumeOut">
+                <output class="vol-out" id="volumeOut" for="volume">90 %</output>
+              </div>
             </div>
             <div class="row">
               <span class="row-label" id="lenLabel">Länge</span>
