@@ -80,7 +80,7 @@ export class Player {
     this.el.addEventListener('timeupdate', () => this._checkLimit());
   }
 
-  // „Erste Verse“: an der Atempause sanft ausblenden und anhalten (iOS kennt keine Lautstärke – dort nur anhalten)
+  // „1 Vers“ / „2 Verse“: an der Atempause sanft ausblenden und anhalten (iOS kennt keine Lautstärke – dort nur anhalten)
   _checkLimit() {
     if (!this.limit || !this.current || this.current.id === 'chime') return;
     const left = this.limit - this.el.currentTime;

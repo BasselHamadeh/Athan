@@ -17,7 +17,7 @@ export const DEFAULTS = {
   openOnAthan: true,         // nur Windows: Fenster öffnet sich zum Athan
   v: 2,                      // Stand der Einstellungen (2: Fenster zum Athan standardmäßig an)
   hijriAdj: 0,               // Hidschri-Datum: -1, 0, +1 Tag
-  athanLength: 'full',       // 'full' = ganzer Athan, 'short' = die ersten Verse (bis zur Atempause vor 30 s)
+  athanLength: 'full',       // 'full' = ganzer Athan, 'medium' = zwei Verse, 'short' = erster Vers (Atempause vor 30 s)
   bark: { key: '', critical: false }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
 };
 
@@ -52,7 +52,7 @@ export function sanitize(s) {
   o.hijriAdj = [-1, 0, 1].includes(+o.hijriAdj) ? +o.hijriAdj : 0;
   if (!(+o.v >= 2)) { o.openOnAthan = true; o.v = 2; } // ältere Einstellungen: Fenster zum Athan einschalten
   o.openOnAthan = o.openOnAthan !== false;
-  o.athanLength = o.athanLength === 'short' ? 'short' : 'full';
+  o.athanLength = ['short', 'medium'].includes(o.athanLength) ? o.athanLength : 'full';
   o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true };
   for (const k of Object.keys(DEFAULTS.modes)) if (!['athan', 'notify', 'off'].includes(o.modes[k])) o.modes[k] = DEFAULTS.modes[k];
   for (const k of Object.keys(DEFAULT_CALC.adjust)) o.calc.adjust[k] = Math.max(-60, Math.min(60, Math.round(+o.calc.adjust[k] || 0)));

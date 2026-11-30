@@ -65,7 +65,7 @@ Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
 Start-Sleep 2
 Check 'Stopp funktioniert' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
 
-# „Erste Verse“: Athan endet an der Atempause (makkah_mulla: 27,7 s)
+# „1 Vers“: Athan endet an der Atempause (makkah_mulla: 27,7 s)
 $short = @{
   location = @{ name = 'Testort'; lat = 25; lon = $f.lon; tz = 'UTC' }
   calc = @{ method = 'MWL' }; voice = 'makkah_mulla'; fajrVoice = 'auto'; volume = 0.8; pre = 0; clock = '24'; athanLength = 'short'
@@ -75,10 +75,20 @@ Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'app
 Invoke-RestMethod "$base/api/test-athan" -Method Post -Headers $h | Out-Null
 Start-Sleep 3
 $log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
-Check 'Erste Verse: kurzer Athan' ($log -match 'erste Verse bis 27\.7 s')
+Check '1 Vers: kurzer Athan' ($log -match 'gekürzt \(1 Vers\) bis 27\.7 s')
 Check 'Kurzer Athan läuft' ($null -ne (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
 Start-Sleep 30
 Check 'Kurzer Athan endet von selbst' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
+
+# „2 Verse“: länger als „1 Vers“, aber nicht der ganze Athan
+Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body ($short -replace '"short"', '"medium"') | Out-Null
+Invoke-RestMethod "$base/api/test-athan" -Method Post -Headers $h | Out-Null
+Start-Sleep 3
+$log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
+$m = [regex]::Match($log, 'gekürzt \(2 Verse\) bis ([\d.]+) s')
+Check '2 Verse: mittlerer Athan' ($m.Success -and [double]::Parse($m.Groups[1].Value, [cultureinfo]::InvariantCulture) -gt 35)
+Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
+Start-Sleep 1
 
 # Sichtprüfung: Oberfläche mit Berlin als Ort im Edge-Fenster fotografieren
 $berlin = @{

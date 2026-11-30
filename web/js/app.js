@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,10 +56,11 @@ function voiceFor(prayer) {
   if (S.fajrVoice && S.fajrVoice !== 'auto') return S.fajrVoice;
   return voiceById(S.voice)?.fajr || S.voice;
 }
-// „Erste Verse“: bis zur Atempause vor 30 s (aus muezzins.json), eigene Aufnahme 30 s, Gong immer ganz
+// „1 Vers“ / „2 Verse“: bis zur passenden Atempause (aus muezzins.json), eigene Aufnahme 30 bzw. 60 s, Gong immer ganz
 function athanLimit(id) {
-  if (S.athanLength !== 'short' || id === 'chime') return 0;
+  if (!['short', 'medium'].includes(S.athanLength) || id === 'chime') return 0;
   const clip = voices.find((x) => x.id === id)?.clip;
+  if (S.athanLength === 'medium') return clip?.[2] || (clip ? Math.min(60, clip[1] * 2) : 60);
   return clip ? clip[1] : 30;
 }
 const playAthan = (id) => player.play(id, { volume: S.volume, kind: 'athan', limit: athanLimit(id) });
@@ -439,16 +440,19 @@ const Compass = {
   // Erlaubnis nur auf Handys/Tablets nötig (Touch); ein PC hat keinen Kompass
   needsPerm: typeof window.DeviceOrientationEvent?.requestPermission === 'function' && navigator.maxTouchPoints > 0,
   noSensor: plat.isDesktop && navigator.maxTouchPoints === 0,
-  listening: false, got: false, denied: false, smooth: null, heading: null, acc: null, rot: 0, buzz: false, timer: 0,
+  listening: false, got: false, denied: false, buzz: false, timer: 0,
+  // target = gefilterte Sensor-Richtung, shown = angezeigte Richtung (beide fortlaufend, ohne 360°-Sprung)
+  target: null, shown: null, heading: null, acc: null, src: 0, raf: 0, last: 0, lastText: '',
   listen() {
     if (this.listening || !window.DeviceOrientationEvent) return;
     this.listening = true;
     const scr = () => (screen.orientation?.angle ?? window.orientation ?? 0);
+    // Nur eine Quelle verwenden – zwei Quellen abwechselnd lassen die Nadel springen
     window.addEventListener('deviceorientation', (e) => {
-      if (typeof e.webkitCompassHeading === 'number') this.onHeading(e.webkitCompassHeading + scr(), e.webkitCompassAccuracy);
-      else if (e.absolute && e.alpha != null) this.onHeading(360 - e.alpha + scr(), null); // Firefox
+      if (typeof e.webkitCompassHeading === 'number') this.onHeading(e.webkitCompassHeading + scr(), e.webkitCompassAccuracy, 3);
+      else if (e.absolute && e.alpha != null) this.onHeading(360 - e.alpha + scr(), null, 1); // Firefox
     }, true);
-    window.addEventListener('deviceorientationabsolute', (e) => { if (e.alpha != null) this.onHeading(360 - e.alpha + scr(), null); }, true);
+    window.addEventListener('deviceorientationabsolute', (e) => { if (e.alpha != null) this.onHeading(360 - e.alpha + scr(), null, 2); }, true);
   },
   request() {
     if (!this.needsPerm || this.got) { this.listen(); return; }
@@ -466,28 +470,50 @@ const Compass = {
     this.timer = setTimeout(() => this.status(false), 1500);
     this.status(true);
   },
-  onHeading(h, acc) {
-    if (h == null || isNaN(h) || !qiblaVisible()) return;
+  onHeading(h, acc, src) {
+    if (h == null || isNaN(h) || !qiblaVisible() || src < this.src) return;
+    this.src = src;
     const first = !this.got;
     this.got = true; this.acc = acc;
-    const r = (h * Math.PI) / 180;
-    this.smooth = this.smooth ? { x: this.smooth.x * 0.82 + Math.cos(r) * 0.18, y: this.smooth.y * 0.82 + Math.sin(r) * 0.18 } : { x: Math.cos(r), y: Math.sin(r) };
-    this.heading = ((Math.atan2(this.smooth.y, this.smooth.x) * 180) / Math.PI + 360) % 360;
-    if (first) this.status();
-    this.update();
+    h = ((h % 360) + 360) % 360;
+    if (this.target == null) { this.target = this.shown = h; }
+    else {
+      const d = ((((h - this.target) % 360) + 540) % 360) - 180;
+      // Kleines Zittern stark dämpfen, echtes Drehen schnell übernehmen
+      const a = Math.abs(d);
+      if (a < 0.4) return;
+      this.target += d * (a < 2 ? 0.08 : a < 8 ? 0.22 : 0.5);
+    }
+    if (first) { this.status(); this.render(); }
+    this.animate();
   },
-  update() {
+  animate() {
+    if (this.raf) return;
+    this.last = performance.now();
+    const step = (t) => {
+      const dt = Math.min(64, t - this.last); this.last = t;
+      const gap = this.target - this.shown;
+      // Gedämpfte Annäherung (~110 ms), unabhängig von der Bildrate
+      this.shown += gap * (1 - Math.exp(-dt / 110));
+      if (Math.abs(gap) < 0.05) this.shown = this.target;
+      this.render();
+      this.raf = this.shown === this.target || !qiblaVisible() ? 0 : requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+  update() { this.render(); },
+  render() {
     const dial = $('#dial');
-    if (this.heading == null) { dial.style.transform = ''; $('#compass').classList.remove('aligned'); return; }
-    // kürzesten Weg drehen – kein Herumwirbeln beim Übergang 359° → 0°
-    const delta = ((((-this.heading - this.rot) % 360) + 540) % 360) - 180;
-    this.rot += delta;
-    dial.style.transform = `rotate(${this.rot}deg)`;
+    if (this.shown == null) { dial.style.transform = ''; $('#compass').classList.remove('aligned'); return; }
+    this.heading = ((this.shown % 360) + 360) % 360;
+    dial.style.transform = `rotate(${(-this.shown).toFixed(2)}deg)`;
     if (!S.location) return;
     const diff = ((qiblaBearing(S.location.lat, S.location.lon) - this.heading + 540) % 360) - 180;
-    const aligned = Math.abs(diff) < 4;
+    // Hysterese: erst bei < 3° „ausgerichtet“, erst ab > 5° wieder nicht
+    const aligned = Math.abs(diff) < (this.buzz ? 5 : 3);
     $('#compass').classList.toggle('aligned', aligned);
-    $('#qiblaStatus').textContent = aligned ? 'Du schaust in Richtung Qibla' : diff > 0 ? `Dreh dich ${Math.round(diff)}° nach rechts` : `Dreh dich ${Math.round(-diff)}° nach links`;
+    const text = aligned ? 'Du schaust in Richtung Qibla' : diff > 0 ? `Dreh dich ${Math.round(diff)}° nach rechts` : `Dreh dich ${Math.round(-diff)}° nach links`;
+    if (text !== this.lastText) { $('#qiblaStatus').textContent = text; this.lastText = text; }
     $('#compassHint').textContent = this.acc != null && (this.acc < 0 || this.acc > 25)
       ? 'Der Kompass ist ungenau: Bewege das Handy einmal in Form einer Acht.'
       : 'Halte das Handy flach vor dich.';
@@ -564,20 +590,46 @@ async function exportMonth(kind) {
 }
 
 // ---------------- Einstellungen ----------------
+// Stimmen nach Herkunft gruppiert: oben die Regionen mit Anzahl, darunter nur die Stimmen der gewählten Region
+const VOICE_GROUPS = [
+  ['saudi', 'Mekka & Medina', ['Saudi-Arabien']],
+  ['quds', 'Palästina', ['Palästina']],
+  ['egypt', 'Ägypten', ['Ägypten']],
+  ['gulf', 'Golf', ['Kuwait', 'Vereinigte Arabische Emirate', 'Oman', 'Katar', 'Bahrain']],
+  ['levant', 'Levante & Türkei', ['Syrien', 'Libanon', 'Jordanien', 'Türkei']],
+  ['maghreb', 'Maghreb', ['Marokko', 'Algerien', 'Tunesien', 'Libyen']],
+  ['asia', 'Asien', ['Malaysia', 'Indonesien', 'Pakistan', 'Indien', 'Bangladesch']],
+  ['more', 'Gong & eigene', null],
+];
+const groupOf = (v) => (VOICE_GROUPS.find(([, , r]) => r?.includes(v.region)) || VOICE_GROUPS[VOICE_GROUPS.length - 1])[0];
+let voiceGroup = '';
+function renderVoices() {
+  const list = [...voices.filter((v) => !v.fajrOnly), ...BUILTIN, ...(hasCustom ? [{ id: 'custom', name: 'Eigene Aufnahme', place: 'Von diesem Gerät', region: '' }] : [])];
+  const groups = VOICE_GROUPS.map(([id, name]) => ({ id, name, items: list.filter((v) => groupOf(v) === id) })).filter((g) => g.items.length);
+  const chosen = list.find((v) => v.id === S.voice);
+  const chosenGroup = chosen ? groupOf(chosen) : groups[0].id;
+  if (!groups.some((g) => g.id === voiceGroup)) voiceGroup = chosenGroup;
+  $('#voiceCount').textContent = `${list.length} Stimmen`;
+  $('#voiceGroups').innerHTML = groups.map((g) => `
+    <button class="vg ${g.id === chosenGroup ? 'has-choice' : ''}" type="button" role="tab" data-group="${g.id}" aria-selected="${g.id === voiceGroup}">${esc(g.name)}<span class="vg-n">${g.items.length}</span></button>`).join('');
+  const playing = player?.current?.id;
+  $('#voices').innerHTML = groups.find((g) => g.id === voiceGroup).items.map((v) => `
+    <div class="voice">
+      <input type="radio" name="voice" id="v-${v.id}" value="${v.id}" ${S.voice === v.id ? 'checked' : ''}>
+      <label class="voice-text" for="v-${v.id}"><b>${esc(v.name)}</b><small>${esc(v.place)}</small></label>
+      ${v.ar ? `<span class="voice-ar" lang="ar" dir="rtl">${v.ar}</span>` : ''}
+      <button class="icon-btn preview ${playing === v.id ? 'playing' : ''}" type="button" data-voice="${v.id}" aria-label="${esc(v.name)} anhören"><svg><use href="#${playing === v.id ? 'i-stop' : 'i-play'}"/></svg></button>
+    </div>`).join('');
+  $('#voiceChosen').innerHTML = chosen && groupOf(chosen) !== voiceGroup
+    ? `Gewählt: <b>${esc(chosen.name)}</b>` : '';
+}
 function renderSettings() {
   const l = S.location;
   $('#currentLoc').innerHTML = l
     ? `<b>${esc(l.name)}</b><small>${esc([l.region, l.country].filter(Boolean).join(', '))}${l.region || l.country ? '. ' : ''}${l.lat.toFixed(4)}, ${l.lon.toFixed(4)}, ${esc(l.tz)}</small>`
     : '<small>Noch kein Ort gewählt.</small>';
 
-  // Stimmen
-  const list = [...voices.filter((v) => !v.fajrOnly), ...BUILTIN, ...(hasCustom ? [{ id: 'custom', name: 'Eigene Aufnahme', place: 'Von diesem Gerät', region: '' }] : [])];
-  $('#voices').innerHTML = list.map((v) => `
-    <div class="voice">
-      <input type="radio" name="voice" id="v-${v.id}" value="${v.id}" ${S.voice === v.id ? 'checked' : ''}>
-      <label class="voice-text" for="v-${v.id}"><b>${esc(v.name)}${v.ar ? `<span class="voice-ar" lang="ar">${v.ar}</span>` : ''}</b><small>${esc([v.place, v.region && !String(v.place).includes(v.region) ? v.region : ''].filter(Boolean).join(', '))}</small></label>
-      <button class="icon-btn preview ${player?.current?.id === v.id ? 'playing' : ''}" type="button" data-voice="${v.id}" aria-label="${esc(v.name)} anhören"><svg><use href="#${player?.current?.id === v.id ? 'i-stop' : 'i-play'}"/></svg></button>
-    </div>`).join('');
+  renderVoices();
 
   const fv = $('#fajrVoice');
   const fajrOpts = [['auto', 'Passend zur Stimme'], ...voices.filter((v) => v.fajrOnly).map((v) => [v.id, v.name]), ...voices.filter((v) => !v.fajrOnly).map((v) => [v.id, v.name]), ['chime', 'Sanfter Gong'], ...(hasCustom ? [['custom', 'Eigene Aufnahme']] : [])];
@@ -617,9 +669,10 @@ function renderSettings() {
 // Das Widget übernimmt Ort und Einstellungen später selbst – über die Kennung des Push-Abos (nicht erratbar).
 let widgetLink = { server: '', id: '' };
 async function renderIphone() {
-  const show = plat.isIOS && !plat.isDesktop;
+  const show = plat.isIPhone;
   $('#widgetRow').hidden = !show;
   $('#barkBox').hidden = !show;
+  if (!show) $('#widgetCode').hidden = true;
   if (!show) return;
   loadWidgetTemplate();
   renderBark();
@@ -854,6 +907,10 @@ function bind() {
     setLocation({ name: $('#manName').value.trim() || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, region: '', country: '', cc: '', lat, lon, tz: $('#manTz').value });
   };
 
+  $('#voiceGroups').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-group]'); if (!b) return;
+    voiceGroup = b.dataset.group; renderVoices();
+  });
   $('#voices').addEventListener('change', (e) => { if (e.target.name === 'voice') commit({ voice: e.target.value }); });
   $('#voices').addEventListener('click', async (e) => {
     const b = e.target.closest('.preview'); if (!b) return;
@@ -890,7 +947,7 @@ function bind() {
   $('#hijriAdj').onchange = (e) => commit({ hijriAdj: +e.target.value });
   $$('input[name="athanLength"]').forEach((r) => (r.onchange = () => {
     commit({ athanLength: r.value });
-    toast(r.value === 'short' ? 'Athan: die ersten Verse' : 'Athan: ganz');
+    toast({ short: 'Athan: 1 Vers', medium: 'Athan: 2 Verse' }[r.value] || 'Athan: ganz');
   }));
   $('#widgetCopy').onclick = copyWidget;
   $('#barkSave').onclick = saveBark;
@@ -940,7 +997,7 @@ function bind() {
   });
 
   player.on(() => {
-    if ((location.hash || '').includes('einstellungen')) renderSettings();
+    if ((location.hash || '').includes('einstellungen')) renderVoices();
     if (!player.playing && !plat.isDesktop && !pendingPrayer) hideOverlay();
     if (!player.playing && plat.isDesktop && desktopState.playing?.client && !pendingPrayer) { plat.api('/api/stop', { method: 'POST' }).catch(() => {}); hideOverlay(); }
   });

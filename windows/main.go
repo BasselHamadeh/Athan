@@ -56,7 +56,7 @@ type Settings struct {
 	Pre         int               `json:"pre"`
 	Clock       string            `json:"clock"`
 	OpenOnAthan bool              `json:"openOnAthan"`
-	AthanLength string            `json:"athanLength"` // "short" = die ersten Verse
+	AthanLength string            `json:"athanLength"` // "short" = 1 Vers, "medium" = 2 Verse, sonst ganz
 	V           int               `json:"v"`           // Stand der Einstellungen
 	HijriAdj    int               `json:"hijriAdj"`    // Hidschri-Datum ±1 Tag
 }
@@ -67,7 +67,7 @@ type Voice struct {
 	Place    string    `json:"place"`
 	Fajr     string    `json:"fajr"`
 	FajrOnly bool      `json:"fajrOnly"`
-	Clip     []float64 `json:"clip"` // [Beginn der Stimme, Ende der ersten Verse] in Sekunden
+	Clip     []float64 `json:"clip"` // [Beginn der Stimme, Ende 1. Vers, Ende 2. Vers] in Sekunden
 	Src      []string  `json:"src"`
 }
 
@@ -608,22 +608,37 @@ func (a *App) playVoice(voice, prayer string, at time.Time) {
 		return
 	}
 	if limit > 0 {
-		log.Printf("Athan spielt: %s (%s), erste Verse bis %.1f s", voice, filepath.Base(file), limit.Seconds())
+		label := "1 Vers"
+		if a.s.AthanLength == "medium" {
+			label = "2 Verse"
+		}
+		log.Printf("Athan spielt: %s (%s), gekürzt (%s) bis %.1f s", voice, filepath.Base(file), label, limit.Seconds())
 	} else {
 		log.Printf("Athan spielt: %s (%s)", voice, filepath.Base(file))
 	}
 }
 
-// athanLimit: bei „Erste Verse“ bis zur Atempause vor 30 s (muezzins.json), eigene Aufnahme 30 s, Gong ganz.
-// Aufruf mit gesperrtem a.mu.
+// athanLimit: „1 Vers“ (short) bis zur Atempause vor 30 s, „2 Verse“ (medium) bis zur zweiten Atempause
+// (beides aus muezzins.json), eigene Aufnahme 30 bzw. 60 s, Gong immer ganz. Aufruf mit gesperrtem a.mu.
 func (a *App) athanLimit(voice string) time.Duration {
-	if a.s.AthanLength != "short" || voice == "chime" {
+	mode := a.s.AthanLength
+	if (mode != "short" && mode != "medium") || voice == "chime" {
 		return 0
 	}
-	if v, ok := a.voices[voice]; ok && len(v.Clip) == 2 && v.Clip[1] > 1 {
-		return time.Duration(v.Clip[1] * float64(time.Second))
+	sec := 30.0
+	if mode == "medium" {
+		sec = 60
 	}
-	return 30 * time.Second
+	if v, ok := a.voices[voice]; ok && len(v.Clip) >= 2 && v.Clip[1] > 1 {
+		sec = v.Clip[1]
+		if mode == "medium" {
+			sec = math.Min(60, v.Clip[1]*2)
+			if len(v.Clip) >= 3 && v.Clip[2] > v.Clip[1] {
+				sec = v.Clip[2]
+			}
+		}
+	}
+	return time.Duration(sec * float64(time.Second))
 }
 
 func (a *App) stop() {

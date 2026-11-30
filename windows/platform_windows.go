@@ -354,7 +354,7 @@ func mciStatus(cmd string) string {
 	return syscall.UTF16ToString(buf)
 }
 
-// Play spielt eine Datei; limit > 0 = nur bis dahin („erste Verse“), mit sanftem Ausblenden.
+// Play spielt eine Datei; limit > 0 = nur bis dahin („1 Vers“ / „2 Verse“), mit sanftem Ausblenden.
 func (p *winPlatform) Play(file string, volume float64, limit time.Duration, done func()) error {
 	return p.onUI(func() error {
 		p.stopLocked()

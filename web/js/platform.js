@@ -5,6 +5,8 @@ export const isDesktop = !!meta;
 const token = meta?.content || '';
 
 export const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Nur das iPhone selbst (Widget per Scriptable, Bark) – nicht iPad, Mac oder Windows
+export const isIPhone = !isDesktop && /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
 export const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 export async function api(path, { method = 'GET', body, raw } = {}) {

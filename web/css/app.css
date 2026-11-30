@@ -238,7 +238,7 @@ a { color: var(--gold); }
 .compass-wrap { display: grid; gap: 22px; justify-items: center; margin-top: 18px; }
 @media (min-width: 900px) { .compass-wrap { grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 56px; } }
 .compass { position: relative; width: min(84vw, 380px); aspect-ratio: 1; }
-.dial { width: 100%; height: 100%; transition: transform .25s ease-out; will-change: transform; }
+.dial { width: 100%; height: 100%; will-change: transform; }
 .dial-face { fill: rgba(7, 20, 48, .55); }
 .dial-rim { fill: none; stroke: var(--gold); stroke-width: 1.4; }
 .tick { stroke: var(--parchment-3); stroke-width: 1; }
@@ -330,16 +330,29 @@ summary { cursor: pointer; color: var(--parchment-2); font-size: .92rem; padding
 .custom-angles { grid-template-columns: repeat(3, 1fr); }
 .adjust-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
 
+.voice-count { font-family: var(--sans); font-size: .8rem; font-weight: 400; color: var(--parchment-3); margin-inline-start: 6px; }
+.voice-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 10px; }
+.vg { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 12px; border: 1px solid var(--gold-line); border-radius: 999px; background: none; color: var(--parchment-2); font: inherit; font-size: .82rem; cursor: pointer; }
+.vg-n { min-width: 1.4em; padding: 0 5px; border-radius: 999px; background: rgba(216, 178, 110, .14); color: var(--gold); font-size: .72rem; font-variant-numeric: tabular-nums; text-align: center; line-height: 1.5; }
+.vg[aria-selected="true"] { background: var(--gold); border-color: var(--gold); color: #1B1606; font-weight: 600; }
+.vg[aria-selected="true"] .vg-n { background: rgba(27, 22, 6, .16); color: #1B1606; }
+.vg.has-choice[aria-selected="false"]::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--iznik); box-shadow: 0 0 0 2px var(--lapis-950); }
+.vg:focus-visible { outline: 2px solid var(--iznik); outline-offset: 2px; }
 .voices { display: grid; gap: 0; border-top: 1px solid rgba(216, 178, 110, .12); }
-.voice { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid rgba(216, 178, 110, .12); }
-.voice input { width: 18px; height: 18px; margin: 0; }
-.voice-text { min-width: 0; cursor: pointer; }
-.voice-text b { display: block; font-weight: 550; }
-.voice-text small { color: var(--parchment-3); }
-.voice-ar { font-family: var(--arabic); color: var(--gold); margin-inline-start: 6px; font-size: 1.05rem; font-weight: 400; }
+.voice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 2px; border-bottom: 1px solid rgba(216, 178, 110, .12); }
+.voice input { width: 17px; height: 17px; margin: 0; }
+.voice-text { min-width: 0; cursor: pointer; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
+.voice-text b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; max-width: 100%; }
+.voice-text small { color: var(--parchment-3); font-size: .78rem; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; }
+.voice-ar { font-family: var(--arabic); color: var(--gold); font-size: .95rem; white-space: nowrap; }
 .voice-state { font-size: .75rem; color: var(--iznik); margin-left: 6px; }
-.voice .icon-btn { width: 38px; height: 38px; }
+.voice .icon-btn { width: 32px; height: 32px; }
+.voice .icon-btn svg { width: 14px; height: 14px; }
 .voice .icon-btn.playing { background: var(--gold); color: #1B1606; border-color: var(--gold); }
+.voice-chosen { margin: 8px 0 0; font-size: .82rem; color: var(--parchment-3); }
+.voice-chosen:empty { display: none; }
+.voice-chosen b { color: var(--parchment-2); font-weight: 550; }
+@media (max-width: 420px) { .voice-ar { display: none; } }
 
 .modes { display: grid; gap: 0; }
 .mode-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
