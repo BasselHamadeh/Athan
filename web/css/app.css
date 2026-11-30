@@ -115,7 +115,8 @@ a { color: var(--gold); }
 @media (max-width: 899px) {
   .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; }
   .topbar .place { justify-self: start; }
-  .dates { grid-column: 1 / -1; align-items: center; text-align: center; margin-top: 10px; gap: 2px; }
+  /* Abstand zum Sonnenbogen: dessen oberste Beschriftung (z. B. Dhuhr) ragt etwas über den Bogen hinaus */
+  .dates { grid-column: 1 / -1; align-items: center; text-align: center; margin: 12px 0 30px; gap: 4px; }
   .dates .greg { order: 0; font-size: 1rem; color: var(--parchment); letter-spacing: .01em; }
   .greg-y { display: none; }
   .hijri-ar { font-size: 1.08rem; line-height: 1.35; }
