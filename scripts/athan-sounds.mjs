@@ -1,5 +1,5 @@
-// Kurzer Athan: findet in jeder Aufnahme die letzte Atempause vor 29 s („die ersten Verse“) und
-// schreibt daraus .caf-Töne fürs iPhone (iOS spielt Mitteilungstöne nur bis 30 s, Format IMA4).
+// Kurzer Athan: findet in jeder Aufnahme die letzte Atempause vor 29 s („die ersten Verse“) und eine
+// zweite für „Zwei Verse“; schreibt daraus .caf-Töne fürs iPhone (iOS spielt Mitteilungstöne nur bis 30 s, Format IMA4).
 //
 //   node scripts/athan-sounds.mjs --analyze              Schnittpunkte ermitteln → JSON (für web/muezzins.json)
 //   node scripts/athan-sounds.mjs --out web/sounds       .caf-Dateien mit den Schnittpunkten aus muezzins.json
@@ -28,7 +28,7 @@ function ffmpeg(args, input) {
   });
 }
 
-export async function decode(buf, seconds = 50) {
+export async function decode(buf, seconds = 100) {
   const pcm = await ffmpeg(['-i', 'pipe:0', '-t', String(seconds), '-ac', '1', '-ar', String(RATE), '-f', 's16le', 'pipe:1'], buf);
   return new Int16Array(pcm.buffer, pcm.byteOffset, Math.floor(pcm.length / 2));
 }
@@ -49,10 +49,41 @@ export function envelope(pcm) {
   return sm;
 }
 
+/** Pausen (≥ 0,3 s unter der Schwelle) ab Stimmbeginn. */
+function pausesOf(db, first, thr) {
+  const out = [];
+  let i = first;
+  while (i < db.length) {
+    if (db[i] < thr) {
+      let j = i; while (j < db.length && db[j] < thr) j++;
+      const dur = (j - i) * FRAME;
+      if (dur >= 0.3 && j < db.length) out.push({ at: i * FRAME, dur });
+      i = j;
+    } else i++;
+  }
+  return out;
+}
+const cut = (p) => p.at + Math.min(0.25, p.dur / 2);
+
 /**
- * Beginn der Stimme und Ende der ersten Verse.
+ * „Zwei Verse“: etwa doppelt so lang wie die ersten Verse, geschnitten in einer echten Atempause
+ * (lange Pausen zwischen zwei Versen werden bevorzugt), höchstens 62 s nach Stimmbeginn.
+ */
+function secondEnd(db, first, start, end1, loud, drop) {
+  const d1 = end1 - start;
+  const target = start + Math.min(2 * d1, 56), lo = end1 + 8, hi = Math.min(start + 62, db.length * FRAME - 1);
+  const score = (p) => Math.abs(cut(p) - target) - 3 * Math.min(p.dur, 1.2);
+  for (const dr of [...new Set([drop ?? 12, 12, 9, 7])]) {
+    const ps = pausesOf(db, first, loud - dr).filter((p) => cut(p) >= lo && cut(p) <= hi);
+    if (ps.length) return +cut(ps.reduce((a, p) => (score(p) < score(a) ? p : a))).toFixed(2);
+  }
+  return +Math.min(target, hi).toFixed(2);
+}
+
+/**
+ * Beginn der Stimme, Ende der ersten Verse (end) und Ende von zwei Versen (end2).
  * Pause = mind. 0,3 s deutlich leiser als die Stimme (relativ zum 90-%-Pegel – Hall in Moscheen
- * lässt die Pausen nie ganz still werden). Gewählt wird die späteste Pause, die noch ≤ 29,2 s
+ * lässt die Pausen nie ganz still werden). Für end wird die späteste Pause gewählt, die noch ≤ 29,2 s
  * nach Stimmbeginn liegt; mindestens 14 s, damit wirklich mehrere Verse erklingen.
  */
 export function findClip(db) {
@@ -61,24 +92,18 @@ export function findClip(db) {
   if (first < 0) first = 0;
   const start = Math.max(0, first * FRAME - 0.08);
   for (const drop of [20, 16, 12, 9, 7]) {
-    const thr = loud - drop, pauses = [];
-    let i = first;
-    while (i < db.length) {
-      if (db[i] < thr) {
-        let j = i; while (j < db.length && db[j] < thr) j++;
-        const dur = (j - i) * FRAME;
-        if (dur >= 0.3) pauses.push({ at: i * FRAME, dur });
-        i = j;
-      } else i++;
-    }
-    const fits = pauses.filter((p) => p.at - start >= 14 && p.at + Math.min(0.25, p.dur / 2) - start <= MAX_CLIP);
+    const pauses = pausesOf(db, first, loud - drop);
+    const fits = pauses.filter((p) => p.at - start >= 14 && cut(p) - start <= MAX_CLIP);
     if (fits.length) {
-      const p = fits[fits.length - 1];
-      const end = p.at + Math.min(0.25, p.dur / 2);
-      return { start: +start.toFixed(2), end: +end.toFixed(2), drop, pauses: pauses.map((q) => +(q.at - start).toFixed(1)).filter((x) => x < 45) };
+      const end = cut(fits[fits.length - 1]);
+      return {
+        start: +start.toFixed(2), end: +end.toFixed(2), end2: secondEnd(db, first, start, end, loud, drop), drop,
+        pauses: pauses.map((q) => +(q.at - start).toFixed(1)).filter((x) => x < 70),
+      };
     }
   }
-  return { start: +start.toFixed(2), end: +(start + 28.5).toFixed(2), drop: null, pauses: [] };
+  const end = start + 28.5;
+  return { start: +start.toFixed(2), end: +end.toFixed(2), end2: secondEnd(db, first, start, end, loud, null), drop: null, pauses: [] };
 }
 
 /** .caf (IMA4, mono, 32 kHz) mit sanftem Ein-/Ausblenden und gleicher Lautheit für alle Stimmen. */
@@ -143,7 +168,7 @@ async function main() {
     if (analyze || !clip) {
       const found = findClip(envelope(await decode(buf)));
       result[v.id] = found;
-      console.log(`${v.id.padEnd(14)} Stimme ab ${found.start.toFixed(2)} s, Ende ${found.end.toFixed(2)} s (${(found.end - found.start).toFixed(1)} s, Schwelle −${found.drop} dB), Pausen: ${found.pauses.join(', ')}`);
+      console.log(`${v.id.padEnd(14)} Stimme ab ${found.start.toFixed(2)} s, Ende ${found.end.toFixed(2)} s (${(found.end - found.start).toFixed(1)} s), zwei Verse bis ${found.end2.toFixed(2)} s (${(found.end2 - found.start).toFixed(1)} s, Schwelle −${found.drop} dB), Pausen: ${found.pauses.join(', ')}`);
       if (!clip) clip = found;
     }
     if (out) {
@@ -156,7 +181,7 @@ async function main() {
     await makeCaf(chimePcm(), { start: 0, end: 8 }, join(out, 'chime.caf'), true);
     made++;
   }
-  if (analyze) console.log('CLIPS ' + JSON.stringify(Object.fromEntries(Object.entries(result).map(([k, r]) => [k, [r.start, r.end]]))));
+  if (analyze) console.log('CLIPS ' + JSON.stringify(Object.fromEntries(Object.entries(result).map(([k, r]) => [k, [r.start, r.end, r.end2]]))));
   console.log(`Fertig: ${made} Töne, ${failed} Fehler`);
   if (failed > 3) process.exit(1);
 }
