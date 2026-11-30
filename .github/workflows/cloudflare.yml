@@ -101,3 +101,9 @@ jobs:
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
           curl -fsS "$URL/sounds/makkah_mulla.caf" | head -c 4 | grep -q caff && echo "iPhone-Ton ✓"
           curl -fsS "$URL/widget/athan-widget.js" | grep -q "Athan-Widget für Scriptable" && echo "Widget-Code ✓"
+          # Versand-Merker (Durable Object) erreichbar? Sonst wäre „genau einmal“ nur über den Ersatzweg gesichert
+          for i in $(seq 1 6); do
+            if curl -fsS "$URL/api/health" | grep -q '"ledger":true'; then echo "Versand-Merker ✓"; break; fi
+            echo "warte auf Versand-Merker …"; sleep 10
+            if [ "$i" = 6 ]; then echo "Versand-Merker nicht erreichbar"; exit 1; fi
+          done

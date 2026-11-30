@@ -318,6 +318,7 @@ globalThis.fetch = realFetch;
   const rows = new Map();
   const sql = {
     exec(q, ...a) {
+      if (/^SELECT 1/.test(q)) return { one: () => ({ one: 1 }) };
       if (/^CREATE/.test(q)) return { rowsWritten: 0 };
       if (/^INSERT OR IGNORE/.test(q)) { if (rows.has(a[0])) return { rowsWritten: 0 }; rows.set(a[0], a[1]); return { rowsWritten: 1 }; }
       if (/^DELETE/.test(q)) { let n = 0; for (const [k, v] of rows) if (v < a[0]) { rows.delete(k); n++; } return { rowsWritten: n }; }
@@ -339,6 +340,9 @@ globalThis.fetch = realFetch;
   await new Promise((x) => setTimeout(x, 50));
   ok('Merker: unabhängig vom KV-Speicher', inbox.length - before === 1);
   ok('Merker: Schlüssel pro Gerät, Gebet und Tag', [...rows.keys()].join() === `dev:${'a7'.repeat(16)}|isha:2026-11-27`, [...rows.keys()].join());
+  const h = await (await worker.fetch(new Request('https://athan.test/api/health'), env2)).json();
+  const h0 = await (await worker.fetch(new Request('https://athan.test/api/health'), env)).json();
+  ok('Gesundheitsprüfung meldet den Merker', h.ok && h.ledger === true && h0.ledger === false, JSON.stringify([h, h0]));
   // nicht erreichbar → Ersatz über den Minutenmerker, die Mitteilung geht trotzdem raus
   const env3 = { ...env, LEDGER: { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('weg'); } }) } };
   fresh();

@@ -86,6 +86,17 @@ async function api(req, env, url) {
     const v = await getVapid(env);
     return json({ push: true, audio: true, vapidPublicKey: v.publicKey });
   }
+  if (p === '/api/health') {
+    // Für die Prüfung nach dem Veröffentlichen: läuft der Versand-Merker? (keine Daten, nur ja/nein)
+    if (req.method !== 'GET') return json({ error: 'GET erwartet' }, 405);
+    if (limited(req, 'health', 10)) return json({ error: 'Zu viele Anfragen' }, 429);
+    let ledger = false;
+    try {
+      const r = await env.LEDGER.get(env.LEDGER.idFromName('athan')).fetch('https://merker/ping');
+      ledger = r.ok && (await r.json()).ok === true;
+    } catch { /* nicht erreichbar */ }
+    return json({ ok: true, ledger });
+  }
   if (p === '/api/widget') {
     // iPhone-Widget fragt stündlich Ort und Berechnung ab – Schlüssel = Kennung des Push-Abos (nicht erratbar)
     if (req.method !== 'GET') return json({ error: 'GET erwartet' }, 405);
@@ -274,6 +285,8 @@ export class Ledger {
     this.sql.exec('CREATE TABLE IF NOT EXISTS sent (k TEXT PRIMARY KEY, t INTEGER NOT NULL)');
   }
   async fetch(req) {
+    // Erreichbarkeit prüfen (für /api/health): nur lesen, nichts schreiben
+    if (new URL(req.url).pathname === '/ping') return Response.json({ ok: this.sql.exec('SELECT 1 AS one').one().one === 1 });
     const { keys } = await req.json().catch(() => ({}));
     const now = Date.now(), fresh = [];
     for (const k of Array.isArray(keys) ? keys.slice(0, 5000) : []) {
