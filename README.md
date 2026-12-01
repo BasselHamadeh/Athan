@@ -8,6 +8,7 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
+| Fajr im Ramadan | der bekannte Fajr-Athan aus Mekka (einstellbar) | der bekannte Fajr-Athan aus Mekka (einstellbar, auch als Bark-Ton) |
 | Widget | – | ✓ iPhone (Home- und Sperrbildschirm, CarPlay) über **Scriptable** |
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |

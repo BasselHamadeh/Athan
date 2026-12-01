@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.8.4';
+const VERSION = '1.9.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,8 +51,10 @@ function hijri(epoch, opts, locale = 'de') {
 const isFriday = (date) => new Date(Date.UTC(date.y, date.m - 1, date.d)).getUTCDay() === 5;
 const label = (prayer) => INFO[prayer]; // freitags ebenfalls „Dhuhr“
 const voiceById = (id) => voices.find((v) => v.id === id) || BUILTIN.find((v) => v.id === id) || (id === 'custom' ? { id: 'custom', name: 'Eigene Aufnahme' } : null);
-function voiceFor(prayer) {
+function voiceFor(prayer, at = Date.now(), { ramadan = true } = {}) {
   if (prayer !== 'fajr') return S.voice;
+  // Ramadan: zum Fajr der bekannte Fajr-Athan (Standard: Mekka), außer „Wie sonst“ ist gewählt
+  if (ramadan && S.ramadanFajr !== 'off' && voiceById(S.ramadanFajr) && isRamadanDay(at)) return S.ramadanFajr;
   if (S.fajrVoice && S.fajrVoice !== 'auto') return S.fajrVoice;
   return voiceById(S.voice)?.fajr || S.voice;
 }
@@ -65,8 +67,11 @@ function athanLimit(id) {
 }
 const playAthan = (id) => player.play(id, { volume: S.volume, kind: 'athan', limit: athanLimit(id) });
 // Ton für Mitteilungen auf dem iPhone (Bark): eigene Aufnahme liegt nur auf dem Gerät → Standardstimme
-const soundFor = (prayer) => { const id = voiceFor(prayer); return id === 'custom' ? DEFAULTS.voice : id; };
-const pushSettings = () => ({ ...S, sound: { fajr: soundFor('fajr'), other: soundFor('dhuhr') } });
+const soundFor = (prayer, opts) => { const id = voiceFor(prayer, Date.now(), opts); return id === 'custom' ? DEFAULTS.voice : id; };
+// Server bekommt den gewohnten Fajr-Ton und den für Ramadan getrennt – er entscheidet selbst nach dem Datum
+const pushSettings = () => ({
+  ...S, sound: { fajr: soundFor('fajr', { ramadan: false }), other: soundFor('dhuhr'), ramadanFajr: S.ramadanFajr === 'off' ? 'off' : S.ramadanFajr },
+});
 
 // Beim Server anmelden. Meldet er weitere Athan-Apps in der Nähe (z. B. eine zweite, ältere Installation auf
 // demselben iPhone), kann der Nutzer sie mit „Nur dieses Gerät“ abmelden – sonst kämen Mitteilungen doppelt.
@@ -384,8 +389,8 @@ async function fire(e) {
   });
   if (mode === 'athan' && e.prayer !== 'sunrise') {
     player.stop();
-    showOverlay(e.prayer, e.date, voiceFor(e.prayer));
-    try { await playAthan(voiceFor(e.prayer)); }
+    showOverlay(e.prayer, e.date, voiceFor(e.prayer, e.at));
+    try { await playAthan(voiceFor(e.prayer, e.at)); }
     catch { setPending(e.prayer); }
   }
 }
@@ -664,6 +669,10 @@ function renderSettings() {
 
   renderVoices();
 
+  const rf = $('#ramadanFajr');
+  rf.innerHTML = [...voices.filter((v) => v.fajrOnly).map((v) => [v.id, v.id === 'makkah_fajr' ? 'Mekka – der bekannte Fajr-Athan' : v.name]), ['off', 'Wie sonst']]
+    .map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('');
+  rf.value = voiceById(S.ramadanFajr) || S.ramadanFajr === 'off' ? S.ramadanFajr : 'makkah_fajr';
   const fv = $('#fajrVoice');
   const fajrOpts = [['auto', 'Passend zur Stimme'], ...voices.filter((v) => v.fajrOnly).map((v) => [v.id, v.name]), ...voices.filter((v) => !v.fajrOnly).map((v) => [v.id, v.name]), ['chime', 'Sanfter Gong'], ...(hasCustom ? [['custom', 'Eigene Aufnahme']] : [])];
   fv.innerHTML = fajrOpts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
@@ -956,6 +965,10 @@ function bind() {
     } catch { toast('Tippe noch einmal, um abzuspielen'); }
   });
   $('#fajrVoice').onchange = (e) => commit({ fajrVoice: e.target.value });
+  $('#ramadanFajr').onchange = (e) => {
+    commit({ ramadanFajr: e.target.value });
+    if (e.target.value !== 'off') { player.unlock(); player.play(e.target.value, { volume: S.volume, kind: 'preview', limit: 8 }).catch(() => {}); }
+  };
   // Lautstärke: sofort hörbar (läuft etwas, wird es lauter/leiser; sonst kurze Hörprobe der gewählten Stimme)
   $('#volume').oninput = (e) => { const v = +e.target.value; player.setVolume(v); $('#volumeOut').textContent = `${Math.round(v * 100)} %`; };
   $('#volume').onchange = async (e) => {

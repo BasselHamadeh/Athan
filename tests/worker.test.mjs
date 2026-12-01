@@ -350,6 +350,31 @@ globalThis.fetch = realFetch;
   ok('Merker weg: Mitteilung geht trotzdem raus', r3.sent === 1, JSON.stringify(r3));
 }
 
+// 15) Ramadan: zum Fajr der bekannte Fajr-Athan aus Mekka (Bark-Ton), sonst der gewohnte; „Wie sonst“ abschaltbar
+{
+  const bark = [];
+  globalThis.fetch = async (u, o) => {
+    if (String(u) === 'https://api.day.app/push') { bark.push(JSON.parse(o.body)); return Response.json({ code: 200, message: 'success' }); }
+    return realFetch(u, o);
+  };
+  const key = 'Rm4Fq9Lm2Zx8Vb4Np6Tr1Y';
+  const sound = { fajr: 'makkah_mulla', other: 'makkah_mulla', ramadanFajr: 'makkah_fajr' };
+  const tr = computeDay({ y: 2027, m: 2, d: 20 }, berlin, { method: 'MWL' }); // 13. Ramadan 1448
+  const tn = computeDay({ y: 2027, m: 4, d: 20 }, berlin, { method: 'MWL' }); // nach Ramadan
+  fresh();
+  await env.ATHAN.put('subs', '[]');
+  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/ram') }, settings: { ...settings, sound, bark: { key } }, device: 'b8'.repeat(16) });
+  await runMinute(tr.fajr, env);
+  await runMinute(tn.fajr, env);
+  ok('Ramadan-Fajr: bekannter Fajr-Athan aus Mekka', bark[0]?.soundUrl?.endsWith('/sounds/makkah_fajr.caf') && /Suhoor/.test(bark[0].title), JSON.stringify(bark[0]?.soundUrl));
+  ok('Nach Ramadan: wieder der gewohnte Fajr-Ton', bark[1]?.soundUrl?.endsWith('/sounds/makkah_mulla.caf'), JSON.stringify(bark[1]?.soundUrl));
+  fresh();
+  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/ram') }, settings: { ...settings, sound: { ...sound, ramadanFajr: 'off' }, bark: { key } }, device: 'b8'.repeat(16) });
+  await runMinute(tr.fajr, env);
+  ok('„Wie sonst“: auch im Ramadan der gewohnte Fajr-Ton', bark[2]?.soundUrl?.endsWith('/sounds/makkah_mulla.caf'), JSON.stringify(bark[2]?.soundUrl));
+  globalThis.fetch = realFetch;
+}
+
 mock.close();
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle Worker-Tests bestanden');
 process.exit(failed ? 1 : 0);

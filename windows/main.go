@@ -51,6 +51,7 @@ type Settings struct {
 	Calc        CalcSettings      `json:"calc"`
 	Voice       string            `json:"voice"`
 	FajrVoice   string            `json:"fajrVoice"`
+	RamadanFajr string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: makkah_fajr), "off" = wie sonst
 	Volume      float64           `json:"volume"`
 	Modes       map[string]string `json:"modes"`
 	Pre         int               `json:"pre"`
@@ -308,6 +309,17 @@ func (a *App) voiceFor(prayer string) string {
 		v = "makkah_mulla"
 	}
 	if prayer == "fajr" {
+		// Ramadan: der bekannte Fajr-Athan (Standard: Mekka), außer „Wie sonst“
+		rf := a.s.RamadanFajr
+		if rf == "" {
+			rf = "makkah_fajr"
+		}
+		if _, ok := a.voices[rf]; ok && rf != "off" && a.loc != nil {
+			ld := time.Now().In(a.loc).AddDate(0, 0, a.s.HijriAdj)
+			if hijriArithmetic(ld.Year(), int(ld.Month()), ld.Day()).M == 9 {
+				return rf
+			}
+		}
 		if a.s.FajrVoice != "" && a.s.FajrVoice != "auto" {
 			return a.s.FajrVoice
 		}
@@ -401,8 +413,19 @@ func (a *App) ensureAudio(id string) (string, error) {
 
 // prefetch lädt die gewählten Stimmen vorab, damit der Athan auch ohne Internet erklingt.
 func (a *App) prefetch() {
-	for _, p := range []string{"dhuhr", "fajr"} {
-		if id := a.voiceFor(p); id != "custom" {
+	ids := []string{a.voiceFor("dhuhr"), a.voiceFor("fajr")}
+	// Fajr-Athan für den Ramadan schon vorher laden – auch ohne Internet am ersten Ramadan-Morgen
+	a.mu.Lock()
+	rf := a.s.RamadanFajr
+	a.mu.Unlock()
+	if rf == "" {
+		rf = "makkah_fajr"
+	}
+	if rf != "off" {
+		ids = append(ids, rf)
+	}
+	for _, id := range ids {
+		if id != "custom" && id != "chime" {
 			if _, err := a.ensureAudio(id); err != nil {
 				log.Print(err)
 			}

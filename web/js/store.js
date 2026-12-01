@@ -10,6 +10,7 @@ export const DEFAULTS = {
   methodAuto: true,          // Methode passend zum Land vorschlagen
   voice: 'makkah_mulla',
   fajrVoice: 'auto',         // 'auto' = passender Fajr-Athan zur Stimme
+  ramadanFajr: 'makkah_fajr', // im Ramadan zum Fajr: der bekannte Fajr-Athan aus Mekka ('off' = wie sonst)
   volume: 0.9,
   modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' },
   pre: 0,                    // Minuten vorher erinnern
@@ -41,6 +42,7 @@ function merge(base, over) {
 
 export function sanitize(s) {
   const o = merge(DEFAULTS, s);
+  if (typeof o.ramadanFajr !== 'string' || !/^[a-z0-9_]{1,40}$/.test(o.ramadanFajr)) o.ramadanFajr = DEFAULTS.ramadanFajr;
   if (o.location) {
     const l = o.location;
     const lat = +l.lat, lon = +l.lon;

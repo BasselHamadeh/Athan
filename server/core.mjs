@@ -54,7 +54,8 @@ export function cleanSettings(s) {
     location: { name: String(l.name || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 80), lat, lon, tz },
     calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24',
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
-    sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other) },
+    // ramadanFajr: im Ramadan zum Fajr (z. B. der bekannte Fajr-Athan aus Mekka); null = wie sonst
+    sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other), ramadanFajr: s.sound?.ramadanFajr === 'off' ? null : soundId(s.sound?.ramadanFajr || 'makkah_fajr') },
     volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
     bark: barkKey ? { key: barkKey, critical: s.bark.critical === true } : null,
   };
@@ -106,7 +107,7 @@ export const BARK_URL = 'https://api.day.app/push';
 export function barkPayload(settings, data, origin) {
   const b = settings.bark;
   const athan = data.athan === true;
-  const voice = data.prayer === 'fajr' ? settings.sound?.fajr : settings.sound?.other;
+  const voice = data.prayer === 'fajr' ? (data.ramadan && settings.sound?.ramadanFajr) || settings.sound?.fajr : settings.sound?.other;
   const p = {
     device_key: b.key, title: data.title, body: data.body, group: 'Athan',
     // gleiche ID für dasselbe Gebet am selben Tag → eine zweite Zustellung ersetzt die erste statt sie zu verdoppeln
@@ -160,7 +161,7 @@ export function prayerData(settings, e, mode = 'athan') {
       : ramadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${ar})`
       : ramadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${ar})` : `Zeit für ${name} (${ar})`,
     body: `${fmtTime(e.at, location.tz, clock)} · ${location.name}`, tag: `athan-${e.date ? dayKey(e.date) : e.at}-${e.prayer}`, prayer: e.prayer, at: e.at,
-    athan: mode === 'athan' && e.prayer !== 'sunrise', url: './#heute',
+    athan: mode === 'athan' && e.prayer !== 'sunrise', url: './#heute', ...(ramadan ? { ramadan: true } : {}),
   };
 }
 
