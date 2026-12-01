@@ -214,12 +214,19 @@ function ranged(req, buf, type) {
 
 const testMessage = (s) => testData(s.settings);
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// so viel früher abschicken, wie Push-Dienst und Apple ungefähr brauchen – die Mitteilung kommt zur vollen Minute an
+const LEAD = 700;
+
 /**
- * Läuft jede Minute: verschickt alle Benachrichtigungen, die genau in dieser Minute fällig sind.
+ * Läuft jede Minute. Cloudflare startet den Minutentakt oft einige Sekunden bis knapp eine Minute zu spät –
+ * deshalb plant jeder Lauf auch die nächste Minute schon ein und wartet bis auf die Sekunde, statt erst im
+ * nächsten (verspäteten) Lauf zu senden. Verpasst ein Lauf, holt der nächste nach; der Versand-Merker sorgt
+ * dafür, dass trotzdem jede Mitteilung nur einmal rausgeht.
  * Schreibt nur dann in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge/Tag –
  * ein Schreibvorgang pro Minute wären 1440 und würden abends alle Mitteilungen stoppen).
  */
-export async function runMinute(scheduledTime, env) {
+export async function runMinute(scheduledTime, env, { clock = Date.now, wait = sleep } = {}) {
   const minute = Math.floor(scheduledTime / 60000) * 60000;
   const stored = await loadSubs(env);
   const { subs, changed } = normalizeSubs(stored);
@@ -229,35 +236,52 @@ export async function runMinute(scheduledTime, env) {
   let tests = 0;
   for (const s of subs) {
     const dest = s.settings.bark ? `bark:${s.settings.bark.key}` : s.device ? `dev:${s.device}` : `push:${s.id}`;
-    for (const m of messagesFor(s.settings, minute - 60000, minute)) {
+    for (const m of messagesFor(s.settings, minute - 60000, minute + 60000)) {
       const k = `${dest}|${m.key}`;
       if (seen.has(k)) continue;
       seen.add(k);
-      due.push({ s, m, k });
+      due.push({ s, m, k, at: m.at });
     }
-    if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 }, k: `test|${s.id}|${s.testAt}` }); delete s.testAt; tests++; }
+    if (s.testAt && s.testAt <= minute) { due.push({ s, m: { data: testMessage(s), ttl: 300 }, k: `test|${s.id}|${s.testAt}`, at: minute }); delete s.testAt; tests++; }
   }
   if (changed || tests) await saveSubs(env, subs).catch((e) => console.log('KV', e.message));
   if (!due.length) return { sent: 0, cleaned: changed };
+  // nach Zeitpunkt geordnet: Fälliges sofort, die nächste Minute auf die Sekunde genau
+  const groups = new Map();
+  for (const d of due) { if (!groups.has(d.at)) groups.set(d.at, []); groups.get(d.at).push(d); }
+  let vapid = null, sent = 0, skipped = false;
+  const gone = new Set();
+  for (const at of [...groups.keys()].sort((x, y) => x - y)) {
+    const ms = at - LEAD - clock();
+    if (ms > 90000) continue; // zu weit weg – kommt im nächsten Lauf
+    if (ms > 0) await wait(ms);
+    const r = await sendGroup(env, groups.get(at), at, () => (vapid ||= getVapid(env)));
+    sent += r.sent; skipped ||= r.skipped;
+    for (const id of r.gone) gone.add(id);
+  }
+  if (gone.size) await saveSubs(env, subs.filter((s) => !gone.has(s.id))).catch((e) => console.log('KV', e.message));
+  return { sent, removed: gone.size, ...(skipped && !sent ? { skipped: true } : {}) };
+}
+
+/** Verschickt die Mitteilungen eines Zeitpunkts – jede nur, wenn sie für ihr Ziel noch nicht raus ist. */
+async function sendGroup(env, due, at, vapidFor) {
   // Genau einmal: der Versand-Merker gibt nur frei, was für dieses Ziel heute noch nicht raus ist –
-  // in einem Schritt, auch wenn Cloudflare den Minutentakt doppelt oder parallel auslöst
+  // in einem Schritt, auch wenn sich zwei Läufe überschneiden oder Cloudflare den Takt doppelt auslöst
   let fresh = await claim(env, due.map((d) => d.k));
   if (!fresh) {
-    // Ersatz, falls der Merker nicht erreichbar ist: dieselbe Minute nicht zweimal
-    const mark = `sent:${minute}`;
-    if (await env.ATHAN.get(mark)) return { sent: 0, skipped: true };
+    // Ersatz, falls der Merker nicht erreichbar ist: denselben Zeitpunkt nicht zweimal
+    const mark = `sent:${at}`;
+    if (await env.ATHAN.get(mark)) return { sent: 0, skipped: true, gone: [] };
     // Lieber senden als schweigen: scheitert das Merken (z. B. Tageslimit), geht die Mitteilung trotzdem raus
     await env.ATHAN.put(mark, '1', { expirationTtl: 3600 }).catch((e) => console.log('KV', e.message));
     fresh = new Set(due.map((d) => d.k));
   }
   const todo = due.filter((d) => fresh.has(d.k));
-  if (!todo.length) return { sent: 0, skipped: true };
-  const vapid = await getVapid(env);
+  if (!todo.length) return { sent: 0, skipped: true, gone: [] };
+  const vapid = await vapidFor();
   const results = await Promise.all(todo.map(async ({ s, m }) => ({ s, r: await deliver(env, vapid, s, m.data, m.ttl) })));
-  const gone = new Set(results.filter(({ r }) => r.status === 404 || r.status === 410).map(({ s }) => s.id));
   for (const { r } of results) if (r.status >= 400) console.log('Push abgelehnt', r.status, r.text);
-  if (gone.size) await saveSubs(env, subs.filter((s) => !gone.has(s.id))).catch((e) => console.log('KV', e.message));
-  return { sent: results.length, removed: gone.size };
+  return { sent: results.length, gone: results.filter(({ r }) => r.status === 404 || r.status === 410).map(({ s }) => s.id) };
 }
 
 /** Fragt den Versand-Merker, welche Schlüssel noch frei sind (und merkt sie sich dabei). null = nicht erreichbar. */

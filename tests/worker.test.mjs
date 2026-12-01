@@ -5,7 +5,13 @@ import nodeCrypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { encryptPayload, b64u } from '../cloudflare/webpush.js';
 import { decryptPayload } from '../server/webpush.mjs';
-import worker, { runMinute } from '../cloudflare/worker.js';
+import worker, { runMinute as runReal } from '../cloudflare/worker.js';
+
+// Uhr nachgebaut: ein Lauf startet 1,5 s nach seiner Minute (Cloudflare ist nie ganz pünktlich);
+// Warten geht sofort und wird nur gemerkt
+let fakeNow = 0;
+const slept = [];
+const runMinute = (t, e, o = {}) => { fakeNow = t + 1500; return runReal(t, e, { clock: () => fakeNow, wait: async (ms) => { slept.push(ms); fakeNow += ms; }, ...o }); };
 import { computeDay } from '../web/js/praytimes.js';
 
 let failed = 0;
@@ -75,11 +81,11 @@ ok('Unverändertes Abo schreibt nicht erneut', r.unchanged === true && env.ATHAN
 // 4) Planer: genau zur Gebetsminute (Freitag, 27.11.2026 – heißt trotzdem Dhuhr)
 const t = computeDay({ y: 2026, m: 11, d: 27 }, berlin, { method: 'MWL' });
 let res = await runMinute(t.dhuhr - 60000, env);
-ok('Eine Minute vorher: nichts', res.sent === 0);
-res = await runMinute(t.dhuhr + 7000, env);
 await new Promise((r) => setTimeout(r, 100));
 const jum = inbox.find((x) => x.msg?.prayer === 'dhuhr');
-ok('Push zur Dhuhr-Minute', res.sent === 1 && !!jum, jum?.msg.title);
+ok('Lauf eine Minute vorher wartet bis Dhuhr und sendet pünktlich', res.sent === 1 && !!jum && slept.at(-1) === 60000 - 1500 - 700, `${slept.at(-1)} ms gewartet`);
+res = await runMinute(t.dhuhr + 7000, env);
+ok('Lauf zur Dhuhr-Minute: schon raus, nicht doppelt', res.sent === 0);
 ok('Freitag heißt Dhuhr (nicht Jumu’a)', jum?.msg.title === 'Zeit für Dhuhr (الظهر)', jum?.msg.title);
 ok('Athan-Kennzeichen gesetzt', jum?.msg.athan === true);
 ok('VAPID-Kopf vorhanden', /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(jum?.authz || ''));
@@ -96,6 +102,16 @@ fresh();
 let count = 0;
 for (let m = Math.floor(t.fajr / 60000) * 60000 - 3600000; m <= t.isha + 3600000; m += 60000) count += (await runMinute(m, env)).sent;
 ok('Ganzer Tag: 4 Athan + 1 Hinweis + 5 Erinnerungen = 10 Pushes', count === 10, String(count));
+{ // Pünktlich trotz verspätetem Takt: Lauf startet 45 s zu spät → wartet nur den Rest; fällt ein Lauf aus, sendet der nächste sofort
+  const t2 = computeDay({ y: 2026, m: 11, d: 28 }, berlin, { method: 'MWL' });
+  fresh();
+  let now2 = t2.dhuhr - 60000 + 45000; const w2 = [];
+  const r1 = await runReal(t2.dhuhr - 60000, env, { clock: () => now2, wait: async (ms) => { w2.push(ms); now2 += ms; } });
+  ok('Takt 45 s zu spät: wartet nur noch den Rest bis Dhuhr', r1.sent === 1 && w2.length === 1 && w2[0] === 15000 - 700, String(w2));
+  now2 = t2.asr + 20000;
+  const r2 = await runReal(t2.asr, env, { clock: () => now2, wait: async () => { throw new Error('darf nicht warten'); } });
+  ok('Lauf davor ausgefallen: zur Minute sofort', r2.sent === 1);
+}
 
 // 5) Test-Knopf
 r = await post('/api/test', { endpoint });

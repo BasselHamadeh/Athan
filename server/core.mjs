@@ -174,7 +174,7 @@ export function testData(settings, now = Date.now()) {
   return { ...d, tag: `test-${now}`, at: now };
 }
 
-/** Alle Benachrichtigungen, deren Zeitpunkt in (from, to] liegt. */
+/** Alle Benachrichtigungen, deren Zeitpunkt in (from, to] liegt (at = wann sie fällig sind). */
 export function messagesFor(settings, from, to) {
   const { location, calc, modes, pre, clock } = settings;
   let events;
@@ -185,12 +185,12 @@ export function messagesFor(settings, from, to) {
     if (!mode || mode === 'off') continue;
     const day = dayKey(e.date);
     // 8 Std. gültig: ist das Handy offline (z. B. Flugmodus), kommt die Mitteilung, sobald es wieder online ist
-    if (e.at > from && e.at <= to) out.push({ key: `${e.prayer}:${day}`, ttl: 8 * 3600, data: prayerData(settings, e, mode) });
+    if (e.at > from && e.at <= to) out.push({ key: `${e.prayer}:${day}`, at: e.at, ttl: 8 * 3600, data: prayerData(settings, e, mode) });
     if (pre > 0) {
       const p = e.at - pre * 60000;
       if (p > from && p <= to) {
         const name = INFO[e.prayer][0], when = fmtTime(e.at, location.tz, clock);
-        out.push({ key: `pre:${e.prayer}:${day}`, ttl: pre * 60, data: { title: `${name} in ${pre} Minuten`, body: `Um ${when} · ${location.name}`, tag: `pre-${day}-${e.prayer}`, url: './#heute' } });
+        out.push({ key: `pre:${e.prayer}:${day}`, at: p, ttl: pre * 60, data: { title: `${name} in ${pre} Minuten`, body: `Um ${when} · ${location.name}`, tag: `pre-${day}-${e.prayer}`, url: './#heute' } });
       }
     }
   }
