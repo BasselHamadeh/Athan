@@ -9,7 +9,7 @@ const get = async (url, opt = {}) => {
   return r;
 };
 
-const queries = [
+const queries = process.env.CANDS ? [] : [
   'adhan fajr alafasy', 'azan fajr mishary', 'athan fajr afasy', 'adhan fajr dua', 'azan fajr with dua',
   'fajr adhan', 'fajr azan', 'athan al fajr', 'adhan alafasy', 'dua after adhan', 'أذان الفجر', 'اذان الفجر العفاسي', 'دعاء بعد الأذان',
 ];
@@ -40,7 +40,7 @@ for (const d of want) {
 }
 
 // islamweb: alle Seiten der Athan-Liste (Titel mit „Fajr“)
-for (let p = 1; p <= 6; p++) {
+for (let p = 1; p <= (process.env.CANDS ? 0 : 6); p++) {
   try {
     const html = await (await get(`https://www.islamweb.net/en/adhan?page=${p}`)).text();
     const items = [...html.matchAll(/audioid=(\d+)[^>]*>([^<]{3,120})</g)].map((m) => `${m[1]} ${m[2].trim()}`);
@@ -49,14 +49,19 @@ for (let p = 1; p <= 6; p++) {
   } catch (e) { console.log('islamweb', p, e.message); }
 }
 
-// Dauer + Pausen am Ende der Kandidaten (Hinweis auf angehängte Dua)
+// Dauer, Pausen, Lautstärkeverlauf und Schnittpunkte („1 Vers“/„2 Verse“) der Kandidaten
 const cands = (process.env.CANDS || '').split(/\s+/).filter(Boolean);
-for (const url of cands) {
-  try {
-    const b = Buffer.from(await (await get(url, { timeout: 60000 })).arrayBuffer());
-    const p = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:format_tags=title,artist,album', '-of', 'compact', '-i', 'pipe:0'], { input: b });
-    const s = spawnSync('ffmpeg', ['-hide_banner', '-i', 'pipe:0', '-af', 'silencedetect=noise=-38dB:d=0.9', '-f', 'null', '-'], { input: b });
-    const sil = [...String(s.stderr).matchAll(/silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)/g)].map((m) => `${(+m[1]).toFixed(1)}–${(+m[2]).toFixed(1)}`);
-    console.log(`\n## ${url}\n   ${String(p.stdout).trim()}\n   Pausen: ${sil.join(', ')}`);
-  } catch (e) { console.log('Kandidat', url, e.message); }
+if (cands.length) {
+  const { envelope, decode, findClip } = await import('../scripts/athan-sounds.mjs');
+  for (const url of cands) {
+    try {
+      const b = Buffer.from(await (await get(url, { timeout: 90000 })).arrayBuffer());
+      const p = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration,bit_rate:format_tags=title,artist,album,comment', '-of', 'compact', '-i', 'pipe:0'], { input: b });
+      const s = spawnSync('ffmpeg', ['-hide_banner', '-i', 'pipe:0', '-af', 'silencedetect=noise=-36dB:d=0.7', '-f', 'null', '-'], { input: b, maxBuffer: 1e8 });
+      const sil = [...String(s.stderr).matchAll(/silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)/g)].map((m) => `${(+m[1]).toFixed(1)}–${(+m[2]).toFixed(1)}`);
+      const db = envelope(await decode(b, 400));
+      const per = []; for (let i = 0; i < db.length; i += 250) { let m = -120; for (let k = i; k < Math.min(db.length, i + 250); k++) m = Math.max(m, db[k]); per.push(Math.round(m)); }
+      console.log(`\n## ${decodeURIComponent(url)}\n   ${String(p.stdout).trim()}  (${b.length} B, Anfang ${b.subarray(0, 4).toString('hex')})\n   Pausen: ${sil.join(', ')}\n   max dB je 5 s: ${per.join(' ')}\n   Schnitt: ${JSON.stringify(findClip(db))}`);
+    } catch (e) { console.log('Kandidat', url, e.message); }
+  }
 }
