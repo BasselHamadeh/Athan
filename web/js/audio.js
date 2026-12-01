@@ -86,8 +86,10 @@ async function contextRunning() {
 
 /** Ein Abspieler für Athan und Vorschau. sources(id) liefert eine Liste möglicher URLs. */
 export class Player {
-  constructor(sources) {
+  // sources(id) → URLs; startOf(id) → Sekunden Stille am Anfang, die übersprungen werden
+  constructor(sources, startOf = () => 0) {
     this.sources = sources;
+    this.startOf = startOf;
     this.el = this._element();  // direkt (überall, fremde Quellen)
     this.gel = null;            // über Web Audio mit Lautstärke-Knoten (nur iPhone/iPad, eigene Quellen)
     this.gain = null;
@@ -169,7 +171,9 @@ export class Player {
 
   async play(id, { volume = 0.9, kind = 'preview', limit = 0 } = {}) {
     this.stop();
-    this.limit = limit > 0 ? limit : 0;
+    const start = id === 'chime' ? 0 : Math.max(0, +this.startOf(id) || 0);
+    // limit: beim Athan die Stelle in der Aufnahme (Atempause), bei Hörproben Sekunden ab Stimmbeginn
+    this.limit = limit > 0 ? limit + (kind === 'preview' ? start : 0) : 0;
     this.base = Math.max(0, Math.min(1, volume));
     this.current = { id, kind, loading: true }; this._emit();
     if (id === 'chime') {
@@ -188,6 +192,7 @@ export class Player {
       try {
         playbackSession();
         this.cur.src = url;
+        if (start > 0) this._seek(this.cur, start);
         this._apply(this.base);
         await this.cur.play();
         this.current = { id, kind }; this._emit();
@@ -200,6 +205,16 @@ export class Player {
     if (kind === 'athan') { this.current = null; return this.play('chime', { volume: this.base, kind }); }
     this._end();
     return false;
+  }
+
+  // Stille am Anfang überspringen: vor dem Laden gesetzt gilt die Zeit als Startpunkt (HTML-Standard);
+  // falls ein Browser sie verwirft, nach dem Laden der Metadaten noch einmal
+  _seek(el, t) {
+    const tok = (this._seekTok = (this._seekTok || 0) + 1);
+    try { el.currentTime = t; } catch { /* erst nach dem Laden möglich */ }
+    el.addEventListener('loadedmetadata', () => {
+      if (this._seekTok === tok && el === this.cur && el.currentTime < t - 0.5) try { el.currentTime = t; } catch {}
+    }, { once: true });
   }
 
   stop() {

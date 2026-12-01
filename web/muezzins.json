@@ -1,5 +1,5 @@
 {
-  "note": "Aufnahmen werden erst auf dem Gerät von der Quelle (islamweb.net, Ministerium für Awqaf, Katar) geladen und lokal zwischengespeichert. Eigene Dateien sind in den Einstellungen möglich. clip = [Beginn der Stimme, Ende „1 Vers“, Ende „2 Verse“] in Sekunden (scripts/athan-sounds.mjs --analyze).",
+  "note": "Aufnahmen werden erst auf dem Gerät von der Quelle (islamweb.net, archive.org) geladen und lokal zwischengespeichert. Eigene Dateien sind in den Einstellungen möglich. clip = [Beginn der Stimme, Ende „1 Vers“, Ende „2 Verse“] in Sekunden (scripts/athan-sounds.mjs --analyze).",
   "voices": [
     { "id": "makkah_mulla", "name": "Ali Ahmed Mulla", "ar": "علي أحمد ملا", "place": "Masjid al-Haram, Mekka", "region": "Saudi-Arabien", "fajr": "makkah_fajr", "clip": [0.32, 27.73, 55.97], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1010.mp3", "https://audio.islamweb.net/audio/download/122648" ] },
     { "id": "makkah_haram", "name": "Haram-Athan", "ar": "أذان الحرم المكي", "place": "Masjid al-Haram, Mekka", "region": "Saudi-Arabien", "fajr": "makkah_fajr", "clip": [0.74, 15.41, 43.29], "src": [ "https://dl2.islamweb.net/Audio3/Adan/4003.mp3", "https://audio.islamweb.net/audio/download/1" ] },
@@ -31,6 +31,7 @@
     { "id": "madinah_fajr", "fajrOnly": true, "name": "Fajr-Athan Medina", "ar": "أذان الفجر – المدينة", "place": "Masjid an-Nabawi, Medina", "region": "Saudi-Arabien", "clip": [0.32, 19.49, 61.25], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1014.mp3", "https://audio.islamweb.net/audio/download/122652" ] },
     { "id": "cairo_fajr", "fajrOnly": true, "name": "Fajr-Athan Kairo", "ar": "أذان الفجر – القاهرة", "place": "Kairo", "region": "Ägypten", "clip": [0.64, 25.91, 59.23], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1023.mp3", "https://audio.islamweb.net/audio/download/122661" ] },
     { "id": "aqsa_fajr", "fajrOnly": true, "name": "Fajr-Athan Jerusalem", "ar": "أذان الفجر – القدس", "place": "Al-Aqsa-Moschee, Jerusalem", "region": "Palästina", "clip": [0.24, 24.39, 50.93], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1015.mp3", "https://audio.islamweb.net/audio/download/122653" ] },
-    { "id": "kuwait_fajr", "fajrOnly": true, "name": "Fajr-Athan Kuwait", "ar": "أذان الفجر – الكويت", "place": "Kuwait", "region": "Kuwait", "clip": [0.68, 23.99, 40.01], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1002.mp3", "https://audio.islamweb.net/audio/download/122640" ] }
+    { "id": "kuwait_fajr", "fajrOnly": true, "name": "Fajr-Athan Kuwait", "ar": "أذان الفجر – الكويت", "place": "Kuwait", "region": "Kuwait", "clip": [0.68, 23.99, 40.01], "src": [ "https://dl2.islamweb.net/Audio3/Adan/1002.mp3", "https://audio.islamweb.net/audio/download/122640" ] },
+    { "id": "mishary_fajr", "fajrOnly": true, "dua": true, "name": "Mishary Alafasy – Fajr mit Dua", "ar": "أذان الفجر والدعاء – مشاري العفاسي", "place": "Kuwait", "region": "Kuwait", "clip": [5.44, 23.59, 38.95], "src": [ "https://archive.org/download/AdhanFajrAndDuaBySyeikhMisharyRashidAlAfasy/Adhan%20Fajr%20and%20dua%20by%20Syeikh%20Mishary%20Rashid%20Al%20Afasy.mp3" ] }
   ]
 }

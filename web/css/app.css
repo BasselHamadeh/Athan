@@ -286,6 +286,10 @@ table.month { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .month tr.fri td:first-child { color: var(--iznik); }
 .month tr.today td { background: rgba(70, 184, 172, .14); }
 .month tr.today td:first-child { box-shadow: inset 3px 0 0 var(--iznik); }
+/* Ramadan-Tage: Beginn und Ende des Fastens golden, ungerade letzte zehn Nächte mit Stern */
+.month tr.ram td.fast-edge { color: var(--gold); font-weight: 600; }
+.month tr.ram td:first-child { background: linear-gradient(90deg, rgba(242, 181, 76, .1), transparent 85%); }
+.month .qadr { margin-left: 4px; font-style: normal; font-size: .78em; color: var(--gold); }
 
 @media (max-width: 520px) {
   table.month { font-size: .84rem; }
@@ -399,13 +403,15 @@ details.more[open] > summary::after { transform: rotate(-135deg); }
 
 /* Athan-Overlay */
 .athan-overlay {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 24px;
+  position: fixed; inset: 0; z-index: 50; display: grid; padding: calc(var(--safe-t) + 24px) 24px calc(var(--safe-b) + 24px);
+  overflow-y: auto; overscroll-behavior: contain;
   /* Mekka bei Nacht im Hintergrund, oben abgedunkelt für den Text */
   background: linear-gradient(180deg, rgba(3, 8, 22, .82) 0%, rgba(3, 8, 22, .55) 40%, rgba(3, 8, 22, .3) 70%, rgba(3, 8, 22, .05) 100%),
     url(../img/makkah.svg) center bottom / cover no-repeat, #050D20;
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
-.ov-inner { max-width: 560px; text-align: center; text-shadow: 0 2px 18px rgba(0, 0, 0, .75); }
+/* margin: auto zentriert – und lässt bei wenig Platz (kleines Handy, Iftar mit zwei Bittgebeten) von oben scrollen */
+.ov-inner { position: relative; max-width: 560px; margin: auto; text-align: center; text-shadow: 0 2px 18px rgba(0, 0, 0, .75); }
 .ov-label { margin: 0; color: var(--parchment-2); }
 .ov-name { margin: 4px 0 0; font: 500 clamp(3rem, 12vw, 4.5rem)/1 var(--serif); }
 .ov-ar { margin: 8px 0 0; font: 2.4rem/1.3 var(--arabic); color: var(--gold); }
@@ -416,6 +422,28 @@ details.more[open] > summary::after { transform: rotate(-135deg); }
 .dua blockquote { margin: 0; font: 1.45rem/1.9 var(--arabic); color: var(--parchment); }
 .dua figcaption { margin-top: 12px; font: italic .95rem/1.6 var(--serif); color: var(--parchment-2); }
 .dua .src { display: block; margin-top: 6px; font: normal .75rem var(--sans); color: var(--parchment-3); }
+.dua-iftar { margin-top: 28px; }
+.dua-iftar + .dua { margin-top: 22px; }
+.dua-iftar blockquote { color: var(--gold); }
+@media (max-width: 520px) {
+  /* zum Iftar stehen zwei Bittgebete untereinander – auf dem Handy etwas kompakter */
+  .dua-iftar:not([hidden]) + .dua blockquote { font-size: 1.25rem; line-height: 1.8; }
+  .dua-iftar:not([hidden]) + .dua figcaption { font-size: .88rem; }
+}
+
+/* Ramadan: Laternen, violette Nacht, Tag des Ramadan über dem Gebet */
+.ov-ramadan { display: inline-block; margin: 0 0 16px; padding: 5px 14px; border: 1px solid var(--gold-line); border-radius: 999px;
+  background: rgba(242, 181, 76, .1); color: var(--gold); font-size: .88rem; font-weight: 550; text-shadow: none; }
+.ov-lantern { display: none; }
+html.ramadan .ov-lantern { display: block; position: fixed; top: 0; width: 30px; height: 88px; color: var(--gold); pointer-events: none;
+  filter: drop-shadow(0 0 12px rgba(255, 190, 90, .55)); transform-origin: 50% 0; animation: sway 7s ease-in-out infinite; }
+html.ramadan .ov-lantern.l { left: max(6%, 14px); }
+html.ramadan .ov-lantern.r { right: max(6%, 14px); height: 70px; animation-delay: -2.6s; animation-duration: 8s; }
+html.ramadan .athan-overlay {
+  background: linear-gradient(180deg, rgba(12, 7, 36, .88) 0%, rgba(19, 11, 51, .62) 40%, rgba(12, 7, 36, .3) 70%, rgba(12, 7, 36, .06) 100%),
+    url(../img/makkah.svg) center bottom / cover no-repeat, #0C0724;
+}
+@media (prefers-reduced-motion: reduce) { html.ramadan .ov-lantern { animation: none; } }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(96px + var(--safe-b)); transform: translateX(-50%); z-index: 60;
@@ -439,6 +467,8 @@ details.more[open] > summary::after { transform: rotate(-135deg); }
   .month th { background: #fff; color: #000; position: static; }
   .month td, .month .hd, .month tr.fri td:first-child { color: #000; border-color: #ccc; }
   .month tr.today td { background: #eee; }
+  .month tr.ram td.fast-edge, .month .qadr { color: #000; }
+  .month tr.ram td:first-child { background: none; }
   .sub { color: #333; }
 }
 
@@ -456,7 +486,13 @@ html.ramadan .ramadan-bar div { padding: 10px 18px; border: 1px solid var(--gold
 html.ramadan .ramadan-bar b { font-size: var(--s2); }
 html.ramadan .nav a[aria-current="page"], html.ramadan .nav a.active { color: var(--gold); }
 
-.garland { position: fixed; top: calc(var(--safe-t) - 6px); left: 0; width: 100%; height: 96px; z-index: 0; pointer-events: none; overflow: visible; }
+/* Girlande als eigener Streifen ganz oben (scrollt mit, liegt nie über Überschriften oder Zeiten) */
+.garland { position: absolute; top: calc(var(--safe-t) - 4px); left: 0; width: 100%; height: 96px; z-index: 0; pointer-events: none; overflow: visible; }
+html.deco .views { padding-top: calc(var(--safe-t) + 114px); }
+@media (max-width: 899px) {
+  .garland { height: 48px; }
+  html.deco .views { padding-top: calc(var(--safe-t) + 46px); }
+}
 .garland .g-string { fill: none; stroke: rgba(242, 181, 76, .45); stroke-width: 1.4; }
 .garland line { stroke: rgba(242, 181, 76, .6); stroke-width: 1.2; }
 .garland .g-item { color: var(--gold); transform-box: fill-box; transform-origin: 50% 0; }
@@ -503,3 +539,22 @@ html.ramadan .day-done { filter: drop-shadow(0 0 5px rgba(242, 181, 76, .7)); }
 .dup { margin: 10px 0 6px; padding: 12px 14px; border: 1px solid var(--gold-line); border-radius: var(--r-md); background: rgba(216, 178, 110, .08); }
 .dup[hidden] { display: none; }
 .dup p { margin: 0 0 10px; font-size: .9rem; color: var(--parchment-2); }
+
+/* Ramadan-Kalender im Monat */
+.ramadan-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 6px 0 16px; padding: 12px 16px;
+  border: 1px solid var(--gold-line); border-radius: var(--r-md);
+  background: linear-gradient(100deg, rgba(242, 181, 76, .14), rgba(29, 18, 72, .35) 60%);
+}
+.ramadan-card[hidden] { display: none; }
+.rc-ic { width: 22px; height: 64px; color: var(--gold); filter: drop-shadow(0 0 10px rgba(242, 181, 76, .45)); }
+.rc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-text b { font: 600 var(--s2, 1.15rem)/1.2 var(--serif); color: var(--parchment); }
+.rc-text small { color: var(--parchment-2); font-size: .85rem; }
+.rc-actions { display: flex; gap: 8px; }
+@media (max-width: 520px) {
+  .ramadan-card { grid-template-columns: auto minmax(0, 1fr); }
+  .rc-actions { grid-column: 1 / -1; }
+  .rc-actions .btn { flex: 1; }
+}
+@media print { .ramadan-card { display: none !important; } }

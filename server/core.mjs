@@ -54,8 +54,8 @@ export function cleanSettings(s) {
     location: { name: String(l.name || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 80), lat, lon, tz },
     calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24',
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
-    // ramadanFajr: im Ramadan zum Fajr (z. B. der bekannte Fajr-Athan aus Mekka); null = wie sonst
-    sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other), ramadanFajr: s.sound?.ramadanFajr === 'off' ? null : soundId(s.sound?.ramadanFajr || 'makkah_fajr') },
+    // ramadanFajr: im Ramadan zum Fajr (Standard: Fajr-Athan mit Dua von Mishary Alafasy); null = wie sonst
+    sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other), ramadanFajr: s.sound?.ramadanFajr === 'off' ? null : soundId(s.sound?.ramadanFajr || 'mishary_fajr') },
     volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
     bark: barkKey ? { key: barkKey, critical: s.bark.critical === true } : null,
   };

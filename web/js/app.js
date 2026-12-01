@@ -6,9 +6,9 @@ import { moonPosition, moonIllumination, moonLitPath, moonRotation } from './ast
 import { specialDay, hijriParts, moonPhaseName } from './hijri.js';
 import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
-import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
+import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -53,7 +53,7 @@ const label = (prayer) => INFO[prayer]; // freitags ebenfalls „Dhuhr“
 const voiceById = (id) => voices.find((v) => v.id === id) || BUILTIN.find((v) => v.id === id) || (id === 'custom' ? { id: 'custom', name: 'Eigene Aufnahme' } : null);
 function voiceFor(prayer, at = Date.now(), { ramadan = true } = {}) {
   if (prayer !== 'fajr') return S.voice;
-  // Ramadan: zum Fajr der bekannte Fajr-Athan (Standard: Mekka), außer „Wie sonst“ ist gewählt
+  // Ramadan: zum Fajr der Fajr-Athan mit Dua (Standard: Mishary Alafasy), außer „Wie sonst“ ist gewählt
   if (ramadan && S.ramadanFajr !== 'off' && voiceById(S.ramadanFajr) && isRamadanDay(at)) return S.ramadanFajr;
   if (S.fajrVoice && S.fajrVoice !== 'auto') return S.fajrVoice;
   return voiceById(S.voice)?.fajr || S.voice;
@@ -320,6 +320,14 @@ function setBrand(ramadan) {
 }
 
 // Ramadan, Eid und besondere Tage
+// Handy: ganze Girlande schmal über die Breite (eigener Streifen oben), Computer: großzügiger Ausschnitt
+const phoneMQ = matchMedia('(max-width: 899px)');
+function fitGarland() {
+  const gl = $('#garland'), par = phoneMQ.matches ? 'xMidYMin meet' : 'xMidYMin slice';
+  if (gl && gl.getAttribute('preserveAspectRatio') !== par) gl.setAttribute('preserveAspectRatio', par);
+}
+phoneMQ.addEventListener?.('change', fitGarland);
+
 function renderSeason(now, ctx) {
   const sp = specialDay(now, tz(), hijriAdj());
   const chip = $('#dayChip');
@@ -330,7 +338,11 @@ function renderSeason(now, ctx) {
   // Ramadan: eigenes Design überall (Farben, Laternen-Girlande, Logo)
   document.documentElement.classList.toggle('ramadan', ramadan);
   document.documentElement.classList.toggle('eid', sp?.kind === 'eid');
-  $('#garland').toggleAttribute('hidden', !(ramadan || sp?.kind === 'eid')); // SVG kennt .hidden nicht
+  const deco = ramadan || sp?.kind === 'eid';
+  const gl = $('#garland');
+  gl.toggleAttribute('hidden', !deco); // SVG kennt .hidden nicht
+  document.documentElement.classList.toggle('deco', deco);
+  fitGarland();
   setBrand(ramadan);
   $('#ramadanBar').hidden = !ramadan;
   $('#lanterns').hidden = !(ramadan || sp?.kind === 'eid');
@@ -412,6 +424,12 @@ function showOverlay(prayer, date, voiceId) {
   $('#ovAr').textContent = L.ar;
   const v = voiceById(voiceId);
   $('#ovVoice').textContent = v ? [v.name, v.place].filter(Boolean).join(', ') : '';
+  // Ramadan: welcher Tag, Beginn bzw. Ende des Fastens – und zum Iftar das Bittgebet beim Fastenbrechen
+  const h = S.location ? hijriParts(Date.now(), tz(), hijriAdj()) : null;
+  const ram = h?.m === 9;
+  $('#ovRamadan').hidden = !ram;
+  if (ram) $('#ovRamadan').textContent = `Ramadan, Tag ${h.d}${prayer === 'fajr' ? ' – das Fasten beginnt' : prayer === 'maghrib' ? ' – Zeit für das Iftar' : ''}`;
+  $('#ovIftar').hidden = !(ram && prayer === 'maghrib');
   $('#athanOverlay').hidden = false;
   $('#ovStop').focus();
 }
@@ -587,9 +605,15 @@ function renderMonth() {
     const t = computeDay({ y, m, d }, S.location, S.calc);
     const isToday = today.y === y && today.m === m && today.d === d;
     const fri = isFriday({ y, m, d });
-    rows += `<tr class="${isToday ? 'today' : ''} ${fri ? 'fri' : ''}"><td>${wd.format(Date.UTC(y, m - 1, d, 12)).replace('.', '')} ${d}.<span class="hd">${esc(hd(d))}</span></td>${PRAYERS.map((k) => `<td>${fmtTime(t[k])}</td>`).join('')}</tr>`;
+    // Ramadan: Fajr (Suhoor endet) und Maghrib (Iftar) golden, ✦ = in der Nacht davor eine der ungeraden letzten zehn Nächte
+    const h = hijriParts(Date.UTC(y, m - 1, d, 12), 'UTC', hijriAdj());
+    const ram = h.m === 9, qadr = ram && h.d >= 21 && h.d % 2 === 1;
+    const cls = [isToday && 'today', fri && 'fri', ram && 'ram'].filter(Boolean).join(' ');
+    const mark = qadr ? '<i class="qadr" title="In der Nacht davor: eine der ungeraden letzten zehn Nächte (Laylat al-Qadr)">✦</i>' : '';
+    rows += `<tr class="${cls}"><td>${wd.format(Date.UTC(y, m - 1, d, 12)).replace('.', '')} ${d}.${mark}<span class="hd">${esc(hd(d))}</span></td>${PRAYERS.map((k) => `<td${ram && (k === 'fajr' || k === 'maghrib') ? ' class="fast-edge"' : ''}>${fmtTime(t[k])}</td>`).join('')}</tr>`;
   }
   $('#monthTable').innerHTML = `<thead><tr><th scope="col">Tag</th>${PRAYERS.map((k) => `<th scope="col">${INFO[k].name}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>`;
+  renderRamadanCard();
 }
 
 // Monat als PNG oder PDF (wie angezeigt: Ort, Berechnung, Hidschri, heute, Freitage, Ramadan)
@@ -621,6 +645,64 @@ async function exportMonth(kind) {
     const name = `Gebetszeiten-${S.location.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${y}-${String(m).padStart(2, '0')}.${kind}`;
     const r = await saveFile(blob, name);
     if (r === 'download') toast(`${kind.toUpperCase()} gespeichert`);
+  } catch { toast('Speichern hat nicht geklappt'); }
+}
+
+// ---------------- Ramadan-Kalender (Imsakiya) ----------------
+// Der laufende oder nächste Ramadan (nach Hidschri-Kalender mit eingestellter Korrektur), Tag für Tag
+function ramadanDays(now = Date.now()) {
+  const t0 = zonedParts(now, tz());
+  const isR = (d) => hijriParts(Date.UTC(d.y, d.m - 1, d.d, 12), 'UTC', hijriAdj()).m === 9;
+  let d = { y: t0.y, m: t0.m, d: t0.d };
+  if (isR(d)) { while (isR(addDays(d, -1))) d = addDays(d, -1); } // heute Ramadan → zurück zum 1.
+  else { let i = 0; while (!isR(d) && i++ < 400) d = addDays(d, 1); if (!isR(d)) return null; }
+  const days = [];
+  for (let k = 0; k < 31 && isR(d); k++) { days.push(d); d = addDays(d, 1); }
+  const hy = hijriParts(Date.UTC(days[0].y, days[0].m - 1, days[0].d, 12), 'UTC', hijriAdj()).y;
+  return { hy, days };
+}
+
+function renderRamadanCard() {
+  const card = $('#ramadanCard');
+  const r = S.location ? ramadanDays() : null;
+  card.hidden = !r;
+  if (!r) return;
+  const today = zonedParts(Date.now(), tz());
+  const i = r.days.findIndex((d) => d.y === today.y && d.m === today.m && d.d === today.d);
+  const f = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const first = r.days[0];
+  $('#rcTitle').textContent = `Ramadan ${r.hy}`;
+  $('#rcSub').textContent = i >= 0 ? `Heute Tag ${i + 1} von ${r.days.length} · Suhoor & Iftar für jeden Tag`
+    : `Ab ${f.format(Date.UTC(first.y, first.m - 1, first.d, 12))} · Suhoor & Iftar für jeden Tag`;
+}
+
+async function exportRamadan(kind) {
+  if (!S.location) { toast('Wähle zuerst einen Ort'); return; }
+  const r = ramadanDays();
+  if (!r) return;
+  const today = zonedParts(Date.now(), tz());
+  const wd = new Intl.DateTimeFormat('de-DE', { weekday: 'short', timeZone: 'UTC' });
+  const long = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const longY = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const hm = (ms) => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+  const rows = r.days.map((d, i) => {
+    const t = computeDay(d, S.location, S.calc);
+    return {
+      n: i + 1, day: wd.format(Date.UTC(d.y, d.m - 1, d.d, 12)).replace('.', ''), date: `${d.d}.${d.m}.`,
+      fajr: fmtTime(t.fajr), sunrise: fmtTime(t.sunrise), dhuhr: fmtTime(t.dhuhr), asr: fmtTime(t.asr), maghrib: fmtTime(t.maghrib), isha: fmtTime(t.isha),
+      fast: isFinite(t.fajr) && isFinite(t.maghrib) ? hm(t.maghrib - t.fajr) : '–',
+      fri: isFriday(d), today: d.y === today.y && d.m === today.m && d.d === today.d, qadr: i + 1 >= 21 && (i + 1) % 2 === 1,
+    };
+  });
+  const a = r.days[0], b = r.days[r.days.length - 1];
+  const at = (d) => Date.UTC(d.y, d.m - 1, d.d, 12);
+  const range = a.y === b.y ? `${long.format(at(a))} – ${longY.format(at(b))}` : `${longY.format(at(a))} – ${longY.format(at(b))}`;
+  try {
+    const canvas = await ramadanCanvas({ year: r.hy, place: S.location.name, method: (METHODS[S.calc.method] || METHODS.MWL).name, range, rows, url: location.host }, { print: kind === 'pdf' });
+    const blob = kind === 'pdf' ? await pdfBlob(canvas) : await pngBlob(canvas);
+    const name = `Ramadan-${r.hy}-${S.location.name.replace(/[^\p{L}\p{N}]+/gu, '-')}.${kind}`;
+    const res = await saveFile(blob, name);
+    if (res === 'download') toast(`${kind === 'pdf' ? 'PDF' : 'Bild'} gespeichert`);
   } catch { toast('Speichern hat nicht geklappt'); }
 }
 
@@ -669,14 +751,18 @@ function renderSettings() {
 
   renderVoices();
 
+  // Fajr im Ramadan: Vorgabe (Mishary Alafasy mit Dua) zuerst, dann die übrigen Fajr-Athane
   const rf = $('#ramadanFajr');
-  rf.innerHTML = [...voices.filter((v) => v.fajrOnly).map((v) => [v.id, v.id === 'makkah_fajr' ? 'Mekka – der bekannte Fajr-Athan' : v.name]), ['off', 'Wie sonst']]
+  const rfVoices = voices.filter((v) => v.fajrOnly).sort((a, b) => (b.id === DEFAULTS.ramadanFajr) - (a.id === DEFAULTS.ramadanFajr));
+  rf.innerHTML = [...rfVoices.map((v) => [v.id, v.name]), ['off', 'Wie sonst']]
     .map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('');
-  rf.value = voiceById(S.ramadanFajr) || S.ramadanFajr === 'off' ? S.ramadanFajr : 'makkah_fajr';
+  rf.value = voiceById(S.ramadanFajr) || S.ramadanFajr === 'off' ? S.ramadanFajr : DEFAULTS.ramadanFajr;
   const fv = $('#fajrVoice');
   const fajrOpts = [['auto', 'Passend zur Stimme'], ...voices.filter((v) => v.fajrOnly).map((v) => [v.id, v.name]), ...voices.filter((v) => !v.fajrOnly).map((v) => [v.id, v.name]), ['chime', 'Sanfter Gong'], ...(hasCustom ? [['custom', 'Eigene Aufnahme']] : [])];
   fv.innerHTML = fajrOpts.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
   fv.value = S.fajrVoice;
+  // iPhone/iPad: Lautstärke regeln die Tasten am Handy (auch für Mitteilungen) – ein Regler hier wäre nur verwirrend
+  $('#volumeRow').hidden = plat.isIOS && !plat.isDesktop;
   $('#volume').value = S.volume;
   $('#volumeOut').textContent = `${Math.round(S.volume * 100)} %`;
   $('#preReminder').value = String(S.pre);
@@ -936,6 +1022,8 @@ function bind() {
   $('#printBtn').onclick = () => window.print();
   $('#pngBtn').onclick = () => exportMonth('png');
   $('#pdfBtn').onclick = () => exportMonth('pdf');
+  $('#rcPng').onclick = () => exportRamadan('png');
+  $('#rcPdf').onclick = () => exportRamadan('pdf');
 
   // Einstellungen
   $('#citySearch').addEventListener('input', (e) => { clearTimeout(searchTimer); searchTimer = setTimeout(() => searchCity(e.target.value), 300); });
@@ -1091,6 +1179,10 @@ async function init() {
     const v = voices.find((x) => x.id === id); if (!v) return [];
     const info = await plat.detectServer();
     return [...(info?.audio ? [`audio/${encodeURIComponent(id)}`] : []), ...v.src];
+  }, (id) => {
+    // Stille am Anfang einer Aufnahme überspringen (Beginn der Stimme aus muezzins.json, erst ab 1,5 s)
+    const c = voices.find((x) => x.id === id)?.clip;
+    return c && c[0] >= 1.5 ? c[0] - 0.15 : 0;
   });
   initSky();
   try { voices = (await (await fetch('muezzins.json')).json()).voices; } catch { voices = []; }

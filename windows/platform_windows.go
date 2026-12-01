@@ -357,8 +357,9 @@ func mciStatus(cmd string) string {
 	return syscall.UTF16ToString(buf)
 }
 
-// Play spielt eine Datei; limit > 0 = nur bis dahin („1 Vers“ / „2 Verse“), mit sanftem Ausblenden.
-func (p *winPlatform) Play(file string, volume float64, limit time.Duration, done func()) error {
+// Play spielt eine Datei ab from (Stille am Anfang überspringen); limit > 0 = nur bis dahin
+// („1 Vers“ / „2 Verse“, Zeit in der Aufnahme), mit sanftem Ausblenden.
+func (p *winPlatform) Play(file string, volume float64, from, limit time.Duration, done func()) error {
 	return p.onUI(func() error {
 		p.stopLocked()
 		if err := mci(fmt.Sprintf(`open "%s" type mpegvideo alias athan`, file), 0); err != nil {
@@ -370,11 +371,19 @@ func (p *winPlatform) Play(file string, volume float64, limit time.Duration, don
 		p.vol = int(math.Max(0, math.Min(1, volume)) * 1000)
 		mci(fmt.Sprintf("setaudio athan volume to %d", p.vol), 0)
 		mci("set athan time format milliseconds", 0)
-		cmd := "play athan notify"
+		total, terr := strconv.Atoi(strings.TrimSpace(mciStatus("status athan length")))
+		// Anfang nur überspringen, wenn die Länge bekannt ist und danach noch reichlich Aufnahme kommt
+		if from < 0 || terr != nil || total <= int(from.Milliseconds())+5000 {
+			from = 0
+		}
+		cmd := fmt.Sprintf("play athan from %d notify", from.Milliseconds())
+		if from == 0 {
+			cmd = "play athan notify"
+		}
 		if limit > 0 {
 			// nur kürzen, wenn die Aufnahme länger ist (sonst meldet MCI „außerhalb des Bereichs“)
-			if total, err := strconv.Atoi(strings.TrimSpace(mciStatus("status athan length"))); err == nil && total > int(limit.Milliseconds())+300 {
-				cmd = fmt.Sprintf("play athan from 0 to %d notify", limit.Milliseconds())
+			if terr == nil && total > int(limit.Milliseconds())+300 && limit > from+time.Second {
+				cmd = fmt.Sprintf("play athan from %d to %d notify", from.Milliseconds(), limit.Milliseconds())
 			} else {
 				limit = 0
 			}
@@ -386,11 +395,11 @@ func (p *winPlatform) Play(file string, volume float64, limit time.Duration, don
 			p.stopLocked()
 			return err
 		}
-		if limit > 1500*time.Millisecond {
+		if run := limit - from; limit > 0 && run > 1500*time.Millisecond {
 			// letzte 1,2 s leiser werden lassen
 			for i := 1; i <= 12; i++ {
 				step := i
-				time.AfterFunc(limit-1200*time.Millisecond+time.Duration(step)*100*time.Millisecond, func() {
+				time.AfterFunc(run-1200*time.Millisecond+time.Duration(step)*100*time.Millisecond, func() {
 					p.onUI(func() error {
 						if p.playing && p.playGen == gen {
 							mci(fmt.Sprintf("setaudio athan volume to %d", p.vol*(12-step)/12), 0)

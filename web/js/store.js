@@ -4,19 +4,18 @@ import { DEFAULT_CALC } from './praytimes.js';
 const KEY = 'athan.settings.v1';
 
 export const DEFAULTS = {
-  v: 1,
   location: null,            // { name, region, country, cc, lat, lon, tz }
   calc: structuredClone(DEFAULT_CALC),
   methodAuto: true,          // Methode passend zum Land vorschlagen
   voice: 'makkah_mulla',
   fajrVoice: 'auto',         // 'auto' = passender Fajr-Athan zur Stimme
-  ramadanFajr: 'makkah_fajr', // im Ramadan zum Fajr: der bekannte Fajr-Athan aus Mekka ('off' = wie sonst)
+  ramadanFajr: 'mishary_fajr', // im Ramadan zum Fajr: Fajr-Athan mit Dua von Mishary Alafasy ('off' = wie sonst)
   volume: 0.9,
   modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' },
   pre: 0,                    // Minuten vorher erinnern
   clock: '24',
   openOnAthan: true,         // nur Windows: Fenster öffnet sich zum Athan
-  v: 2,                      // Stand der Einstellungen (2: Fenster zum Athan standardmäßig an)
+  v: 3,                      // Stand der Einstellungen (2: Fenster zum Athan an, 3: Ramadan-Fajr mit Dua)
   hijriAdj: 0,               // Hidschri-Datum: -1, 0, +1 Tag
   athanLength: 'full',       // 'full' = ganzer Athan, 'medium' = zwei Verse, 'short' = erster Vers (Atempause vor 30 s)
   bark: { key: '', critical: false }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
@@ -53,6 +52,7 @@ export function sanitize(s) {
   o.pre = [0, 5, 10, 15, 20, 30].includes(+o.pre) ? +o.pre : 0;
   o.hijriAdj = [-1, 0, 1].includes(+o.hijriAdj) ? +o.hijriAdj : 0;
   if (!(+o.v >= 2)) { o.openOnAthan = true; o.v = 2; } // ältere Einstellungen: Fenster zum Athan einschalten
+  if (!(+o.v >= 3)) { if (o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr'; o.v = 3; } // 1.9: Mekka war nur Vorgabe
   o.openOnAthan = o.openOnAthan !== false;
   o.athanLength = ['short', 'medium'].includes(o.athanLength) ? o.athanLength : 'full';
   o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true };
@@ -62,7 +62,12 @@ export function sanitize(s) {
 }
 
 export function loadLocal() {
-  try { return sanitize(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch { return sanitize(null); }
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const s = sanitize(raw);
+    if (raw && raw.v !== s.v) saveLocal(s); // nachgezogene ältere Einstellungen gleich speichern
+    return s;
+  } catch { return sanitize(null); }
 }
 export function saveLocal(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* privater Modus */ }

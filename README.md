@@ -6,18 +6,19 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 |---|---|---|
 | Installation | `Athan-Setup-1.0.0.msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
 | Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
+| Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
-| Fajr im Ramadan | der bekannte Fajr-Athan aus Mekka (einstellbar) | der bekannte Fajr-Athan aus Mekka (einstellbar, auch als Bark-Ton) |
+| Fajr im Ramadan | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar) | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar; als Bark-Ton die ersten Verse, die Dua in der App) |
 | Widget | – | ✓ iPhone (Home- und Sperrbildschirm, CarPlay) über **Scriptable** |
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |
 
 ## Muezzins
 
-Ali Ahmed Mulla (Mekka), Haram-Athan (Mekka), Prophetenmoschee (Medina), Abdul Basit Abdus-Samad, Mahmoud Khalil Al-Husary, Muhammad Rifaat, Muhammad Siddiq Al-Minshawi (Ägypten), Athan aus Syrien, Naji Qazzaz (Al-Aqsa), Mishary Rashid Alafasy (Kuwait), Nasser Al-Qatami, Ezan aus der Türkei, Kamal Al-Maroosh (Marokko) – dazu eigene **Fajr-Athans** (Mekka, Medina, Kairo, Jerusalem, Kuwait), ein **sanfter Gong** (ohne Download) und **eigene Aufnahmen** (MP3/M4A).
+Ali Ahmed Mulla (Mekka), Haram-Athan (Mekka), Prophetenmoschee (Medina), Abdul Basit Abdus-Samad, Mahmoud Khalil Al-Husary, Muhammad Rifaat, Muhammad Siddiq Al-Minshawi (Ägypten), Athan aus Syrien, Naji Qazzaz (Al-Aqsa), Mishary Rashid Alafasy (Kuwait), Nasser Al-Qatami, Ezan aus der Türkei, Kamal Al-Maroosh (Marokko) – dazu eigene **Fajr-Athans** (Mekka, Medina, Kairo, Jerusalem, Kuwait, Mishary Alafasy mit Dua), ein **sanfter Gong** (ohne Download) und **eigene Aufnahmen** (MP3/M4A).
 
-Die Aufnahmen kommen von islamweb.net (Ministerium für Awqaf, Katar), das sie frei zum Download anbietet. Sie werden beim ersten Abspielen geladen und danach lokal gespeichert. Ist die Quelle einmal nicht erreichbar, erklingt der Gong – kein Gebet wird verpasst. Die Liste steht in `web/muezzins.json` und lässt sich erweitern.
+Die Aufnahmen kommen von islamweb.net (Ministerium für Awqaf, Katar), das sie frei zum Download anbietet, der Fajr-Athan mit Dua von archive.org. Sie werden beim ersten Abspielen geladen und danach lokal gespeichert. Ist die Quelle einmal nicht erreichbar, erklingt der Gong – kein Gebet wird verpasst. Die Liste steht in `web/muezzins.json` und lässt sich erweitern.
 
 ---
 

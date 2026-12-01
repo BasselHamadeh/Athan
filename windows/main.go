@@ -39,6 +39,9 @@ var iconRamadanICO []byte
 
 const fixedPort = 47863
 
+// im Ramadan zum Fajr: Fajr-Athan mit Dua von Mishary Alafasy (muezzins.json)
+const defaultRamadanFajr = "mishary_fajr"
+
 type Location struct {
 	Name string  `json:"name"`
 	Lat  float64 `json:"lat"`
@@ -51,7 +54,7 @@ type Settings struct {
 	Calc        CalcSettings      `json:"calc"`
 	Voice       string            `json:"voice"`
 	FajrVoice   string            `json:"fajrVoice"`
-	RamadanFajr string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: makkah_fajr), "off" = wie sonst
+	RamadanFajr string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: mishary_fajr = mit Dua), "off" = wie sonst
 	Volume      float64           `json:"volume"`
 	Modes       map[string]string `json:"modes"`
 	Pre         int               `json:"pre"`
@@ -100,7 +103,7 @@ type App struct {
 type Platform interface {
 	Run(app *App)
 	Notify(title, body string, silent bool)
-	Play(file string, volume float64, limit time.Duration, done func()) error
+	Play(file string, volume float64, from, limit time.Duration, done func()) error // from: Stille am Anfang überspringen
 	SetVolume(volume float64) // Lautstärke sofort ändern (läuft gerade ein Athan)
 	Stop()
 	SetTooltip(s string)
@@ -230,12 +233,18 @@ func (a *App) applySettings(b []byte) error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err
 	}
-	if s.V < 2 {
-		// ältere Einstellungen: Fenster zum Athan öffnen (neuer Standard), auch in der gespeicherten Fassung
-		s.OpenOnAthan, s.V = true, 2
+	if s.V < 3 {
+		// ältere Einstellungen nachziehen, auch in der gespeicherten Fassung:
+		// 2 = Fenster zum Athan öffnen (neuer Standard), 3 = Ramadan-Fajr mit Dua statt der bisherigen Vorgabe Mekka
 		var m map[string]any
 		if json.Unmarshal(b, &m) == nil {
-			m["openOnAthan"], m["v"] = true, 2
+			if s.V < 2 {
+				s.OpenOnAthan, m["openOnAthan"] = true, true
+			}
+			if s.RamadanFajr == "makkah_fajr" {
+				s.RamadanFajr, m["ramadanFajr"] = defaultRamadanFajr, defaultRamadanFajr
+			}
+			s.V, m["v"] = 3, 3
 			if nb, err := json.Marshal(m); err == nil {
 				b = nb
 			}
@@ -309,10 +318,10 @@ func (a *App) voiceFor(prayer string) string {
 		v = "makkah_mulla"
 	}
 	if prayer == "fajr" {
-		// Ramadan: der bekannte Fajr-Athan (Standard: Mekka), außer „Wie sonst“
+		// Ramadan: Fajr-Athan mit Dua (Standard: Mishary Alafasy), außer „Wie sonst“
 		rf := a.s.RamadanFajr
 		if rf == "" {
-			rf = "makkah_fajr"
+			rf = defaultRamadanFajr
 		}
 		if _, ok := a.voices[rf]; ok && rf != "off" && a.loc != nil {
 			ld := time.Now().In(a.loc).AddDate(0, 0, a.s.HijriAdj)
@@ -419,7 +428,7 @@ func (a *App) prefetch() {
 	rf := a.s.RamadanFajr
 	a.mu.Unlock()
 	if rf == "" {
-		rf = "makkah_fajr"
+		rf = defaultRamadanFajr
 	}
 	if rf != "off" {
 		ids = append(ids, rf)
@@ -646,9 +655,10 @@ func (a *App) playVoice(voice, prayer string, at time.Time) {
 	a.mu.Lock()
 	vol := a.s.Volume
 	limit := a.athanLimit(voice)
+	from := a.athanStart(voice)
 	a.playing = &Playing{Prayer: prayer, Voice: voice, At: at.UnixMilli()}
 	a.mu.Unlock()
-	err := a.plat.Play(file, vol, limit, func() {
+	err := a.plat.Play(file, vol, from, limit, func() {
 		a.mu.Lock()
 		a.playing = nil
 		a.mu.Unlock()
@@ -675,10 +685,26 @@ func (a *App) playVoice(voice, prayer string, at time.Time) {
 		if a.s.AthanLength == "medium" {
 			label = "2 Verse"
 		}
-		log.Printf("Athan spielt: %s (%s), gekürzt (%s) bis %.1f s", voice, filepath.Base(file), label, limit.Seconds())
+		log.Printf("Athan spielt: %s (%s), gekürzt (%s) bis %.1f s%s", voice, filepath.Base(file), label, limit.Seconds(), fromNote(from))
 	} else {
-		log.Printf("Athan spielt: %s (%s)", voice, filepath.Base(file))
+		log.Printf("Athan spielt: %s (%s)%s", voice, filepath.Base(file), fromNote(from))
 	}
+}
+
+func fromNote(from time.Duration) string {
+	if from <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(", ab %.1f s", from.Seconds())
+}
+
+// athanStart: Stille am Anfang einer Aufnahme überspringen (Beginn der Stimme aus muezzins.json,
+// erst ab 1,5 s – kürzere Pausen gehören zum Klang). Aufruf mit gesperrtem a.mu.
+func (a *App) athanStart(voice string) time.Duration {
+	if v, ok := a.voices[voice]; ok && len(v.Clip) >= 1 && v.Clip[0] >= 1.5 {
+		return time.Duration((v.Clip[0] - 0.15) * float64(time.Second))
+	}
+	return 0
 }
 
 // athanLimit: „1 Vers“ (short) bis zur Atempause vor 30 s, „2 Verse“ (medium) bis zur zweiten Atempause

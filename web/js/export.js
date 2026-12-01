@@ -70,6 +70,136 @@ export async function monthCanvas(data) {
   return c;
 }
 
+// ---------------- Ramadan-Kalender (Imsakiya) ----------------
+// Zwei Fassungen: festlich dunkel zum Teilen (Bild) und hell zum Drucken (PDF) – gleiche Inhalte.
+const RAMADAN_DARK = { bg1: '#0C0724', bg2: '#1D1248', bg3: '#0B1638', ink: '#F6EBD3', muted: '#B9ADD6', gold: '#F2B54C', goldSoft: 'rgba(242,181,76,.16)', line: 'rgba(242,181,76,.18)', band: 'rgba(255,255,255,.035)', qadr: 'rgba(242,181,76,.09)' };
+const RAMADAN_LIGHT = { bg1: '#FFFFFF', bg2: '#FFFFFF', bg3: '#FFFFFF', ink: '#1B1A3A', muted: '#6A6585', gold: '#B07A1E', goldSoft: 'rgba(176,122,30,.12)', line: '#E8E1D2', band: 'rgba(29,18,72,.035)', qadr: 'rgba(176,122,30,.08)' };
+
+// kleiner, fester Zufall (gleiches Bild bei jedem Export)
+function seeded(n) { let x = n; return () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; }; }
+
+function crescent(g, x, y, r, color) {
+  const o = document.createElement('canvas');
+  o.width = o.height = Math.ceil(r * 2 + 4);
+  const c = o.getContext('2d');
+  c.fillStyle = color; c.beginPath(); c.arc(r + 2, r + 2, r, 0, Math.PI * 2); c.fill();
+  c.globalCompositeOperation = 'destination-out';
+  c.beginPath(); c.arc(r + 2 + r * 0.42, r + 2 - r * 0.2, r * 0.86, 0, Math.PI * 2); c.fill();
+  g.drawImage(o, x - r - 2, y - r - 2);
+}
+
+function lantern(g, x, top, len, s, t) {
+  // Schnur, Ring, Dach, leuchtender Körper, Spitze – einfache, klare Formen
+  g.strokeStyle = t.gold; g.globalAlpha = 0.55; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(x, top); g.lineTo(x, top + len); g.stroke(); g.globalAlpha = 1;
+  const y = top + len;
+  const glow = g.createRadialGradient(x, y + 34 * s, 4, x, y + 34 * s, 70 * s);
+  glow.addColorStop(0, 'rgba(255,196,92,.42)'); glow.addColorStop(1, 'rgba(255,196,92,0)');
+  g.fillStyle = glow; g.beginPath(); g.arc(x, y + 34 * s, 70 * s, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = t.gold; g.lineWidth = 2.2 * s;
+  g.beginPath(); g.arc(x, y + 4 * s, 4 * s, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = t.gold;
+  g.beginPath(); g.moveTo(x - 6 * s, y + 8 * s); g.lineTo(x + 6 * s, y + 8 * s); g.lineTo(x + 15 * s, y + 18 * s); g.lineTo(x - 15 * s, y + 18 * s); g.closePath(); g.fill();
+  const body = g.createLinearGradient(x, y + 18 * s, x, y + 54 * s);
+  body.addColorStop(0, '#FFD98A'); body.addColorStop(1, '#E9962E');
+  g.fillStyle = body;
+  g.beginPath();
+  g.moveTo(x - 15 * s, y + 18 * s); g.lineTo(x + 15 * s, y + 18 * s); g.lineTo(x + 19 * s, y + 36 * s);
+  g.lineTo(x + 15 * s, y + 54 * s); g.lineTo(x - 15 * s, y + 54 * s); g.lineTo(x - 19 * s, y + 36 * s); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(120,70,10,.55)'; g.lineWidth = 1.4 * s;
+  for (const dx of [-7, 0, 7]) { g.beginPath(); g.moveTo(x + dx * s, y + 19 * s); g.lineTo(x + dx * s * 1.25, y + 36 * s); g.lineTo(x + dx * s, y + 53 * s); g.stroke(); }
+  g.fillStyle = t.gold;
+  g.beginPath(); g.moveTo(x - 15 * s, y + 54 * s); g.lineTo(x + 15 * s, y + 54 * s); g.lineTo(x + 8 * s, y + 61 * s); g.lineTo(x - 8 * s, y + 61 * s); g.closePath(); g.fill();
+  g.beginPath(); g.moveTo(x - 2.5 * s, y + 61 * s); g.lineTo(x + 2.5 * s, y + 61 * s); g.lineTo(x, y + 70 * s); g.closePath(); g.fill();
+}
+
+/**
+ * data: { year: 1448, place, method, range: '8. Februar – 9. März 2027', url,
+ *         rows: [{ n: 1, day: 'Mo', date: '8.2.', fajr, sunrise, dhuhr, asr, maghrib, isha, fast: '11:36', fri, today, qadr }] }
+ * print: helle Fassung zum Drucken
+ */
+export async function ramadanCanvas(data, { print = false } = {}) {
+  const t = print ? RAMADAN_LIGHT : RAMADAN_DARK;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const serif = css.getPropertyValue('--serif').trim() || 'Georgia, serif';
+  const sans = css.getPropertyValue('--sans').trim() || 'Arial, sans-serif';
+  const arabic = css.getPropertyValue('--arabic').trim() || 'serif';
+
+  // Hintergrund: Nachthimmel mit Sternen (dunkel) bzw. Weiß mit goldenem Rand (hell)
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, t.bg1); bg.addColorStop(0.45, t.bg2); bg.addColorStop(1, t.bg3);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (!print) {
+    const rnd = seeded(1448);
+    for (let i = 0; i < 160; i++) {
+      const sx = rnd() * W, sy = rnd() * 335, r = rnd() * 1.6 + 0.4; // nur über dem Titel, nicht in der Tabelle
+      g.globalAlpha = 0.25 + rnd() * 0.6; g.fillStyle = '#FFF6DD';
+      g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+  } else {
+    g.strokeStyle = t.gold; g.lineWidth = 3; g.strokeRect(36, 36, W - 72, H - 72);
+    g.lineWidth = 1; g.strokeRect(46, 46, W - 92, H - 92);
+  }
+
+  // Kopf: Mondsichel, Laternen, Titel
+  const M = 86;
+  crescent(g, W - 205, 150, 62, t.gold);
+  lantern(g, 150, 0, 40, 1.35, t);
+  lantern(g, 245, 0, 92, 1.0, t);
+  lantern(g, W - 330, 0, 64, 0.9, t);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = t.gold; g.font = `500 54px ${arabic}`;
+  g.fillText('رمضان كريم', W / 2, 150);
+  g.fillStyle = t.ink; g.font = `600 70px ${serif}`;
+  g.fillText(`Ramadan ${data.year}`, W / 2, 236);
+  g.fillStyle = t.muted; g.font = `400 27px ${sans}`;
+  g.fillText(`${data.place} · ${data.range}`, W / 2, 284);
+  g.font = `400 21px ${sans}`;
+  g.fillText(`Suhoor bis Fajr · Iftar zu Maghrib · ${data.method}`, W / 2, 320);
+
+  // Tabelle
+  const cols = [
+    ['Tag', 'n', 70], ['Datum', 'date', 150], ['Suhoor bis', 'fajr', 150, true], ['Shuruq', 'sunrise', 120], ['Dhuhr', 'dhuhr', 120],
+    ['Asr', 'asr', 120], ['Iftar', 'maghrib', 150, true], ['Isha', 'isha', 120], ['Fasten', 'fast', 110],
+  ];
+  const tw = cols.reduce((a, x) => a + x[2], 0), x0 = (W - tw) / 2;
+  const top = 360, headH = 58, foot = 96, n = data.rows.length;
+  const rowH = Math.min(42, (H - top - headH - foot) / n);
+  let cx = x0;
+  const colX = cols.map((col) => { const m = cx + col[2] / 2; cx += col[2]; return m; });
+  // Spalten Suhoor und Iftar hervorheben
+  cols.forEach((col, i) => { if (col[3]) { g.fillStyle = t.goldSoft; g.fillRect(colX[i] - col[2] / 2 + 6, top + 6, col[2] - 12, headH - 6 + n * rowH); } });
+  g.textAlign = 'center';
+  cols.forEach((col, i) => { g.fillStyle = col[3] ? t.gold : t.muted; g.font = `${col[3] ? 700 : 600} 21px ${sans}`; g.fillText(col[0], colX[i], top + 38); });
+  g.strokeStyle = t.gold; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, top + headH); g.lineTo(x0 + tw, top + headH); g.stroke();
+  data.rows.forEach((r, i) => {
+    const y = top + headH + i * rowH;
+    if (r.today) { g.fillStyle = t.goldSoft; g.fillRect(x0, y, tw, rowH); g.strokeStyle = t.gold; g.lineWidth = 2; g.strokeRect(x0 + 1, y + 1, tw - 2, rowH - 2); }
+    else if (r.qadr) { g.fillStyle = t.qadr; g.fillRect(x0, y, tw, rowH); }
+    else if (i % 2) { g.fillStyle = t.band; g.fillRect(x0, y, tw, rowH); }
+    g.strokeStyle = t.line; g.lineWidth = 1; g.beginPath(); g.moveTo(x0, y + rowH); g.lineTo(x0 + tw, y + rowH); g.stroke();
+    const base = y + rowH / 2 + 8;
+    cols.forEach((col, k) => {
+      const v = col[1] === 'date' ? `${r.day} ${r.date}` : String(r[col[1]] ?? '');
+      g.fillStyle = col[3] ? t.gold : k === 0 ? t.gold : col[1] === 'fast' ? t.muted : t.ink;
+      g.font = `${col[3] || r.today ? 700 : k === 0 ? 600 : 500} ${col[3] ? 24 : 22}px ${sans}`;
+      g.fillText(v, colX[k], base);
+    });
+    if (r.qadr) { g.fillStyle = t.gold; g.font = `400 18px ${sans}`; g.fillText('✦', x0 + 16, base - 1); }
+  });
+
+  // Fuß
+  g.textAlign = 'left'; g.fillStyle = t.muted; g.font = `400 18px ${sans}`;
+  g.fillText('✦ in der Nacht davor: eine der ungeraden letzten zehn Nächte (Laylat al-Qadr) · Fasten = Fajr bis Maghrib', x0, H - 56);
+  g.textAlign = 'right'; g.fillText(data.url, x0 + tw, H - 56);
+  g.textAlign = 'left';
+  return c;
+}
+
 const toBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob(res, type, q));
 
 /** PNG-Datei */

@@ -209,6 +209,14 @@
           </div>
         </header>
         <p class="sub month-place" id="monthPlace"></p>
+        <div class="ramadan-card" id="ramadanCard" hidden>
+          <svg class="rc-ic" viewBox="0 0 40 118" aria-hidden="true"><use href="#i-lantern"/></svg>
+          <div class="rc-text"><b id="rcTitle">Ramadan</b><small id="rcSub"></small></div>
+          <div class="rc-actions">
+            <button class="btn btn-gold btn-sm" id="rcPng" type="button">Als Bild</button>
+            <button class="btn btn-ghost btn-sm" id="rcPdf" type="button">PDF</button>
+          </div>
+        </div>
         <div class="table-wrap">
           <table class="month" id="monthTable"></table>
         </div>
@@ -264,7 +272,7 @@
             <div class="voice-groups" id="voiceGroups" role="tablist" aria-label="Herkunft"></div>
             <div class="voices" id="voices" role="radiogroup" aria-label="Athan-Stimme"></div>
             <p class="voice-chosen" id="voiceChosen" aria-live="polite"></p>
-            <div class="row">
+            <div class="row" id="volumeRow">
               <label for="volume">Lautstärke</label>
               <div class="vol">
                 <svg class="vol-ic" aria-hidden="true"><use href="#i-athan"/></svg>
@@ -387,12 +395,19 @@
 
   <!-- Athan läuft -->
   <div class="athan-overlay" id="athanOverlay" role="dialog" aria-modal="true" aria-labelledby="ovName" hidden>
+    <svg class="ov-lantern l" viewBox="0 0 40 118" aria-hidden="true"><use href="#i-lantern"/></svg>
+    <svg class="ov-lantern r" viewBox="0 0 40 118" aria-hidden="true"><use href="#i-lantern"/></svg>
     <div class="ov-inner">
+      <p class="ov-ramadan" id="ovRamadan" hidden></p>
       <p class="ov-label">Es ist Zeit für</p>
       <h2 class="ov-name" id="ovName"></h2>
       <p class="ov-ar" id="ovAr" lang="ar" dir="rtl"></p>
       <p class="ov-voice" id="ovVoice"></p>
       <button class="btn btn-gold btn-lg" id="ovStop" type="button"><svg><use href="#i-stop"/></svg>Athan stoppen</button>
+      <figure class="dua dua-iftar" id="ovIftar" hidden>
+        <blockquote lang="ar" dir="rtl">ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ</blockquote>
+        <figcaption>Der Durst ist gestillt, die Adern sind benetzt, und der Lohn ist gewiss, so Allah will. <span class="src">Bittgebet beim Fastenbrechen, überliefert bei Abu Dawud</span></figcaption>
+      </figure>
       <figure class="dua">
         <blockquote lang="ar" dir="rtl">اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ</blockquote>
         <figcaption>O Allah, Herr dieses vollkommenen Rufes und des Gebets, das nun verrichtet wird: Gewähre Muhammad die Wasila und den Vorzug, und erhebe ihn zu dem gepriesenen Rang, den Du ihm verheißen hast. <span class="src">Bittgebet nach dem Athan, überliefert bei al-Buchari</span></figcaption>
