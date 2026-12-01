@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.8.3';
+const VERSION = '1.8.4';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -197,7 +197,8 @@ function renderArc(now, ctx) {
     const p = now >= ctx.t.sunset ? { x: 320, y: 120 } : o;
     done.setAttribute('d', `M40 120 A140 98 0 0 1 ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
   } else done.setAttribute('d', '');
-  $('#hzRise').textContent = fmtTime(ctx.t.sunrise);
+  // Sonnenaufgang am linken Ende – nur, wenn Shuruq dort nicht ohnehin beschriftet ist (sonst stünde 08:05 doppelt)
+  $('#hzRise').textContent = labelled.has('sunrise') ? '' : fmtTime(ctx.t.sunrise);
   $('#hzSet').textContent = ''; // Sonnenuntergang ≈ Maghrib – steht schon am Punkt
 }
 
@@ -254,11 +255,14 @@ function renderList(now, ctx) {
 
 function renderHeader(now) {
   $('#placeName').textContent = S.location ? S.location.name : 'Ort wählen';
-  const ha = $('#hijriAr');
-  ha.textContent = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' }, 'ar');
-  ha.title = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' });
-  $('#gregDate').textContent = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), weekday: 'long', day: 'numeric', month: 'long' }).format(now);
-  $('#gregYear').textContent = ' ' + new Intl.DateTimeFormat('de-DE', { timeZone: tz(), year: 'numeric' }).format(now);
+  // lang (Computer) und kurz (Handy: neben dem Ort, ohne eigene Zeile)
+  $('#hijriLong').textContent = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' }, 'ar');
+  $('#hijriShort').textContent = hijri(now, { day: 'numeric', month: 'long' }, 'ar');
+  $('#hijriAr').title = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' });
+  const de = (o) => new Intl.DateTimeFormat('de-DE', { timeZone: tz(), ...o }).format(now);
+  $('#gregDate').textContent = de({ weekday: 'long', day: 'numeric', month: 'long' });
+  $('#gregYear').textContent = ' ' + de({ year: 'numeric' });
+  $('#gregShort').textContent = de({ weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 function renderToday(now) {

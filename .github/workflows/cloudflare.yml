@@ -78,7 +78,12 @@ jobs:
         working-directory: cloudflare
         run: |
           set -euo pipefail
-          npx --yes wrangler@4 deploy 2>&1 | tee deploy.txt
+          # Cloudflare-API ist manchmal kurz gestört (503, „unknown error“) – dann bis zu 4 Versuche mit Pause
+          for i in 1 2 3 4; do
+            if npx --yes wrangler@4 deploy 2>&1 | tee deploy.txt; then break; fi
+            if [ "$i" = 4 ]; then echo "Veröffentlichen nach 4 Versuchen fehlgeschlagen"; exit 1; fi
+            echo "Cloudflare gestört – neuer Versuch in $((i * 45)) s"; sleep $((i * 45))
+          done
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.txt | head -1 || true)
           echo "URL=$URL" >> "$GITHUB_ENV"
           {

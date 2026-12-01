@@ -111,15 +111,18 @@ a { color: var(--gold); }
 .hijri-ar { font: 1.2rem/1.4 var(--arabic); color: var(--gold); }
 .greg { font-size: .82rem; color: var(--parchment-2); }
 .dates .greg { order: 2; }
-/* Handy: Datum als eigene, mittige Zeile über dem Sonnenbogen (statt rechts umgebrochen) */
+.d-short { display: none; }
+/* Handy: Datum kurz und rechts neben dem Ort – eine Zeile, kein Gedränge am Sonnenbogen */
 @media (max-width: 899px) {
-  .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 12px; }
-  .topbar .place { justify-self: start; }
-  /* Abstand zum Sonnenbogen: dessen oberste Beschriftung (z. B. Dhuhr) ragt etwas über den Bogen hinaus */
-  .dates { grid-column: 1 / -1; align-items: center; text-align: center; margin: 12px 0 30px; gap: 4px; }
-  .dates .greg { order: 0; font-size: 1rem; color: var(--parchment); letter-spacing: .01em; }
-  .greg-y { display: none; }
-  .hijri-ar { font-size: 1.08rem; line-height: 1.35; }
+  .topbar { flex-wrap: nowrap; gap: 10px; }
+  .topbar .place { flex: 0 1 auto; min-width: 0; }
+  .dates { margin-left: auto; flex: none; align-items: flex-end; text-align: right; gap: 1px; }
+  .dates .greg { order: 0; font-size: .86rem; color: var(--parchment); white-space: nowrap; }
+  .hijri-ar { font-size: 1rem; line-height: 1.3; white-space: nowrap; }
+  .d-long { display: none; }
+  .d-short { display: inline; }
+  /* oberste Beschriftung des Bogens (z. B. Dhuhr) ragt etwas über ihn hinaus */
+  .today-grid { margin-top: 22px; }
 }
 
 /* Heute */
