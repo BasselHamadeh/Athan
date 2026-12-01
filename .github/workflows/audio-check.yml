@@ -1,8 +1,16 @@
 name: Athan-Quellen prüfen
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Nur diesen Job (check, clips, probe, fajr) – leer = alle'
+        default: ''
+      cands:
+        description: 'fajr: Audio-URLs (Leerzeichen-getrennt) für Dauer/Pausen'
+        default: ''
 jobs:
   check:
+    if: inputs.only == '' || inputs.only == 'check'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -13,6 +21,7 @@ jobs:
 
   # Schnittpunkte für „Kurz“ und die iPhone-Töne (.caf) ermitteln
   clips:
+    if: inputs.only == '' || inputs.only == 'clips'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +43,7 @@ jobs:
           path: sounds-check/
 
   probe:
+    if: inputs.only == '' || inputs.only == 'probe'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,3 +51,18 @@ jobs:
         with:
           node-version: '22'
       - run: node scripts/probe-adhan.mjs
+
+  # Fajr-Athan (mit Dua) für den Ramadan suchen
+  fajr:
+    if: inputs.only == 'fajr'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: ffmpeg
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: node tests/probe-fajr.mjs
+        env:
+          CANDS: ${{ inputs.cands }}
