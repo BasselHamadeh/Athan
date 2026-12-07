@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.3';
+const VERSION = '1.10.4';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,6 +34,8 @@ let monthCursor = null;
 let desktopState = { playing: null, autostart: false };
 let duaSpeaking = false;
 let duaSpeechToken = 0;
+let duaRetryAvailable = false;
+let duaStartTimer;
 const fired = new Set(JSON.parse(sessionStorage.getItem('athan.fired') || '[]'));
 
 // ---------------- Hilfen ----------------
@@ -438,9 +440,11 @@ function showOverlay(prayer, date, voiceId) {
   $('#ovStop').focus();
 }
 function renderMiniPlayer() {
-  const active = !!player?.playing || duaSpeaking;
+  const active = !!player?.playing || duaSpeaking || duaRetryAvailable;
   $('#athanMini').hidden = !active || !$('#athanOverlay').hidden;
-  $('#athanMiniLabel').textContent = duaSpeaking ? 'Dua wird vorgelesen' : 'Athan läuft weiter';
+  $('#athanMiniLabel').textContent = duaRetryAvailable ? 'Dua nicht gestartet' : duaSpeaking ? 'Dua wird vorgelesen' : 'Athan läuft weiter';
+  $('#miniDua').hidden = !duaRetryAvailable;
+  $('#miniStop').hidden = !player?.playing && !duaSpeaking;
 }
 function hideOverlay() {
   $('#athanOverlay').hidden = true;
@@ -455,7 +459,9 @@ function stopAthan() {
 }
 function cancelDuaSpeech() {
   duaSpeechToken++;
+  clearTimeout(duaStartTimer);
   duaSpeaking = false;
+  duaRetryAvailable = false;
   window.speechSynthesis?.cancel();
   renderMiniPlayer();
 }
@@ -473,18 +479,40 @@ function speakDuaAfterAthan() {
   utterance.rate = 0.9;
   utterance.volume = S.volume;
   const token = ++duaSpeechToken;
+  clearTimeout(duaStartTimer);
+  duaRetryAvailable = false;
   duaSpeaking = true;
   renderMiniPlayer();
-  const finish = (error) => {
+  const finish = (retry) => {
     if (token !== duaSpeechToken) return;
+    clearTimeout(duaStartTimer);
     duaSpeaking = false;
-    if (error) toast('Die Geräte-Stimme konnte das Dua nicht vorlesen.');
-    hideOverlay();
+    duaRetryAvailable = retry;
+    renderMiniPlayer();
+  };
+  utterance.onstart = () => {
+    if (token !== duaSpeechToken) return;
+    clearTimeout(duaStartTimer);
+    duaRetryAvailable = false;
+    renderMiniPlayer();
   };
   utterance.onend = () => finish(false);
   utterance.onerror = () => finish(true);
+  duaStartTimer = setTimeout(() => {
+    if (token !== duaSpeechToken) return;
+    duaSpeechToken++;
+    duaSpeaking = false;
+    duaRetryAvailable = true;
+    synth.cancel();
+    renderMiniPlayer();
+  }, 6000);
   try { synth.speak(utterance); } catch { finish(true); }
   return true;
+}
+function retryDuaSpeech() {
+  duaRetryAvailable = false;
+  renderMiniPlayer();
+  if (!speakDuaAfterAthan()) renderMiniPlayer();
 }
 function returnToDashboard() {
   hideOverlay();
@@ -1054,6 +1082,7 @@ function bind() {
   };
   $('#ovReturn').onclick = returnToDashboard;
   $('#miniStop').onclick = stopAthan;
+  $('#miniDua').onclick = retryDuaSpeech;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) $('#ovStop').click(); });
 
   $('#times').addEventListener('click', (e) => {
@@ -1204,8 +1233,9 @@ function bind() {
 
   player.on((current, reason, previous) => {
     if ((location.hash || '').includes('einstellungen')) renderVoices();
-    if (reason === 'ended' && previous?.kind === 'athan' && speakDuaAfterAthan()) {
-      renderMiniPlayer();
+    if (reason === 'ended' && previous?.kind === 'athan' && S.duaAfterAthan) {
+      speakDuaAfterAthan();
+      hideOverlay();
       return;
     }
     if (!player.playing && !duaSpeaking && !plat.isDesktop && !pendingPrayer) hideOverlay();
