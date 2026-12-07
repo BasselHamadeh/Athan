@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.1';
+const VERSION = '1.10.2';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -431,9 +431,26 @@ function showOverlay(prayer, date, voiceId) {
   if (ram) $('#ovRamadan').textContent = `Ramadan, Tag ${h.d}${prayer === 'fajr' ? ' – das Fasten beginnt' : prayer === 'maghrib' ? ' – Zeit für das Iftar' : ''}`;
   $('#ovIftar').hidden = !(ram && prayer === 'maghrib');
   $('#athanOverlay').hidden = false;
+  renderMiniPlayer();
   $('#ovStop').focus();
 }
-function hideOverlay() { $('#athanOverlay').hidden = true; clearPending(); }
+function renderMiniPlayer() {
+  $('#athanMini').hidden = !player?.playing || !$('#athanOverlay').hidden;
+}
+function hideOverlay() {
+  $('#athanOverlay').hidden = true;
+  clearPending();
+  renderMiniPlayer();
+}
+function stopAthan() {
+  player.stop();
+  hideOverlay();
+  if (plat.isDesktop) plat.api('/api/stop', { method: 'POST' }).catch(() => {});
+}
+function returnToDashboard() {
+  hideOverlay();
+  if (location.hash !== '#heute') location.hash = '#heute';
+}
 
 // ---------------- Hinweise ----------------
 function renderPrompts() {
@@ -993,8 +1010,10 @@ function bind() {
       try { await playAthan(voiceFor(p)); } catch { setPending(p); }
       return;
     }
-    player.stop(); hideOverlay(); if (plat.isDesktop) plat.api('/api/stop', { method: 'POST' }).catch(() => {});
+    stopAthan();
   };
+  $('#ovReturn').onclick = returnToDashboard;
+  $('#miniStop').onclick = stopAthan;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) $('#ovStop').click(); });
 
   $('#times').addEventListener('click', (e) => {
@@ -1146,6 +1165,7 @@ function bind() {
     if ((location.hash || '').includes('einstellungen')) renderVoices();
     if (!player.playing && !plat.isDesktop && !pendingPrayer) hideOverlay();
     if (!player.playing && plat.isDesktop && desktopState.playing?.client && !pendingPrayer) { plat.api('/api/stop', { method: 'POST' }).catch(() => {}); hideOverlay(); }
+    renderMiniPlayer();
   });
 }
 

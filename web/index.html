@@ -391,6 +391,10 @@
         </div>
       </section>
     </main>
+    <div class="athan-mini" id="athanMini" role="status" aria-live="polite" hidden>
+      <span>Athan läuft weiter</span>
+      <button class="btn btn-ghost btn-sm" id="miniStop" type="button"><svg><use href="#i-stop"/></svg>Athan stoppen</button>
+    </div>
   </div>
 
   <!-- Athan läuft -->
@@ -403,7 +407,10 @@
       <h2 class="ov-name" id="ovName"></h2>
       <p class="ov-ar" id="ovAr" lang="ar" dir="rtl"></p>
       <p class="ov-voice" id="ovVoice"></p>
-      <button class="btn btn-gold btn-lg" id="ovStop" type="button"><svg><use href="#i-stop"/></svg>Athan stoppen</button>
+      <div class="ov-actions">
+        <button class="btn btn-gold btn-lg" id="ovStop" type="button"><svg><use href="#i-stop"/></svg>Athan stoppen</button>
+        <button class="btn btn-ghost btn-lg" id="ovReturn" type="button">Zum Dashboard</button>
+      </div>
       <figure class="dua dua-iftar" id="ovIftar" hidden>
         <blockquote lang="ar" dir="rtl">ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ</blockquote>
         <figcaption>Der Durst ist gestillt, die Adern sind benetzt, und der Lohn ist gewiss, so Allah will. <span class="src">Bittgebet beim Fastenbrechen, überliefert bei Abu Dawud</span></figcaption>
