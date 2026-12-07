@@ -71,7 +71,7 @@ Der Node-Server (`server/`, keine Pakete) kann dasselbe auf einem VPS oder Raspb
 
 **Was iOS erlaubt – und was nicht:** Web-Apps dürfen auf dem iPhone keinen eigenen Mitteilungston spielen; ohne Hilfe kommt die Mitteilung mit dem Standardton. Ist die App geöffnet, erklingt der Athan automatisch.
 
-Optional lässt sich unter „Mehr Einstellungen“ aktivieren, dass die App anschließend das Dua nach dem Athan mit einer arabischen Stimme des Geräts vorliest. Die Geräte-Stimme muss Arabisch unterstützen.
+Optional lässt sich unter „Mehr Einstellungen“ aktivieren, dass nach dem Athan eine arabische Aufnahme des Dua abgespielt wird. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
 
 ### Widget (Scriptable)
 
