@@ -13,6 +13,8 @@ let fakeNow = 0;
 const slept = [];
 const runMinute = (t, e, o = {}) => { fakeNow = t + 1500; return runReal(t, e, { clock: () => fakeNow, wait: async (ms) => { slept.push(ms); fakeNow += ms; }, ...o }); };
 import { computeDay } from '../web/js/praytimes.js';
+import { cleanSettings } from '../server/core.mjs';
+import { sanitize } from '../web/js/store.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${extra ? ' – ' + extra : ''}`); if (!cond) failed++; };
@@ -63,6 +65,12 @@ ok('VAPID-Schlüssel bleibt gleich', (await (await call('/api/config')).json()).
 
 const berlin = { name: 'Berlin', lat: 52.52, lon: 13.405, tz: 'Europe/Berlin' };
 const settings = { location: berlin, calc: { method: 'MWL' }, modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'notify', maghrib: 'athan', isha: 'athan' }, pre: 10 };
+ok('Dua-Vorlesen ist standardmäßig aus und wird nur als true aktiviert',
+  sanitize(null).duaAfterAthan === false && sanitize({ duaAfterAthan: true }).duaAfterAthan === true
+  && sanitize({ duaAfterAthan: 'true' }).duaAfterAthan === false);
+ok('Dua-Vorlesen-Einstellung bleibt in Desktop-Einstellungen erhalten',
+  cleanSettings({ ...settings, duaAfterAthan: true }).duaAfterAthan === true
+  && cleanSettings(settings).duaAfterAthan === false);
 const subscription = { endpoint, keys: { p256dh: b64u.enc(ua.getPublicKey()), auth } };
 let r = await post('/api/subscribe', { subscription, settings });
 ok('Abo angelegt', r.status === 200);

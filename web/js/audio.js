@@ -150,10 +150,12 @@ export class Player {
     }
   }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  _emit() { for (const fn of this.listeners) fn(this.current); }
+  _emit(reason = 'change', previous = null) { for (const fn of this.listeners) fn(this.current, reason, previous); }
   _end() {
     if (this._fade) { clearInterval(this._fade); this._fade = null; }
-    this.current = null; this._emit();
+    const previous = this.current;
+    this.current = null;
+    this._emit('ended', previous);
   }
 
   async unlock() {
@@ -222,7 +224,7 @@ export class Player {
     if (this._fade) { clearInterval(this._fade); this._fade = null; }
     for (const el of [this.el, this.gel]) { if (el) try { el.pause(); } catch {} }
     this._apply(this.base);
-    if (this.current) { this.current = null; this._emit(); }
+    if (this.current) { const previous = this.current; this.current = null; this._emit('stopped', previous); }
   }
   get playing() { return !!this.current; }
 }

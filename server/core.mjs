@@ -56,7 +56,7 @@ export function cleanSettings(s) {
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
     // ramadanFajr: im Ramadan zum Fajr (Standard: Fajr-Athan mit Dua von Mishary Alafasy); null = wie sonst
     sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other), ramadanFajr: s.sound?.ramadanFajr === 'off' ? null : soundId(s.sound?.ramadanFajr || 'mishary_fajr') },
-    volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
+    volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100, duaAfterAthan: s.duaAfterAthan === true,
     bark: barkKey ? { key: barkKey, critical: s.bark.critical === true } : null,
   };
 }

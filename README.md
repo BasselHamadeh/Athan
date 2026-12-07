@@ -71,6 +71,8 @@ Der Node-Server (`server/`, keine Pakete) kann dasselbe auf einem VPS oder Raspb
 
 **Was iOS erlaubt – und was nicht:** Web-Apps dürfen auf dem iPhone keinen eigenen Mitteilungston spielen; ohne Hilfe kommt die Mitteilung mit dem Standardton. Ist die App geöffnet, erklingt der Athan automatisch.
 
+Optional lässt sich unter „Mehr Einstellungen“ aktivieren, dass die App anschließend das Dua nach dem Athan mit einer arabischen Stimme des Geräts vorliest. Die Geräte-Stimme muss Arabisch unterstützen.
+
 ### Widget (Scriptable)
 
 Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Rechnet ohne Internet. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst, wenn eine neue Version erscheint.

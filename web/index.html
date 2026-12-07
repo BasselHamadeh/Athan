@@ -310,6 +310,10 @@
               </select>
             </div>
             <div class="row">
+              <span class="row-label">Nach dem Athan</span>
+              <label class="switch"><input id="duaAfterAthan" type="checkbox"><span>Dua vorlesen</span></label>
+            </div>
+            <div class="row">
               <label for="customFile">Eigene Aufnahme</label>
               <input id="customFile" type="file" accept="audio/*">
             </div>
@@ -392,7 +396,7 @@
       </section>
     </main>
     <div class="athan-mini" id="athanMini" role="status" aria-live="polite" hidden>
-      <span>Athan läuft weiter</span>
+      <span id="athanMiniLabel">Athan läuft weiter</span>
       <button class="btn btn-ghost btn-sm" id="miniStop" type="button"><svg><use href="#i-stop"/></svg>Athan stoppen</button>
     </div>
   </div>
@@ -415,7 +419,7 @@
         <blockquote lang="ar" dir="rtl">ذَهَبَ الظَّمَأُ، وَابْتَلَّتِ الْعُرُوقُ، وَثَبَتَ الْأَجْرُ إِنْ شَاءَ اللَّهُ</blockquote>
         <figcaption>Der Durst ist gestillt, die Adern sind benetzt, und der Lohn ist gewiss, so Allah will. <span class="src">Bittgebet beim Fastenbrechen, überliefert bei Abu Dawud</span></figcaption>
       </figure>
-      <figure class="dua">
+      <figure class="dua" id="duaAfterAthanText">
         <blockquote lang="ar" dir="rtl">اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ</blockquote>
         <figcaption>O Allah, Herr dieses vollkommenen Rufes und des Gebets, das nun verrichtet wird: Gewähre Muhammad die Wasila und den Vorzug, und erhebe ihn zu dem gepriesenen Rang, den Du ihm verheißen hast. <span class="src">Bittgebet nach dem Athan, überliefert bei al-Buchari</span></figcaption>
       </figure>

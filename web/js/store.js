@@ -10,6 +10,7 @@ export const DEFAULTS = {
   voice: 'makkah_mulla',
   fajrVoice: 'auto',         // 'auto' = passender Fajr-Athan zur Stimme
   ramadanFajr: 'mishary_fajr', // im Ramadan zum Fajr: Fajr-Athan mit Dua von Mishary Alafasy ('off' = wie sonst)
+  duaAfterAthan: false,
   volume: 0.9,
   modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' },
   pre: 0,                    // Minuten vorher erinnern
@@ -54,6 +55,7 @@ export function sanitize(s) {
   if (!(+o.v >= 2)) { o.openOnAthan = true; o.v = 2; } // ältere Einstellungen: Fenster zum Athan einschalten
   if (!(+o.v >= 3)) { if (o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr'; o.v = 3; } // 1.9: Mekka war nur Vorgabe
   o.openOnAthan = o.openOnAthan !== false;
+  o.duaAfterAthan = o.duaAfterAthan === true;
   o.athanLength = ['short', 'medium'].includes(o.athanLength) ? o.athanLength : 'full';
   o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true };
   for (const k of Object.keys(DEFAULTS.modes)) if (!['athan', 'notify', 'off'].includes(o.modes[k])) o.modes[k] = DEFAULTS.modes[k];
