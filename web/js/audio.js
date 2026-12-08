@@ -160,10 +160,13 @@ export class Player {
 
   async unlock() {
     if (this.unlocked) return true;
+    const token = (this._unlockToken = (this._unlockToken || 0) + 1);
     try {
       playbackSession();
       this.el.src = silentWavUrl(); this.el.volume = 0.01;
-      await this.el.play(); this.el.pause();
+      await this.el.play();
+      if (token !== this._unlockToken) return this.unlocked;
+      this.el.pause();
       const c = audioCtx(); if (c && c.state === 'suspended') await c.resume();
       if (VOLUME_FIXED) this._graph();
       this.unlocked = true;
@@ -236,6 +239,7 @@ export class Player {
   }
 
   stop() {
+    this._unlockToken = (this._unlockToken || 0) + 1;
     if (this.chime) { this.chime.stop(); this.chime = null; }
     if (this._fade) { clearInterval(this._fade); this._fade = null; }
     for (const el of [this.el, this.gel]) { if (el) try { el.pause(); } catch {} }
