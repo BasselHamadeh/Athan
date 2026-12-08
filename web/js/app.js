@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.6';
+const VERSION = '1.10.7';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1171,7 +1171,9 @@ function bind() {
     if (plat.isDesktop) { plat.api('/api/test-athan', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
     const now = Date.now();
     const voice = voiceById(voiceFor('maghrib', now));
-    const testSources = plat.isIPhone ? voice?.src : null;
+    const testSources = plat.isIPhone && voice
+      ? [...(plat.serverHasAudio() ? [`audio/${encodeURIComponent(voice.id)}`] : []), ...(voice.src || [])]
+      : null;
     fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true }, testSources?.length ? testSources : null);
   };
   $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { desktopState.autostart = r.autostart; }).catch(() => toast('Autostart konnte nicht geändert werden'));
@@ -1247,6 +1249,7 @@ async function init() {
   initSky();
   try { voices = (await (await fetch('muezzins.json')).json()).voices; } catch { voices = []; }
   if (!plat.isDesktop) {
+    void plat.detectServer();
     try {
       const cfg = await (await fetch('config.json', { cache: 'no-store' })).json();
       const target = cfg.appUrl && new URL(cfg.appUrl);
