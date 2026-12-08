@@ -40,8 +40,6 @@ export async function detectServer() {
   return serverInfo;
 }
 
-export const serverHasAudio = () => serverInfo?.audio === true;
-
 export const notifSupported = () => 'Notification' in window;
 export const notifPermission = () => (notifSupported() ? Notification.permission : 'unsupported');
 

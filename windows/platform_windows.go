@@ -175,7 +175,7 @@ type winPlatform struct {
 	tip         string
 	queue       []func()
 	qmu         sync.Mutex
-	playDone    func(bool)
+	playDone    func()
 	playing     bool
 	playGen     int
 	vol         int // aktuelle Lautstärke 0–1000 (für Ausblenden und Regler)
@@ -359,9 +359,9 @@ func mciStatus(cmd string) string {
 
 // Play spielt eine Datei ab from (Stille am Anfang überspringen); limit > 0 = nur bis dahin
 // („1 Vers“ / „2 Verse“, Zeit in der Aufnahme), mit sanftem Ausblenden.
-func (p *winPlatform) Play(file string, volume float64, from, limit time.Duration, done func(bool)) error {
+func (p *winPlatform) Play(file string, volume float64, from, limit time.Duration, done func()) error {
 	return p.onUI(func() error {
-		p.stopLocked(false)
+		p.stopLocked()
 		if err := mci(fmt.Sprintf(`open "%s" type mpegvideo alias athan`, file), 0); err != nil {
 			// zweiter Versuch: Gerätetyp von Windows anhand der Dateiendung wählen lassen
 			if err2 := mci(fmt.Sprintf(`open "%s" alias athan`, file), 0); err2 != nil {
@@ -392,8 +392,7 @@ func (p *winPlatform) Play(file string, volume float64, from, limit time.Duratio
 		gen := p.playGen
 		p.playDone, p.playing = done, true
 		if err := mci(cmd, p.hwnd); err != nil {
-			p.playDone = nil
-			p.stopLocked(false)
+			p.stopLocked()
 			return err
 		}
 		if run := limit - from; limit > 0 && run > 1500*time.Millisecond {
@@ -437,7 +436,7 @@ func (p *winPlatform) SetVolume(volume float64) {
 	})
 }
 
-func (p *winPlatform) stopLocked(completed bool) {
+func (p *winPlatform) stopLocked() {
 	if p.playing {
 		mci("stop athan", 0)
 	}
@@ -445,12 +444,12 @@ func (p *winPlatform) stopLocked(completed bool) {
 	if p.playDone != nil {
 		d := p.playDone
 		p.playDone = nil
-		go d(completed)
+		go d()
 	}
 	p.playing = false
 }
 
-func (p *winPlatform) Stop() { p.onUI(func() error { p.stopLocked(false); return nil }) }
+func (p *winPlatform) Stop() { p.onUI(func() error { p.stopLocked(); return nil }) }
 
 // OpenWindow öffnet die Oberfläche als eigenes App-Fenster (Edge/Chrome im App-Modus).
 func (p *winPlatform) OpenWindow(url string) {
@@ -633,14 +632,14 @@ func (p *winPlatform) showMenu() {
 	case idOpen:
 		go p.OpenWindow(p.app.url())
 	case idStop:
-		p.stopLocked(false)
+		p.stopLocked()
 		p.app.mu.Lock()
 		p.app.playing = nil
 		p.app.mu.Unlock()
 	case idAutostart:
 		p.SetAutostart(!p.Autostart())
 	case idQuit:
-		p.stopLocked(false)
+		p.stopLocked()
 		p.removeIcon()
 		pPostQuitMessage.Call(0)
 	}
@@ -672,10 +671,8 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		return 0
 	case msg == mmMciNotify:
 		// 1 = fertig, 8 = Fehler; bei Abbruch (4) räumt stopLocked bereits auf
-		if wparam == 1 {
-			p.stopLocked(true)
-		} else if wparam == 8 {
-			p.stopLocked(false)
+		if wparam == 1 || wparam == 8 {
+			p.stopLocked()
 		}
 		return 0
 	case p.taskbarMsg != 0 && msg == p.taskbarMsg:

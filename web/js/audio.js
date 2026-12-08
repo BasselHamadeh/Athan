@@ -160,13 +160,10 @@ export class Player {
 
   async unlock() {
     if (this.unlocked) return true;
-    const token = (this._unlockToken = (this._unlockToken || 0) + 1);
     try {
       playbackSession();
       this.el.src = silentWavUrl(); this.el.volume = 0.01;
-      await this.el.play();
-      if (token !== this._unlockToken) return this.unlocked;
-      this.el.pause();
+      await this.el.play(); this.el.pause();
       const c = audioCtx(); if (c && c.state === 'suspended') await c.resume();
       if (VOLUME_FIXED) this._graph();
       this.unlocked = true;
@@ -175,19 +172,6 @@ export class Player {
   }
 
   async play(id, { volume = 0.9, kind = 'preview', limit = 0 } = {}) {
-    const prepared = this._prepare(id, { volume, kind, limit });
-    if (prepared.chime) return true;
-    const urls = await this.sources(id);
-    return this._playUrls(id, urls, prepared.kind, prepared.start, false);
-  }
-
-  playWithSources(id, urls, { volume = 0.9, kind = 'preview', limit = 0 } = {}) {
-    const prepared = this._prepare(id, { volume, kind, limit });
-    if (prepared.chime) return true;
-    return this._playUrls(id, urls, prepared.kind, prepared.start, true);
-  }
-
-  _prepare(id, { volume, kind, limit }) {
     this.stop();
     const start = id === 'chime' ? 0 : Math.max(0, +this.startOf(id) || 0);
     // limit: beim Athan die Stelle in der Aufnahme (Atempause), bei Hörproben Sekunden ab Stimmbeginn
@@ -199,16 +183,13 @@ export class Player {
       this.chime = playChime(this.base);
       this.current = { id, kind }; this._emit();
       this.chime.done.then(() => { if (this.current?.id === 'chime') this._end(); });
-      return { chime: true };
+      return true;
     }
-    return { start, kind };
-  }
-
-  async _playUrls(id, urls, kind, start, immediate) {
+    const urls = await this.sources(id);
     for (const url of urls) {
       if (this.current?.id !== id) return false; // inzwischen gestoppt
       // iPhone mit leiser gestellter Lautstärke: über Web Audio – nur wenn es läuft, sonst direkt (lieber laut als stumm)
-      const graph = !immediate && VOLUME_FIXED && sameOrigin(url) && (await contextRunning()) ? this._graph() : null;
+      const graph = VOLUME_FIXED && sameOrigin(url) && (await contextRunning()) ? this._graph() : null;
       this.cur = graph || this.el;
       try {
         playbackSession();
@@ -223,7 +204,7 @@ export class Player {
       }
     }
     // Quelle nicht erreichbar → Gong als Ersatz, damit niemand den Athan verpasst
-    if (kind === 'athan') { this.current = null; return this.playWithSources('chime', [], { volume: this.base, kind }); }
+    if (kind === 'athan') { this.current = null; return this.play('chime', { volume: this.base, kind }); }
     this._end();
     return false;
   }
@@ -239,7 +220,6 @@ export class Player {
   }
 
   stop() {
-    this._unlockToken = (this._unlockToken || 0) + 1;
     if (this.chime) { this.chime.stop(); this.chime = null; }
     if (this._fade) { clearInterval(this._fade); this._fade = null; }
     for (const el of [this.el, this.gel]) { if (el) try { el.pause(); } catch {} }

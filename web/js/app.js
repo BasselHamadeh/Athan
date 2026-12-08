@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.8';
+const VERSION = '1.10.5';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -389,7 +389,7 @@ async function refreshPushActive() {
 // eine zweite aus der App wäre doppelt), nie in der Windows-App (die zeigt sie selbst), sonst nur ohne Push-Abo.
 const appMayNotify = () => !plat.isDesktop && !plat.isIOS && !pushActive && !plat.pushOn();
 
-async function fire(e, testSources = null) {
+async function fire(e) {
   const L = label(e.prayer, e.date);
   const mode = e.test ? 'athan' : S.modes[e.prayer];
   const inRamadan = hijriParts(e.at, tz(), hijriAdj()).m === 9;
@@ -403,12 +403,8 @@ async function fire(e, testSources = null) {
   if (mode === 'athan' && e.prayer !== 'sunrise') {
     cancelDuaSpeech();
     player.stop();
-    const voice = voiceFor(e.prayer, e.at);
-    showOverlay(e.prayer, e.date, voice);
-    try {
-      if (testSources) await player.playWithSources(voice, testSources, { volume: S.volume, kind: 'athan', limit: athanLimit(voice) });
-      else await playAthan(voice);
-    }
+    showOverlay(e.prayer, e.date, voiceFor(e.prayer, e.at));
+    try { await playAthan(voiceFor(e.prayer, e.at)); }
     catch { setPending(e.prayer); }
   }
 }
@@ -1167,14 +1163,11 @@ function bind() {
     const ok = await plat.testPush(60).catch(() => false);
     toast(ok ? 'Sperre jetzt das Handy. In etwa 1 Minute kommt die Mitteilung.' : 'Test fehlgeschlagen – bitte Mitteilungen erlauben', 6000);
   };
-  $('#athanTest').onclick = () => {
-    if (plat.isDesktop) { plat.api('/api/test-athan', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
+  $('#athanTest').onclick = async () => {
+    if (plat.isDesktop) { await plat.api('/api/test-athan', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
+    await player.unlock();
     const now = Date.now();
-    const voice = voiceById(voiceFor('maghrib', now));
-    const testSources = plat.isIPhone && voice
-      ? [...(plat.serverHasAudio() ? [`audio/${encodeURIComponent(voice.id)}`] : []), ...(voice.src || [])]
-      : null;
-    fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true }, testSources?.length ? testSources : null);
+    fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true });
   };
   $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { desktopState.autostart = r.autostart; }).catch(() => toast('Autostart konnte nicht geändert werden'));
   $('#openOnAthan').onchange = (e) => commit({ openOnAthan: e.target.checked });
@@ -1249,7 +1242,6 @@ async function init() {
   initSky();
   try { voices = (await (await fetch('muezzins.json')).json()).voices; } catch { voices = []; }
   if (!plat.isDesktop) {
-    void plat.detectServer();
     try {
       const cfg = await (await fetch('config.json', { cache: 'no-store' })).json();
       const target = cfg.appUrl && new URL(cfg.appUrl);

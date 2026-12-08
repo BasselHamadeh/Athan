@@ -50,20 +50,19 @@ type Location struct {
 }
 
 type Settings struct {
-	Location      *Location         `json:"location"`
-	Calc          CalcSettings      `json:"calc"`
-	Voice         string            `json:"voice"`
-	FajrVoice     string            `json:"fajrVoice"`
-	RamadanFajr   string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: mishary_fajr = mit Dua), "off" = wie sonst
-	Volume        float64           `json:"volume"`
-	Modes         map[string]string `json:"modes"`
-	Pre           int               `json:"pre"`
-	Clock         string            `json:"clock"`
-	OpenOnAthan   bool              `json:"openOnAthan"`
-	DuaAfterAthan bool              `json:"duaAfterAthan"`
-	AthanLength   string            `json:"athanLength"` // "short" = 1 Vers, "medium" = 2 Verse, sonst ganz
-	V             int               `json:"v"`           // Stand der Einstellungen
-	HijriAdj      int               `json:"hijriAdj"`    // Hidschri-Datum ±1 Tag
+	Location    *Location         `json:"location"`
+	Calc        CalcSettings      `json:"calc"`
+	Voice       string            `json:"voice"`
+	FajrVoice   string            `json:"fajrVoice"`
+	RamadanFajr string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: mishary_fajr = mit Dua), "off" = wie sonst
+	Volume      float64           `json:"volume"`
+	Modes       map[string]string `json:"modes"`
+	Pre         int               `json:"pre"`
+	Clock       string            `json:"clock"`
+	OpenOnAthan bool              `json:"openOnAthan"`
+	AthanLength string            `json:"athanLength"` // "short" = 1 Vers, "medium" = 2 Verse, sonst ganz
+	V           int               `json:"v"`           // Stand der Einstellungen
+	HijriAdj    int               `json:"hijriAdj"`    // Hidschri-Datum ±1 Tag
 }
 
 type Voice struct {
@@ -104,8 +103,8 @@ type App struct {
 type Platform interface {
 	Run(app *App)
 	Notify(title, body string, silent bool)
-	Play(file string, volume float64, from, limit time.Duration, done func(bool)) error // from: Stille am Anfang überspringen; bool: natürlich beendet
-	SetVolume(volume float64)                                                           // Lautstärke sofort ändern (läuft gerade ein Athan)
+	Play(file string, volume float64, from, limit time.Duration, done func()) error // from: Stille am Anfang überspringen
+	SetVolume(volume float64) // Lautstärke sofort ändern (läuft gerade ein Athan)
 	Stop()
 	SetTooltip(s string)
 	SetRamadan(on bool) // Symbol im Infobereich: Laterne im Ramadan
@@ -634,13 +633,13 @@ func (a *App) fire(prayer string, at time.Time, mode, name, ar string, s Setting
 		return
 	}
 	voice := a.voiceFor(prayer)
-	a.playVoice(voice, prayer, at, s.DuaAfterAthan)
+	a.playVoice(voice, prayer, at)
 	if s.OpenOnAthan {
 		a.plat.OpenWindow(a.url())
 	}
 }
 
-func (a *App) playVoice(voice, prayer string, at time.Time, playDua bool) {
+func (a *App) playVoice(voice, prayer string, at time.Time) {
 	file := ""
 	if voice == "custom" {
 		file = a.cachedAudio("custom")
@@ -659,12 +658,10 @@ func (a *App) playVoice(voice, prayer string, at time.Time, playDua bool) {
 	from := a.athanStart(voice)
 	a.playing = &Playing{Prayer: prayer, Voice: voice, At: at.UnixMilli()}
 	a.mu.Unlock()
-	err := a.plat.Play(file, vol, from, limit, func(completed bool) {
-		if completed && playDua {
-			a.playDuaAfterAthan(at)
-			return
-		}
-		a.clearPlaying(at)
+	err := a.plat.Play(file, vol, from, limit, func() {
+		a.mu.Lock()
+		a.playing = nil
+		a.mu.Unlock()
 	})
 	if err != nil {
 		// Ersatzweg: das Athan-Fenster (Edge) spielt die Aufnahme ab
@@ -692,51 +689,6 @@ func (a *App) playVoice(voice, prayer string, at time.Time, playDua bool) {
 	} else {
 		log.Printf("Athan spielt: %s (%s)%s", voice, filepath.Base(file), fromNote(from))
 	}
-}
-
-func (a *App) playDuaAfterAthan(at time.Time) {
-	const id = "dua-after-athan"
-	file := a.cachedAudio(id)
-	if file == "" {
-		b, err := webFS.ReadFile("web/audio/" + id + ".mp3")
-		if err != nil {
-			log.Printf("Dua-Aufnahme konnte nicht gelesen werden: %v", err)
-			a.clearPlaying(at)
-			return
-		}
-		file = filepath.Join(a.cacheDir, "audio", id+".mp3")
-		if err := os.WriteFile(file+".tmp", b, 0o600); err != nil {
-			log.Printf("Dua-Aufnahme konnte nicht gespeichert werden: %v", err)
-			a.clearPlaying(at)
-			return
-		}
-		if err := os.Rename(file+".tmp", file); err != nil {
-			log.Printf("Dua-Aufnahme konnte nicht gespeichert werden: %v", err)
-			os.Remove(file + ".tmp")
-			a.clearPlaying(at)
-			return
-		}
-	}
-
-	a.mu.Lock()
-	if a.playing == nil || a.playing.At != at.UnixMilli() {
-		a.mu.Unlock()
-		return
-	}
-	vol := a.s.Volume
-	a.mu.Unlock()
-	if err := a.plat.Play(file, vol, 0, 0, func(bool) { a.clearPlaying(at) }); err != nil {
-		log.Printf("Dua-Wiedergabe fehlgeschlagen: %v", err)
-		a.clearPlaying(at)
-	}
-}
-
-func (a *App) clearPlaying(at time.Time) {
-	a.mu.Lock()
-	if a.playing != nil && a.playing.At == at.UnixMilli() {
-		a.playing = nil
-	}
-	a.mu.Unlock()
 }
 
 func fromNote(from time.Duration) string {
