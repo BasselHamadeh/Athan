@@ -1041,7 +1041,6 @@ function bind() {
     stopAthan();
   };
   $('#ovReturn').onclick = returnToDashboard;
-  $('#miniHome').onclick = returnToDashboard;
   $('#miniStop').onclick = stopAthan;
   $('#miniDua').onclick = retryDuaAudio;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) $('#ovStop').click(); });
