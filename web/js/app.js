@@ -8,7 +8,7 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.5';
+const VERSION = '1.10.6';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +33,7 @@ let lastMinute = -1;
 let monthCursor = null;
 let desktopState = { playing: null, autostart: false };
 let duaRetryAvailable = false;
+let athanTestTimer = null;
 const fired = new Set(JSON.parse(sessionStorage.getItem('athan.fired') || '[]'));
 
 // ---------------- Hilfen ----------------
@@ -397,7 +398,7 @@ async function fire(e) {
     : inRamadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${L.ar})`
     : inRamadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${L.ar})` : `Zeit für ${L.name} (${L.ar})`;
   // Kommt die Mitteilung vom Server (Push oder Bark), zeigt die App keine eigene – sonst wären es zwei
-  if (e.test ? !plat.isDesktop : !e.fromPush && appMayNotify()) plat.showNotification(title, {
+  if (!e.test && !e.fromPush && appMayNotify()) plat.showNotification(title, {
     body: `${fmtTime(e.at)} · ${S.location.name}`, tag: e.test ? 'athan-test' : `athan-${dayStr(e.date)}-${e.prayer}`, requireInteraction: mode === 'athan' && !e.test,
   });
   if (mode === 'athan' && e.prayer !== 'sunrise') {
@@ -935,6 +936,7 @@ async function copyWidget() {
 async function renderNotifyStatus() {
   const el = $('#notifyStatus'), en = $('#notifyEnable');
   el.classList.remove('warn');
+  $('#pushTest').hidden = plat.isDesktop;
   if (plat.isDesktop) {
     el.innerHTML = '<b>Aktiv.</b> Athan und Windows-Benachrichtigungen laufen im Hintergrund, solange Athan im Infobereich der Taskleiste aktiv ist.';
     en.hidden = true; return;
@@ -950,7 +952,6 @@ async function renderNotifyStatus() {
   if (perm === 'default') { el.innerHTML = 'Noch nicht erlaubt.'; return; }
   const info = await plat.detectServer();
   const sub = await plat.currentPushSubscription().catch(() => null);
-  $('#pushTest').hidden = !(info?.push && sub);
   if (info?.push && sub) {
     el.innerHTML = '<b>Aktiv, auch bei geschlossener App.</b> Du bekommst zu jeder Gebetszeit eine Mitteilung.'
 
@@ -1160,8 +1161,14 @@ function bind() {
     toast(viaPush ? 'Test über den Push-Server gesendet' : 'Test-Benachrichtigung angezeigt');
   };
   $('#pushTest').onclick = async () => {
-    const ok = await plat.testPush(60).catch(() => false);
-    toast(ok ? 'Sperre jetzt das Handy. In etwa 1 Minute kommt die Mitteilung.' : 'Test fehlgeschlagen – bitte Mitteilungen erlauben', 6000);
+    if (!(await player.unlock())) { toast('Audio konnte nicht freigeschaltet werden – bitte noch einmal tippen', 5000); return; }
+    clearTimeout(athanTestTimer);
+    toast('Der Athan startet in 1 Minute. Lass die App geöffnet.', 5000);
+    athanTestTimer = setTimeout(() => {
+      athanTestTimer = null;
+      const now = Date.now();
+      fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true });
+    }, 60_000);
   };
   $('#athanTest').onclick = async () => {
     if (plat.isDesktop) { await plat.api('/api/test-athan', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
