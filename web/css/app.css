@@ -427,6 +427,10 @@ details.more[open] > summary::after { transform: rotate(-135deg); }
 }
 .athan-mini[hidden] { display: none; }
 @media (min-width: 900px) { .athan-mini { bottom: 18px; } }
+@media (max-width: 520px) {
+  .athan-mini { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .athan-mini .btn-sm { min-height: 36px; }
+}
 .dua { margin: 34px 0 0; padding-top: 22px; border-top: 1px solid var(--gold-line); }
 .dua blockquote { margin: 0; font: 1.45rem/1.9 var(--arabic); color: var(--parchment); }
 .dua figcaption { margin-top: 12px; font: italic .95rem/1.6 var(--serif); color: var(--parchment-2); }
