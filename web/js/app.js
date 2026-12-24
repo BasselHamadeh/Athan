@@ -8,7 +8,17 @@ import { initSky } from './sky.js';
 import { skyAt } from './palette.js';
 import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
 
-const VERSION = '1.10.6';
+const VERSION = '1.10.7';
+const VERSION_SEEN_AT = (() => {
+  try {
+    const key = 'athan.installed-version';
+    const saved = JSON.parse(localStorage.getItem(key) || 'null');
+    if (saved?.version === VERSION && Number.isFinite(saved.at)) return saved.at;
+    const at = Date.now();
+    localStorage.setItem(key, JSON.stringify({ version: VERSION, at }));
+    return at;
+  } catch { return Date.now(); }
+})();
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -402,7 +412,6 @@ async function fire(e) {
     body: `${fmtTime(e.at)} · ${S.location.name}`, tag: e.test ? 'athan-test' : `athan-${dayStr(e.date)}-${e.prayer}`, requireInteraction: mode === 'athan' && !e.test,
   });
   if (mode === 'athan' && e.prayer !== 'sunrise') {
-    cancelDuaSpeech();
     player.stop();
     showOverlay(e.prayer, e.date, voiceFor(e.prayer, e.at));
     try { await playAthan(voiceFor(e.prayer, e.at)); }
@@ -836,7 +845,8 @@ function renderSettings() {
   $$('.desktop-only').forEach((e) => (e.hidden = !plat.isDesktop));
   $('#autostart').checked = !!desktopState.autostart;
   $('#openOnAthan').checked = !!S.openOnAthan;
-  $('#versionLine').textContent = `Version ${VERSION}${plat.isDesktop ? ' für Windows' : plat.isStandalone ? ' (installiert)' : ''}`;
+  const updated = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(VERSION_SEEN_AT);
+  $('#versionLine').textContent = `Version ${VERSION}${plat.isDesktop ? ' für Windows' : plat.isStandalone ? ' (installiert)' : ''} · zuletzt aktualisiert: ${updated}`;
   renderNotifyStatus();
 }
 
@@ -1154,11 +1164,24 @@ function bind() {
     else toast('Hat nicht geklappt – bitte später noch einmal', 4000);
   };
   $('#notifyTest').onclick = async () => {
-    if (plat.isDesktop) { await plat.api('/api/test', { method: 'POST' }).catch(() => {}); toast('Test gesendet'); return; }
+    if (plat.isDesktop) {
+      try { await plat.api('/api/test-athan', { method: 'POST' }); }
+      catch { toast('Test fehlgeschlagen'); return; }
+      toast('Test-Athan gestartet');
+      return;
+    }
     if (plat.notifPermission() !== 'granted') { await enableAll(); if (plat.notifPermission() !== 'granted') return; }
     const viaPush = await plat.testPush().catch(() => false);
-    if (!viaPush) plat.showNotification('Athan – Test', { body: 'So sieht eine Gebetszeit-Benachrichtigung aus.', tag: 'test' });
-    toast(viaPush ? 'Test über den Push-Server gesendet' : 'Test-Benachrichtigung angezeigt');
+    if (viaPush) { toast('Test über den Push-Server gesendet'); return; }
+    const now = Date.now();
+    const event = { prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true };
+    const shown = await plat.showNotification('Athan – Test', {
+      body: 'Tippe auf die Mitteilung, um den ausgewählten Athan zu hören.',
+      tag: 'test',
+      data: { url: './#heute', prayer: event.prayer, at: event.at, test: true },
+      onClick: () => { window.focus(); fire(event); },
+    });
+    toast(shown ? 'Test-Mitteilung angezeigt – antippen, um den Athan zu hören' : 'Test-Mitteilung konnte nicht angezeigt werden');
   };
   $('#pushTest').onclick = async () => {
     if (!(await player.unlock())) { toast('Audio konnte nicht freigeschaltet werden – bitte noch einmal tippen', 5000); return; }
@@ -1172,9 +1195,9 @@ function bind() {
   };
   $('#athanTest').onclick = async () => {
     if (plat.isDesktop) { await plat.api('/api/test-athan', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
-    await player.unlock();
+    if (!(await player.unlock())) toast('Tippe auf „Athan abspielen“, falls der Ton nicht startet.', 5000);
     const now = Date.now();
-    fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true });
+    await fire({ prayer: 'maghrib', at: now, date: zonedParts(now, tz()), test: true });
   };
   $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { desktopState.autostart = r.autostart; }).catch(() => toast('Autostart konnte nicht geändert werden'));
   $('#openOnAthan').onchange = (e) => commit({ openOnAthan: e.target.checked });
@@ -1192,9 +1215,12 @@ function bind() {
   // Push vom Service Worker, während die App offen ist → Athan abspielen
   navigator.serviceWorker?.addEventListener('message', (e) => {
     const d = e.data || {};
-    if (d.type === 'athan' && d.prayer && !player.playing) {
+    if (d.type === 'athan' && d.prayer && (!player.playing || d.test)) {
       const key = `${d.prayer}:${d.at}`;
-      if (!fired.has(key)) { remember(key); fire({ prayer: d.prayer, at: d.at, date: zonedParts(d.at, tz()), fromPush: true }); }
+      if (!fired.has(key) || d.test) {
+        remember(key);
+        fire({ prayer: d.prayer, at: d.at, date: zonedParts(d.at, tz()), fromPush: true, test: d.test === true });
+      }
     }
   });
 
@@ -1279,10 +1305,14 @@ async function init() {
   const q = new URLSearchParams(location.search);
   const qa = q.get('athan'), qat = +q.get('at');
   if (qa && INFO[qa] && qat && Math.abs(Date.now() - qat) < 20 * 60000 && S.location) {
+    const test = q.get('test') === '1';
     history.replaceState(null, '', location.pathname + (location.hash || '#heute'));
     remember(`${qa}:${qat}`);
-    showOverlay(qa, zonedParts(qat, tz()), voiceFor(qa));
-    playAthan(voiceFor(qa)).catch(() => setPending(qa));
+    if (test) fire({ prayer: qa, at: qat, date: zonedParts(qat, tz()), test: true });
+    else {
+      showOverlay(qa, zonedParts(qat, tz()), voiceFor(qa));
+      playAthan(voiceFor(qa)).catch(() => setPending(qa));
+    }
   }
   tick();
   setInterval(tick, 1000);

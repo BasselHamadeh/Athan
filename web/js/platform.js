@@ -50,14 +50,22 @@ export async function requestNotifications() {
 }
 
 export async function showNotification(title, opts = {}) {
-  if (isDesktop) return api('/api/notify', { method: 'POST', body: { title, body: opts.body || '' } }).catch(() => {});
+  if (isDesktop) {
+    try { await api('/api/notify', { method: 'POST', body: { title, body: opts.body || '' } }); return true; }
+    catch { return false; }
+  }
   if (notifPermission() !== 'granted') return;
-  const o = { icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', renotify: !!opts.tag, ...opts };
+  const { onClick, ...notificationOpts } = opts;
+  const o = { icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', renotify: !!opts.tag, ...notificationOpts };
   try {
     const reg = swReg || (await navigator.serviceWorker?.getRegistration());
-    if (reg) return await reg.showNotification(title, o);
+    if (reg) { await reg.showNotification(title, o); return true; }
   } catch { /* weiter mit Fallback */ }
-  try { new Notification(title, o); } catch {}
+  try {
+    const n = new Notification(title, o);
+    if (onClick) n.onclick = onClick;
+    return true;
+  } catch { return false; }
 }
 
 function b64uToBytes(s) {

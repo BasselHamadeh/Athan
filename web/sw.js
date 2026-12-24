@@ -1,5 +1,5 @@
 // Service Worker: Offline-Betrieb und Push-Benachrichtigungen
-const CACHE = 'athan-v1.10.6';
+const CACHE = 'athan-v1.10.7';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/praytimes.js', 'js/store.js', 'js/audio.js', 'js/platform.js', 'js/astro.js', 'js/hijri.js', 'js/sky.js', 'js/palette.js', 'js/export.js',
   'widget/athan-widget.js',
@@ -39,7 +39,7 @@ self.addEventListener('push', (e) => {
   const opts = {
     body: d.body || '', tag, renotify: false,
     icon: 'icons/icon-192.png', badge: 'icons/badge-96.png',
-    data: { url: d.url || './', prayer: d.prayer, at: d.at }, requireInteraction: !!d.athan, vibrate: [180, 90, 180],
+    data: { url: d.url || './', prayer: d.prayer, at: d.at, test: d.test === true }, requireInteraction: !!d.athan, vibrate: [180, 90, 180],
   };
   e.waitUntil((async () => {
     const twice = (await self.registration.getNotifications({ tag }).catch(() => [])).length > 0;
@@ -47,7 +47,7 @@ self.addEventListener('push', (e) => {
     await self.registration.showNotification(title, opts);
     if (d.athan && d.prayer) {
       const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const c of clients) if (c.visibilityState === 'visible') c.postMessage({ type: 'athan', prayer: d.prayer, at: d.at });
+      for (const c of clients) if (c.visibilityState === 'visible') c.postMessage({ type: 'athan', prayer: d.prayer, at: d.at, test: d.test === true });
     }
   })());
 });
@@ -56,12 +56,16 @@ self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const d = e.notification.data || {};
   const url = new URL(d.url || './', self.registration.scope);
-  if (d.prayer && d.at) { url.searchParams.set('athan', d.prayer); url.searchParams.set('at', String(d.at)); }
+  if (d.prayer && d.at) {
+    url.searchParams.set('athan', d.prayer);
+    url.searchParams.set('at', String(d.at));
+    if (d.test) url.searchParams.set('test', '1');
+  }
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of all) {
       if ('focus' in c) {
-        if (d.prayer && d.at) c.postMessage({ type: 'athan', prayer: d.prayer, at: d.at, fromTap: true });
+        if (d.prayer && d.at) c.postMessage({ type: 'athan', prayer: d.prayer, at: d.at, test: d.test === true, fromTap: true });
         return c.focus();
       }
     }

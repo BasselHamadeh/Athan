@@ -124,6 +124,7 @@ ok('Ganzer Tag: 4 Athan + 1 Hinweis + 5 Erinnerungen = 10 Pushes', count === 10,
 // 5) Test-Knopf
 r = await post('/api/test', { endpoint });
 ok('Test-Push', r.status === 200);
+ok('Test-Push wird als Athan-Test markiert', inbox.at(-1)?.msg.test === true && inbox.at(-1)?.msg.athan === true);
 r = await post('/api/test', { endpoint });
 ok('Test-Push gedrosselt', r.status === 429);
 await new Promise((r) => setTimeout(r, 10)); 

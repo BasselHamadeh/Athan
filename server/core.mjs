@@ -171,7 +171,7 @@ export function testData(settings, now = Date.now()) {
   try { e = upcomingEvents(settings.location, settings.calc, now, 2).find((x) => x.prayer !== 'sunrise'); } catch { /* unten */ }
   e ||= { prayer: 'maghrib', at: now };
   const d = prayerData(settings, e, 'athan');
-  return { ...d, tag: `test-${now}`, at: now };
+  return { ...d, tag: `test-${now}`, at: now, test: true };
 }
 
 /** Alle Benachrichtigungen, deren Zeitpunkt in (from, to] liegt (at = wann sie fällig sind). */
