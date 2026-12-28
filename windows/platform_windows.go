@@ -526,7 +526,7 @@ func (p *winPlatform) launchWindow(url string) bool {
 			}
 			w, h, x, y := windowBounds()
 			cmd := exec.Command(browser, "--app="+url, "--user-data-dir="+p.windowProfile(),
-				"--no-first-run", "--no-default-browser-check", "--disable-sync",
+				"--no-first-run", "--no-default-browser-check", "--disable-sync", "--hide-crash-restore-bubble",
 				fmt.Sprintf("--window-size=%d,%d", w, h), fmt.Sprintf("--window-position=%d,%d", x, y),
 				"--autoplay-policy=no-user-gesture-required")
 			if cmd.Start() == nil {

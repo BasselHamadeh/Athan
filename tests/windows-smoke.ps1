@@ -78,7 +78,11 @@ $log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
 Check '1 Vers: kurzer Athan' ($log -match 'gekürzt \(1 Vers\) bis 27\.7 s')
 Check 'Kurzer Athan läuft' ($null -ne (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
 Start-Sleep 30
-Check 'Kurzer Athan endet von selbst' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
+$p1 = (Invoke-RestMethod "$base/api/status" -Headers $h).playing
+$log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
+Check 'Nach dem Athan: die Dua spielt' ($p1.kind -eq 'dua' -and $log -match 'Dua nach dem Athan spielt')
+Start-Sleep 28
+Check 'Nach der Dua ist Schluss' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
 
 # „2 Verse“: länger als „1 Vers“, aber nicht der ganze Athan
 Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body ($short -replace '"short"', '"medium"') | Out-Null
@@ -88,7 +92,53 @@ $log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
 $m = [regex]::Match($log, 'gekürzt \(2 Verse\) bis ([\d.]+) s')
 Check '2 Verse: mittlerer Athan' ($m.Success -and [double]::Parse($m.Groups[1].Value, [cultureinfo]::InvariantCulture) -gt 35)
 Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
-Start-Sleep 1
+Start-Sleep 3
+Check 'Gestoppt: keine Dua danach' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
+$u = Invoke-RestMethod "$base/api/update" -Headers $h
+Check "Update-Abfrage (neueste: $($u.latest))" ($null -ne $u.newer)
+
+# Doppelklick auf das Symbol neben der Uhr (Pfeil nach oben): genau ein Fenster
+Add-Type @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Win {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
+  [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+  public static bool DoubleClick() {
+    IntPtr h = FindWindowW("AthanTrayWindow", "Athan");
+    if (h == IntPtr.Zero) return false;
+    foreach (int m in new[] { 0x0201, 0x0202, 0x0203, 0x0202 }) { PostMessageW(h, 0x8001, IntPtr.Zero, (IntPtr)m); System.Threading.Thread.Sleep(60); }
+    return true;
+  }
+  public static string[] Windows() { // alle sichtbaren Athan-Fenster
+    var r = new List<string>();
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var c = new StringBuilder(64); GetClassNameW(h, c, 64);
+      if (c.ToString() != "Chrome_WidgetWin_1") return true;
+      var t = new StringBuilder(256); GetWindowTextW(h, t, 256);
+      if (t.ToString().StartsWith("Athan") || t.ToString().StartsWith("127.0.0.1")) r.Add(t.ToString());
+      return true;
+    }, IntPtr.Zero);
+    return r.ToArray();
+  }
+}
+'@
+Stop-Process -Name msedge -Force -ErrorAction SilentlyContinue
+Start-Sleep 3
+$before = @([Win]::Windows()).Count
+Check 'Symbol neben der Uhr erreichbar' ([Win]::DoubleClick())
+Start-Sleep 15
+$w = @([Win]::Windows())
+Check "Doppelklick öffnet genau ein Fenster (vorher $before, jetzt $($w.Count): $($w -join ' | '))" ($before -eq 0 -and $w.Count -eq 1)
+Check 'Fenstertitel „Athan – …“' ($w[0] -like 'Athan*')
+[Win]::DoubleClick() | Out-Null
+Start-Sleep 4
+Check 'Noch ein Doppelklick: weiterhin eins' (@([Win]::Windows()).Count -eq 1)
 
 # Nur eine Instanz: ein zweiter Start zeigt nur das Fenster der laufenden App und beendet sich (sonst käme jeder Athan doppelt)
 $p2 = Start-Process $exe -ArgumentList '--background' -PassThru
@@ -107,6 +157,28 @@ $base = "http://127.0.0.1:$($sess[0])"
 $h = @{ 'X-Athan-Token' = $sess[1] }
 $n2 = ([regex]::Matches((Get-Content $logPath -Raw), ' um \d\d:\d\d \(athan\)')).Count
 Check 'Neustart: Gebet nicht doppelt' ($n1 -ge 1 -and $n2 -eq $n1)
+Check 'Neustart: altes Fenster geschlossen' (@([Win]::Windows()).Count -eq 0)
+
+# Ramadan: Laterne als Symbol – auch bei den Verknüpfungen, danach wieder der Achtstern
+$lnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Athan.lnk'
+$icon = { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).IconLocation }
+foreach ($ram in '13', '') {
+  Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+  Start-Sleep 2
+  $env:ATHAN_TEST_RAMADAN = $ram
+  $proc = Start-Process $exe -ArgumentList '--background' -PassThru
+  Start-Sleep 7
+  $now = & $icon
+  if ($ram) {
+    Check "Ramadan: Verknüpfung mit Laterne ($now)" ($now -like '*athan-ramadan.ico*')
+    Check 'Ramadan: Symbol neben der Uhr' ((Get-Content $logPath -Raw) -match 'Symbol: Ramadan-Laterne')
+  } else { Check "Nach Ramadan: wieder das normale Symbol ($now)" ($now -notlike '*ramadan*') }
+}
+$target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+Check "Verknüpfung startet weiter Athan ($target)" ($target -like '*Athan.exe')
+$sess = (Get-Content (Join-Path $cfg 'session')) -split ' '
+$base = "http://127.0.0.1:$($sess[0])"
+$h = @{ 'X-Athan-Token' = $sess[1] }
 
 # Sichtprüfung: Oberfläche mit Berlin als Ort im Edge-Fenster fotografieren
 $berlin = @{

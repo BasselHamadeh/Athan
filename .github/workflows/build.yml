@@ -3,7 +3,7 @@ name: Athan bauen
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'windows/**', 'tools/**', 'installer/**', 'build.sh', '.github/workflows/build.yml']
+    paths: ['web/**', 'windows/**', 'widget/**', 'tools/**', 'installer/**', 'build.sh', '.github/workflows/build.yml']
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,7 @@ jobs:
             install.log
 
       - name: Release anlegen
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}

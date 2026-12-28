@@ -1,4 +1,6 @@
-# Veröffentlicht Athan auf Cloudflare Workers (kostenlos): Web-App + Push jede Minute.
+# Prüft Athan und veröffentlicht es auf Cloudflare Workers (kostenlos): Web-App + Push.
+#   main:          prüfen, dann veröffentlichen – schlägt eine Prüfung fehl, bleibt die bisherige Version online
+#   andere Zweige: nur prüfen (dazu in der echten Cloudflare-Laufzeit)
 # Einmalig nötig – unter Settings → Secrets and variables → Actions:
 #   CLOUDFLARE_API_TOKEN   (Vorlage „Edit Cloudflare Workers“)
 #   CLOUDFLARE_ACCOUNT_ID
@@ -7,19 +9,47 @@ name: Athan auf Cloudflare
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['web/**', 'cloudflare/**', 'server/core.mjs', 'widget/**', 'scripts/**', '.github/workflows/cloudflare.yml']
+    paths: ['web/**', 'cloudflare/**', 'server/**', 'widget/**', 'scripts/**', 'tests/**', '.github/workflows/cloudflare.yml']
 
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Web-App fertig machen (Widget-Code, Prüfsumme)
+        run: node scripts/build.mjs
+      - name: Gebetszeiten, Push, Widget
+        run: |
+          node tests/engine.test.mjs
+          node --no-warnings tests/worker.test.mjs
+          node tests/widget.test.mjs
+      - name: Oberfläche im Browser (Athan, Dua, Mitteilungen, Einstellungen, Updates)
+        run: |
+          npm install --no-save --no-package-lock --silent playwright-core@1.49.1
+          node --no-warnings tests/ui.test.mjs || node --no-warnings tests/ui.test.mjs
+      - name: Push in der echten Cloudflare-Laufzeit
+        if: github.ref != 'refs/heads/main'
+        run: |
+          cd cloudflare
+          npx --yes wrangler@4 dev --local --port 8787 --var ATHAN_TEST_ENDPOINTS:1 > ../wrangler.log 2>&1 &
+          cd ..
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8787/api/health && break; sleep 2; done
+          node --no-warnings tests/e2e-push.mjs http://127.0.0.1:8787 || { tail -50 wrangler.log; exit 1; }
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: cloudflare
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -39,12 +69,9 @@ jobs:
         if: steps.check.outputs.skip != '1'
         with:
           node-version: '22'
-
-      - name: Tests
+      - name: Web-App fertig machen (Widget-Code, Prüfsumme)
         if: steps.check.outputs.skip != '1'
-        run: |
-          node tests/worker.test.mjs
-          node tests/widget.test.mjs
+        run: node scripts/build.mjs
 
       # Athan-Töne fürs iPhone (Bark): die ersten Verse jeder Stimme als .caf – werden mit veröffentlicht
       - name: ffmpeg
@@ -91,7 +118,7 @@ jobs:
             echo ""
             echo "**Öffne auf dem iPhone in Safari:** $URL"
             echo ""
-            echo "Dann Teilen → Zum Home-Bildschirm."
+            echo "Dann Teilen → Zum Home-Bildschirm. Installierte Apps holen sich die neue Version beim nächsten Öffnen selbst."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Online-Prüfung
@@ -102,13 +129,21 @@ jobs:
             if curl -fsS "$URL/api/config" | grep -q vapidPublicKey; then echo "API ✓"; break; fi
             echo "warte auf $URL …"; sleep 10
           done
+          BUILD=$(grep -oE "BUILD = '[0-9a-f]+'" web/sw.js | cut -d"'" -f2)
+          for i in $(seq 1 12); do
+            if curl -fsS "$URL/sw.js" | grep -q "$BUILD"; then echo "Neue Version $BUILD ist online ✓"; break; fi
+            if [ "$i" = 12 ]; then echo "Es ist noch eine ältere Version online"; exit 1; fi
+            sleep 10
+          done
           curl -fsS -o /dev/null -w "Startseite %{http_code}\n" "$URL/"
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
+          curl -fsS "$URL/audio/dua-after-athan.mp3" | head -c 3 | grep -q ID3 && echo "Dua ✓"
           curl -fsS "$URL/sounds/makkah_mulla.caf" | head -c 4 | grep -q caff && echo "iPhone-Ton ✓"
           curl -fsS "$URL/widget/athan-widget.js" | grep -q "Athan-Widget für Scriptable" && echo "Widget-Code ✓"
-          # Versand-Merker (Durable Object) erreichbar? Sonst wäre „genau einmal“ nur über den Ersatzweg gesichert
-          for i in $(seq 1 6); do
-            if curl -fsS "$URL/api/health" | grep -q '"ledger":true'; then echo "Versand-Merker ✓"; break; fi
-            echo "warte auf Versand-Merker …"; sleep 10
-            if [ "$i" = 6 ]; then echo "Versand-Merker nicht erreichbar"; exit 1; fi
+          # Versand-Zentrale läuft und hat ihren Wecker auf das nächste Gebet gestellt (spätestens nach einer Minute)
+          for i in $(seq 1 18); do
+            H=$(curl -fsS "$URL/api/health" || true)
+            if echo "$H" | grep -q '"ledger":true' && echo "$H" | grep -q '"planned":true'; then echo "Versand-Zentrale ✓"; break; fi
+            echo "warte auf die Versand-Zentrale … $H"; sleep 10
+            if [ "$i" = 18 ]; then echo "Versand-Zentrale nicht bereit"; exit 1; fi
           done
