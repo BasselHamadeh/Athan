@@ -24,7 +24,7 @@ export function sunText(now) {
   if (guide.key === key) return guide.text;
   const g = sunGuide(now, l.lat, l.lon, qiblaBearing(l.lat, l.lon)), day = (t) => new Intl.DateTimeFormat('de-DE', { timeZone: tz(), day: 'numeric' }).format(t);
   const when = g && `${day(g.at) === day(now) ? 'Heute' : 'Morgen'} um ${fmtTime(g.at)} Uhr`;
-  guide = { key, text: !g ? '' : g.turn === 0 ? `${when} steht die Sonne genau über der Qibla: Schau zu ihr, dann stimmt die Richtung.`
+  guide = { key, text: !g ? '' : g.turn === 0 ? `${when} steht die Sonne genau in Richtung Qibla: Dreh dich zu ihr hin.`
     : g.turn === 180 ? `${when} steht die Sonne genau hinter dir, wenn du zur Qibla schaust: Dein Schatten zeigt hin.`
       : `${when} steht die Sonne genau ${g.turn > 0 ? 'rechts' : 'links'} von dir, wenn du zur Qibla schaust.` };
   return guide.text;

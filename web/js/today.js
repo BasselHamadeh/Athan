@@ -116,7 +116,7 @@ function renderList(now, ctx) {
   }).join(''));
   $('#times').classList.toggle('h12', app.S.clock === '12');
   setText($('#ctaTitle'), `${INFO[due].name} beten`);
-  setText($('#ctaSub'), waits ? `ab ${fmtTime(t.dhuhr)}, ${PRAYER[due].rakat} Rak’a` : `${PRAYER[due].rakat} Rak’a, Schritt für Schritt mit Stimme`);
+  setText($('#ctaSub'), waits ? `ab ${fmtTime(t.dhuhr)}, ${PRAYER[due].rakat} Rak’a` : `${PRAYER[due].rakat} Rak’a, Schritt für Schritt`);
   const ill = moonIllumination(now);
   setHTML($('#extras'), [['Imsak', fmtTime(t.imsak), 'Beginn der Enthaltung vor Fajr'], ['Mitternacht', fmtTime(t.midnight), 'Mitte der islamischen Nacht'], ['Qiyam', fmtTime(t.lastThird), 'Qiyam al-Layl: Beginn des letzten Drittels der Nacht'], ['Mond', `${Math.round(ill.fraction * 100)} %`, moonPhaseName(ill.phase)]]
     .map(([n, v, title]) => `<div title="${esc(title)}"><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join(''));

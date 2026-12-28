@@ -32,13 +32,22 @@ function dayTimes(now) {
   for (const k of PRAYERS) if (t[k] <= now) current = k;
   return { t, date, current };
 }
+/** Das gewählte Gebet, sonst das gerade fällige (ohne Ort: Dhuhr) */
+const prayerNow = (day) => picked || duePrayer(day ? day.current : 'sunrise');
 const plan = () => ({ hear: conf().hear, pace: conf().pace });
 const SAMPLE = '103'; // mittlere kurze Sure, zum Schätzen bei „Abwechselnd“
+// „Abwechselnd“ wird vorher ausgelost, damit die Rezitation schon bereitliegt
+let drawn = { key: '', suras: [] };
+function chosenSuras() {
+  const key = conf().suras.join();
+  if (drawn.key !== key) drawn = { key, suras: mixSuras(quran.suras, conf().suras) };
+  return drawn.suras;
+}
 function stepsFor(prayer, ids, athan) { return buildPrayer({ prayer, fatiha: sura('1'), suras: ids.map((id) => (typeof id === 'string' ? sura(id) : id)), athan }); }
 
 export function renderPray() {
   if (!quran) { loadQuran().then(renderPray).catch(() => toast('Gerade nicht erreichbar')); return; }
-  const now = Date.now(), day = dayTimes(now), due = duePrayer(day ? day.current : 'sunrise'), p = picked || due, c = conf(), P = PRAYER[p], ramadan = isRamadanDay(now);
+  const now = Date.now(), day = dayTimes(now), p = prayerNow(day), c = conf(), P = PRAYER[p], ramadan = isRamadanDay(now);
   setHTML($('#prayPick'), PRAYERS5.map((k) => `<label class="win">${windowFrame(k, 'p', ramadan)}<input type="radio" name="pray" value="${k}"><span class="w-text"><span class="w-name">${INFO[k].name}</span><small>${PRAYER[k].rakat} Rak’a</small></span></label>`).join(''));
   for (const r of $$('input[name="pray"]')) { r.checked = r.value === p; r.parentElement.classList.toggle('on', r.checked); }
   const min = estimate(stepsFor(p, c.suras.map((id) => (id === 'mix' ? SAMPLE : id)), c.athan), plan());
@@ -57,18 +66,19 @@ export function renderPray() {
   $('#prayAthan').checked = c.athan;
   setHTML($('#prayReciter'), quran.reciters.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''));
   $('#prayReciter').value = c.reciter; $('#prayHear').value = c.hear; $('#prayPace').value = c.pace;
+  $('#prayError').hidden = true;
   renderQiblaCard(now);
   warm();
 }
 // Was gleich gebraucht wird, schon im Hintergrund holen
 let warmTimer = 0, warmed = '';
 function warm() {
-  const c = conf(), key = [c.reciter, c.hear, ...c.suras].join();
+  const c = conf(), suras = chosenSuras(), key = [c.reciter, c.hear, ...suras.map((s) => s.id)].join();
   clearTimeout(warmTimer);
   if (key === warmed) return;
   warmTimer = setTimeout(() => {
     warmed = key;
-    prefetch(stepsFor('fajr', c.suras.map((id) => (id === 'mix' ? '112' : id)), false), c);
+    prefetch(stepsFor('fajr', suras, false), c);
   }, 1500);
 }
 
@@ -104,9 +114,11 @@ let track = null, at = -1, figure = null, raf = 0, prayer = '', url = '', lock =
 const el = () => $('#prayer');
 const cue = (i = at) => { const c = track.cues[i], step = track.steps[c.step]; return { ...c, step, index: c.step, item: step.items[c.item] }; };
 
+let turn = 0; // jeder Beginn hat seine Nummer: was zu einem abgebrochenen gehört, wird verworfen
 async function begin(silent = false) {
   if (app.praying) return;
-  const c = conf(), p = picked || duePrayer(dayTimes(Date.now())?.current ?? 'sunrise'), suras = mixSuras(quran.suras, c.suras);
+  const mine = ++turn;
+  const c = conf(), p = prayerNow(dayTimes(Date.now())), suras = chosenSuras();
   stopAll(); player.stop(); player.unlock(); // in der Berührung: danach darf der Ton von selbst beginnen
   app.praying = true; prayer = p; at = -1; track = null; held = false;
   $('#prayError').hidden = true;
@@ -123,14 +135,15 @@ async function begin(silent = false) {
       if (v?.clip?.[2]) athan = { urls: (await sources(v.id)).filter((u) => !/^https:/.test(u)), from: Math.max(0, v.clip[0] - 0.15), to: v.clip[2] };
     }
     const made = await buildTrack(stepsFor(p, suras, !!athan), { ...c, athan, silent, onProgress: (f) => { $('#prLoadBar').style.transform = `scaleX(${Math.max(0.03, f).toFixed(3)})`; } });
-    if (!app.praying) { URL.revokeObjectURL(made.url); return; } // inzwischen abgebrochen
-    track = made; url = made.url;
+    if (!app.praying || turn !== mine) { URL.revokeObjectURL(made.url); return; } // inzwischen abgebrochen
+    track = made; url = made.url; drawn.key = ''; // nächstes Mal andere
     el().dataset.state = 'run'; $('#prLoad').hidden = true;
     show(0);
     extra.pray = () => [url];
     await player.play('pray', { kind: 'pray', volume: app.S.volume, rate: SPEED[c.pace] });
     loop();
   } catch (e) {
+    if (turn !== mine || !app.praying) return;
     if (e?.name === 'NotAllowedError') { held = true; controls(); return; } // Browser verlangt noch eine Berührung: ▶
     console.warn('Gebet', e);
     close();

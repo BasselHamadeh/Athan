@@ -298,6 +298,14 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
   @media (hover: hover) { .win:not(.current):hover { --line: var(--gold); } }
   .today-foot { grid-template-columns: minmax(330px, 26rem) 1fr; align-items: center; gap: 40px; }
 }
+/* Computer im Ramadan: die Girlande braucht Platz, trotzdem soll alles auf eine Seite passen */
+@media (min-width: 900px) and (max-height: 900px) {
+  html.deco .today { gap: 16px; }
+  html.deco .dome { max-width: 390px; }
+  html.deco .view-today .win { aspect-ratio: .95; }
+  html.deco .w-ar { display: none; }
+  html.deco .ramadan-bar { margin-top: 8px; }
+}
 @media (min-width: 1500px) { html { font-size: 18px; } .views { max-width: 1380px; padding-left: 56px; padding-right: 56px; } .nav { width: 108px; } .dome { max-width: 540px; } }
 @media (min-width: 2200px) { html { font-size: 20px; } .views { max-width: 1600px; } }
 
@@ -778,7 +786,9 @@ html.ramadan .dial-face { fill: rgba(20, 11, 52, .72); }
 /* Girlande als eigener Streifen ganz oben (scrollt mit, liegt nie über Überschriften oder Zeiten) */
 .garland { position: absolute; top: calc(var(--safe-t) - 4px); left: 0; width: 100%; height: 48px; z-index: 0; pointer-events: none; overflow: visible; }
 html.deco .views { padding-top: calc(var(--safe-t) + 48px); }
-@media (min-width: 900px) { .garland { height: 96px; } html.deco .views { padding-top: calc(var(--safe-t) + 114px); } }
+@media (min-width: 900px) { .garland { height: 96px; } html.deco .views { padding-top: calc(var(--safe-t) + 114px); } html.deco .view-today:not([hidden]) { min-height: calc(100dvh - 154px); } }
+/* breite Bildschirme: nicht mitwachsen (sonst hingen die Laternen über Uhr und Datum), an den Enden ausblenden */
+@media (min-width: 1300px) { .garland { left: 50%; width: 1240px; height: 146px; margin-left: -580px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); } }
 .g-string { fill: none; stroke: rgba(242, 181, 76, .45); stroke-width: 1.4; }
 .garland line { stroke: rgba(242, 181, 76, .6); stroke-width: 1.2; }
 .g-item { color: var(--gold); }

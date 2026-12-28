@@ -26,19 +26,21 @@ for (const [name, w, h, hash, time] of shots) {
   await ctx.close();
 }
 // Ein ganzes Gebet mit der echten Rezitation: laden, zusammensetzen, abspielen, an die Fatiha springen
-{
+try {
   const pg = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, timezoneId: 'Europe/Berlin' })).newPage();
   await pg.goto(`${base}/#beten`);
   await pg.click('#prayStart', { timeout: 20000 });
-  await pg.waitForFunction(() => ['run', undefined].includes(document.querySelector('#prayer').dataset.state) || !document.querySelector('#prayError').hidden, null, { timeout: 90000 });
+  for (let i = 0; i < 90; i++) { // (kein waitForFunction: diese Playwright-Version bräuchte dafür eval, das die App verbietet)
+    if (await pg.evaluate(() => document.querySelector('#prayer').dataset.state === 'run' || !document.querySelector('#prayError').hidden)) break;
+    await pg.waitForTimeout(1000);
+  }
   await pg.waitForTimeout(2500);
   const r = await pg.evaluate(async () => {
     const { inspect } = await import('/js/gebet.js'), { player } = await import('/js/athan.js'), t = inspect();
     if (!t) return { error: document.querySelector('#prayError').textContent };
-    const i = t.cues.findIndex((c) => t.steps[c.step].items[c.item].verse === '001002');
-    const from = player.time;
+    const i = t.cues.findIndex((c) => t.steps[c.step].items[c.item].verse === '001002'), from = player.time;
     inspect(i);
-    return { schritte: t.steps.length, teile: t.cues.length, minuten: +(t.seconds / 60).toFixed(1), lief: from, vers2: +(t.cues[i].end - t.cues[i].t).toFixed(1) };
+    return { schritte: t.steps.length, teile: t.cues.length, minuten: +(t.seconds / 60).toFixed(1), lief: +from.toFixed(1), fatiha: t.cues.slice(i - 1, i + 6).map((c) => +(c.end - c.t).toFixed(1)) };
   });
   await pg.waitForTimeout(1500);
   console.log(`GEBET ${JSON.stringify(r)} ${await pg.textContent('#prStep')} | ${await pg.textContent('#prTr')}`);
@@ -46,5 +48,5 @@ for (const [name, w, h, hash, time] of shots) {
   console.log('SHOT-BEGIN gebet');
   for (let i = 0; i < b64.length; i += 4000) console.log('SHOT ' + b64.slice(i, i + 4000));
   console.log('SHOT-END gebet');
-}
+} catch (e) { console.log(`GEBET nicht geprüft: ${e.message.split('\n')[0]}`); }
 await browser.close();

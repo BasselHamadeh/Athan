@@ -24,10 +24,12 @@ function route() {
   if (v === 'qibla' && app.S.location) Compass.onShow();
   window.scrollTo(0, 0);
 }
+let minute = 0;
 function tick() {
   const now = Date.now();
   renderToday(now);
   checkSchedule(now);
+  if (minute !== (minute = Math.floor(now / 60000)) && view() === 'beten') renderPray(); // welches Gebet dran ist
 }
 function refresh() { resetToday(); resetPlan(); tick(); VIEWS[view()]?.(); }
 

@@ -19,6 +19,7 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
+    { "name": "Beten", "url": "./#beten" },
     { "name": "Qibla", "url": "./#qibla" },
     { "name": "Monatsplan", "url": "./#monat" }
   ]

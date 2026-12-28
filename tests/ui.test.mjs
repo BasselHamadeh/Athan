@@ -366,6 +366,10 @@ const tests = {
     const b = await open({ at: t.sunrise + 60 * MIN, view: 'beten' }); await b.page.waitForSelector('#rakatList li');
     ok('Zwischen Sonnenaufgang und Mittag: Dhuhr mit Uhrzeit', (await b.page.isChecked('input[value="dhuhr"]')) && (await b.text('#prayHint')) === 'Dhuhr beginnt erst um 12:34.');
     await b.done('Vormittag');
+    const n = await open({ at: t.fajr - 90 * MIN, view: 'beten' }); await n.page.waitForSelector('#rakatList li');
+    await n.page.tap('#prayStart'); await n.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
+    ok('Vor Fajr ist noch Isha dran – auch beim Beginnen', (await n.page.isChecked('input[value="isha"]')) && (await n.text('#prName')) === 'Isha' && (await n.page.locator('#prRakat svg').count()) === 4);
+    await n.done('Nachts');
   },
   async 'Beten: Ablauf'() {
     const a = await open({ at: t.maghrib + 5 * MIN, view: 'beten' });
