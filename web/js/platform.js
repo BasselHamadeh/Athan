@@ -8,6 +8,8 @@ export const isIOS = !isDesktop && (/iP(hone|ad|od)/.test(navigator.userAgent) |
 // Nur das iPhone selbst (Widget per Scriptable, Bark) – nicht iPad, Mac oder Windows
 export const isIPhone = !isDesktop && /iPhone|iPod/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
 export const isAndroid = !isDesktop && /Android/.test(navigator.userAgent);
+/** Computer: kein Kompass, lässt sich nicht drehen */
+export const isComputer = !isIOS && !isAndroid;
 export const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -32,7 +34,9 @@ function renewPage() {
   } catch { return; }
   location.reload();
 }
-export function desktopAudioUrl(id) { return `/api/audio/${encodeURIComponent(id)}?t=${encodeURIComponent(token)}`; }
+/** Adresse mit Zugang für <audio> und fetch ohne Kopfzeilen */
+export const desktopUrl = (path) => `${path}?t=${encodeURIComponent(token)}`;
+export const desktopAudioUrl = (id) => desktopUrl(`/api/audio/${encodeURIComponent(id)}`);
 
 // ---------------- Web: Service Worker ----------------
 let swReg = null;

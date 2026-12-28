@@ -2,6 +2,7 @@
 // hält die Athan-Aufnahmen bereit. Wer wann welche Mitteilung bekommt, regelt die Versand-Zentrale (ledger.js).
 import { cleanSettings, cleanSubscription, subId, messagesFor, httpError, isAudio, normalizeSubs, destOf } from '../server/core.mjs';
 import catalog from '../web/muezzins.json' with { type: 'json' };
+import quran from '../web/quran.json' with { type: 'json' };
 import { deliver } from './deliver.js';
 export { Ledger } from './ledger.js';
 
@@ -96,21 +97,35 @@ async function api(req, env, url) {
 async function audio(req, env, id) {
   const v = catalog.voices.find((x) => x.id === id);
   if (!v) return new Response('Unbekannte Stimme', { status: 404, headers: SEC });
-  let buf = await env.ATHAN.get('audio:' + id, 'arrayBuffer');
-  if (!buf) {
-    for (const src of v.src) {
-      try {
-        const r = await fetch(src, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 AthanApp/1.1' } });
-        if (!r.ok) continue;
-        const b = await r.arrayBuffer();
-        if (b.byteLength > 20e6 || !isAudio(new Uint8Array(b, 0, Math.min(16, b.byteLength)))) continue;
-        buf = b;
-        await env.ATHAN.put('audio:' + id, b);
-        break;
-      } catch (e) { console.log('Audio', id, e.message); }
-    }
-    if (!buf) return new Response('Quelle nicht erreichbar', { status: 502, headers: SEC });
+  return stored(req, env, 'audio:' + id, v.src);
+}
+
+// Rezitation fürs Gebet, Vers für Vers: /quran/<Rezitator>/<Sure und Vers, je drei Stellen>. Die Handys behalten sie selbst;
+// al-Fatiha und die kurzen Suren liegen zusätzlich im KV, damit das Gebet nicht an der Quelle hängt.
+async function recitation(req, env, id, sura, ayah) {
+  const rec = quran.reciters.find((x) => x.id === id);
+  if (!rec || !(ayah >= 1 && ayah <= quran.ayahs[sura - 1])) return new Response('Unbekannter Vers', { status: 404, headers: SEC });
+  if (limited(req, 'quran', 600)) return new Response('Zu viele Anfragen', { status: 429, headers: SEC });
+  const pad = (n) => String(n).padStart(3, '0'), key = pad(sura) + pad(ayah);
+  const n = quran.ayahs.slice(0, sura - 1).reduce((a, b) => a + b, ayah);
+  return stored(req, env, sura === 1 || sura >= 93 ? `quran:${id}:${key}` : null, rec.src.map((s) => s.replace('{id}', key).replace('{n}', n)));
+}
+
+/** Aufnahme aus dem KV; fehlt sie dort, aus der ersten erreichbaren Quelle holen und (mit key) ablegen. */
+async function stored(req, env, key, sources) {
+  let buf = key && await env.ATHAN.get(key, 'arrayBuffer');
+  for (const src of buf ? [] : sources) {
+    try {
+      const r = await fetch(src, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 AthanApp/1.1' } });
+      if (!r.ok) continue;
+      const b = await r.arrayBuffer();
+      if (b.byteLength > 20e6 || !isAudio(new Uint8Array(b, 0, Math.min(16, b.byteLength)))) continue;
+      buf = b;
+      if (key) await env.ATHAN.put(key, b).catch((e) => console.log('KV', key, e.message)); // Tagesmenge voll: ausliefern, nur nicht ablegen
+      break;
+    } catch (e) { console.log('Audio', key || src, e.message); }
   }
+  if (!buf) return new Response('Quelle nicht erreichbar', { status: 502, headers: SEC });
   return ranged(req, buf, 'audio/mpeg');
 }
 
@@ -176,6 +191,8 @@ export default {
       }
       const m = /^\/audio\/([a-z0-9_]{1,40})$/.exec(url.pathname);
       if (m && (req.method === 'GET' || req.method === 'HEAD')) return await audio(req, env, m[1]);
+      const q = /^\/quran\/([a-z]{1,20})\/(\d{3})(\d{3})$/.exec(url.pathname);
+      if (q && (req.method === 'GET' || req.method === 'HEAD')) return await recitation(req, env, q[1], +q[2], +q[3]);
       return env.ASSETS.fetch(req);
     } catch (e) {
       return json({ error: e.status ? e.message : 'Ungültige Anfrage' }, e.status || 400);

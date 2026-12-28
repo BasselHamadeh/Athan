@@ -127,6 +127,7 @@ export async function ramadanCanvas(data, { print = false } = {}) {
   const serif = css.getPropertyValue('--serif').trim() || 'Georgia, serif';
   const sans = css.getPropertyValue('--sans').trim() || 'Arial, sans-serif';
   const arabic = css.getPropertyValue('--arabic').trim() || 'serif';
+  await document.fonts?.load?.(`54px ${arabic}`, 'رمضان').catch(() => { /* Schrift des Geräts */ });
 
   // Hintergrund: Nachthimmel mit Sternen (dunkel) bzw. Weiß mit goldenem Rand (hell)
   const bg = g.createLinearGradient(0, 0, 0, H);

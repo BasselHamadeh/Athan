@@ -56,7 +56,7 @@ export class FileKV {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.caf': 'audio/x-caf',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.mp3': 'audio/mpeg', '.caf': 'audio/x-caf', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8',
 };
 
 /** Kopfzeilen aus web/_headers (dieselbe Datei wie bei Cloudflare). */

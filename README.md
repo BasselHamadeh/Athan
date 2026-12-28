@@ -1,11 +1,13 @@
-# Athan – Gebetszeiten, Athan & Qibla
+# Athan – Gebetszeiten, Athan, Gebet & Qibla
 
 Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 
 | | Windows | iPhone / Android (Web-App) |
 |---|---|---|
 | Installation | `Athan-Setup-….msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
-| Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
+| Gebetszeiten, Monatsplan | ✓ | ✓ |
+| Gebet mit Begleitung | ✓ Stimme, Text und Haltung, Schritt für Schritt | ✓ auch bei gesperrtem Bildschirm |
+| Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar); bei gesperrtem iPhone auf Wunsch über Bark |
@@ -15,6 +17,21 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |
 | Updates | meldet neue Versionen | holt sich neue Versionen beim Öffnen selbst |
+
+## Gebet mit Begleitung
+
+**Beten → Gebet wählen → beginnen.** Athan spricht vor, zeigt Text, Umschrift, Bedeutung und die Haltung und geht von selbst weiter:
+
+- **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und Sitzen; erstes und letztes Sitzen, Schlussgruß nach rechts und links, danach Dhikr mit Zähler.
+- **Suren** für die 1. und 2. Rak’a: 78–114, Ayat al-Kursi, Ende von al-Baqara und al-Hashr, Anfang von al-Kahf – oder jedes Mal eine andere kurze. Bei al-Inshiqaq und al-Alaq folgt die Niederwerfung zum Vers.
+- **Rezitation:** Mishary Alafasy, as-Sudais, al-Muaiqly, al-Husary, al-Minshawi oder Abdul Basit. Vorher auf Wunsch die ersten zwei Verse des Athans.
+- **Einstellbar:** alles vorsprechen oder nur, was ein Imam laut spricht; ruhig, zügig oder mit Pausen zum Nachsprechen.
+
+Der Ablauf steht in `web/js/gebet-plan.js` und wird bei jeder Änderung geprüft (`tests/gebet.test.mjs`). Aus allen Teilen entsteht auf dem Gerät eine einzige Aufnahme, darum läuft das Gebet auch bei gesperrtem Handy ohne Lücke. Nach dem ersten Mal geht es ohne Internet.
+
+> Die App ist eine Hilfe, kein Imam: Man betet selbst und spricht alles selbst mit. Kleine Unterschiede zwischen den Rechtsschulen sind normal.
+
+**Quellen:** Korantext vom [Tanzil Project](https://tanzil.net) (CC BY 3.0, unverändert), Rezitation Vers für Vers von [Islamic Network](https://alquran.cloud/cdn) und [EveryAyah](https://everyayah.com), die Worte im Gebet aus den Aufnahmen von [Hisn al-Muslim](https://www.hisnmuslim.com) (auf die einzelnen Sätze geschnitten; der Schlussgruß ist aus zwei Aufnahmen desselben Sprechers zusammengesetzt). Arabische Schrift: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`web/fonts/OFL.txt`).
 
 ## Muezzins
 
@@ -84,7 +101,7 @@ Beliebig viele Handys: Jedes Familienmitglied öffnet einfach dieselbe Adresse. 
 Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](https://apps.apple.com/app/id1403753865) spielt ihn:
 
 1. Bark laden, öffnen, Mitteilungen erlauben.
-2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → iPhone einfügen, **Speichern**.
+2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → iPhone-Ton und Widget einfügen, **Speichern**.
 
 - **Ton bricht ab?** Bei entsperrtem iPhone spielt iOS den Ton nur, solange die Mitteilung oben zu sehen ist: iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil **Dauerhaft**. Länger als 30 Sekunden erlaubt Apple nicht – darum spielt Bark die ersten Verse.
 - **Dua auch bei gesperrtem iPhone:** Schalter **Danach die Dua**. Sie kommt als zweiter Ton, sobald der Athan-Ton endet, und ersetzt dessen Mitteilung – in der Mitteilungszentrale bleibt es eine.
@@ -93,13 +110,13 @@ Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](
 
 ### Dua nach dem Athan
 
-Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mitlesen. Ausschalten: Einstellungen → Dua nach dem Athan. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
+Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mitlesen. Ausschalten: Einstellungen → Athan und Dua. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
 
 ### Widget (Scriptable)
 
 Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Zehn Minuten lang nach Beginn steht dort „Maghrib seit 16:40“ (`NOW_WINDOW` in `widget/widget.js`). Rechnet ohne Internet und zeichnet nur neu, wenn sich etwas ändert (rund 20-mal am Tag) – so bleibt iOS-Budget, um pünktlich zum Gebet umzuschalten. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst; sofort geht das durch Antippen.
 
-Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → iPhone → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
+Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → iPhone-Ton und Widget → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
 
 CarPlay (iOS 26): iPhone-Einstellungen → Allgemein → CarPlay → Auto → Widgets → Scriptable (klein) hinzufügen → Skript „Athan“, Parameter `carplay`. Dann zeigt das Widget nur das nächste Gebet, groß und auf einen Blick lesbar.
 
@@ -118,7 +135,7 @@ Eine **Versand-Zentrale** (`cloudflare/ledger.js`, ein Durable Object mit SQLite
 
 Astronomische Berechnung (Verfahren von PrayTimes.org), geprüft gegen veröffentlichte Tabellen – z. B. Mekka/Umm al-Qura am 9.11. und 1.12.2026 minutengenau wie Halaltrip. Methoden: Muslimische Weltliga, ISNA, Ägypten, Umm al-Qura (Ramadan +30 Min. Isha), Karachi, Diyanet, Dubai, Kuwait, Katar, Golf, Singapur, JAKIM, UOIF, Russland, Teheran, Ithna Ashari, eigene Winkel. Asr Standard oder Hanafi. Die Methode wird nach Land vorgeschlagen.
 
-**Deutschland im Sommer:** Ab etwa 48° Nord wird es im Juni nachts nicht mehr dunkel genug für 18°. Die Regel „Hohe Breiten“ (Standard: winkelbasiert) ergibt dann sinnvolle Fajr- und Isha-Zeiten. Unter Einstellungen → Berechnung lassen sich alle Zeiten minutengenau an deine Moschee anpassen.
+**Deutschland im Sommer:** Ab etwa 48° Nord wird es im Juni nachts nicht mehr dunkel genug für 18°. Die Regel „Helle Nächte im Sommer“ (Standard: nach Winkel) ergibt dann sinnvolle Fajr- und Isha-Zeiten. Unter Einstellungen → Ort und Zeiten lassen sich alle Zeiten minutengenau an deine Moschee anpassen.
 
 ## Sicherheit & Datenschutz
 
@@ -141,7 +158,8 @@ Die MSI entsteht ohne WiX mit `tools/mkmsi` (eigener MSI-Erzeuger in Go). Wer li
 Tests:
 
 ```bash
-node tests/engine.test.mjs         # Gebetszeiten an Referenzorten
+node tests/engine.test.mjs         # Gebetszeiten an Referenzorten, Sonnenstand
+node tests/gebet.test.mjs          # Ablauf der fünf Gebete, Suren, Korantext
 cd windows && go test ./...        # Go-Engine = JS-Engine (7.140 Fälle)
 node tests/worker.test.mjs         # Push mit künstlicher Uhr: Familie am selben Ort, Störungen, Bark, weltweit, Sicherheit
 node tests/e2e-push.mjs            # Server → Push-Dienst → Entschlüsselung, in Echtzeit

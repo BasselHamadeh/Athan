@@ -138,13 +138,21 @@ export class Player {
     // von außen angehalten (Kopfhörer abgezogen, Anruf, Sperrbildschirm): läuft es nicht gleich weiter, gilt es als gestoppt
     this.el.addEventListener('pause', () => {
       if (!this.current || this.current.loading || this.chime || this.el.ended) return;
+      if (this.current.kind === 'pray') { this._emit('paused'); return; } // das Gebet wartet, bis es weitergeht
       const turn = this.turn;
       setTimeout(() => { if (this.turn === turn && this.el.paused) this.stop(); }, 2500);
     });
   }
 
+  // Nur fürs Gebet: anhalten, weiter, springen
+  get time() { return this.el.currentTime; }
+  get paused() { return this.el.paused; }
+  pause() { this.el.pause(); }
+  async resume() { session('playback'); await this.el.play(); this._emit('resumed'); }
+  seek(t) { try { this.el.currentTime = Math.max(0, t); } catch { /* noch nicht geladen */ } }
+
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
-  // Ereignisse: loading, playing, ended (zu Ende), stopped (angehalten), replaced (etwas Neues beginnt), blocked, failed
+  // Ereignisse: loading, playing, ended (zu Ende), stopped (angehalten), replaced (etwas Neues beginnt), blocked, failed, beim Gebet auch paused und resumed
   _emit(type, was = null) { for (const fn of this.listeners) fn(type, this.current || was); }
 
   get playing() { return !!this.current; }
@@ -217,7 +225,7 @@ export class Player {
    * Fehler „NotAllowedError“: der Browser verlangt erst eine Berührung.
    * limit: beim Athan die Stelle in der Aufnahme (Atempause), bei Hörproben Sekunden ab Beginn der Stimme.
    */
-  async play(id, { volume = 0.9, kind = 'preview', limit = 0 } = {}) {
+  async play(id, { volume = 0.9, kind = 'preview', limit = 0, rate = 1 } = {}) {
     this.stop('replaced');
     const turn = ++this.turn;
     this.base = Math.max(0, Math.min(1, volume));
@@ -232,7 +240,9 @@ export class Player {
       try {
         session('playback');
         this.unlocking = false;
+        this.el.defaultPlaybackRate = rate;
         this.el.src = url;
+        this.el.playbackRate = rate;
         this.start = start;
         this.limit = limit > 0 ? limit + (kind === 'preview' ? start : 0) : 0;
         if (start > 0) this._seek(turn, start);

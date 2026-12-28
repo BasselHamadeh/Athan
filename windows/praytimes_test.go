@@ -160,3 +160,19 @@ func TestOldSettings(t *testing.T) {
 		t.Fatal("ausgeschaltete Dua bleibt nicht aus")
 	}
 }
+
+func TestVerseSources(t *testing.T) {
+	a := &App{voices: map[string]Voice{}}
+	a.loadQuran()
+	if s := a.sources("quran-alafasy-112004"); len(s) != 2 || s[0] != "https://cdn.islamic.network/quran/audio/128/ar.alafasy/6225.mp3" || s[1] != "https://everyayah.com/data/Alafasy_128kbps/112004.mp3" {
+		t.Fatal(s)
+	}
+	if s := a.sources("quran-husary-114006"); len(s) == 0 || s[0] != "https://cdn.islamic.network/quran/audio/128/ar.husary/6236.mp3" {
+		t.Fatal(s)
+	}
+	for _, id := range []string{"quran-alafasy-112005", "quran-alafasy-115001", "quran-alafasy-000001", "quran-alafasy-001000", "quran-niemand-001001", "quran-alafasy-1121", "../quran-alafasy-001001"} {
+		if s := a.sources(id); s != nil {
+			t.Fatalf("%s: %v", id, s)
+		}
+	}
+}

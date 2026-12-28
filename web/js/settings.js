@@ -17,12 +17,39 @@ function when(at) {
 }
 const keyName = (key) => (key === 'test' ? 'Test' : key.startsWith('pre:') ? `Erinnerung ${INFO[key.split(':')[1]]?.name || ''}` : INFO[key.split(':')[0]]?.name || '');
 
+// ---------------- Bereiche: Übersicht und Unterseiten ----------------
+const PAGES = { mitteilungen: 'Mitteilungen', athan: 'Athan und Dua', zeiten: 'Ort und Zeiten', iphone: 'iPhone-Ton und Widget', info: 'Über Athan' };
+const wide = matchMedia('(min-width: 900px)');
+let page = '';
+/** Bereich zeigen. Handy: '' = nur die Übersicht, Computer: Übersicht links, daneben immer ein Bereich. */
+export function showPage(name) {
+  page = name in PAGES && (name !== 'iphone' || plat.isIPhone) ? name : '';
+  const open = page || (wide.matches ? 'mitteilungen' : '');
+  $('#settings').dataset.open = open;
+  for (const el of $$('.set-page')) el.hidden = el.dataset.page !== open;
+  for (const a of $$('[data-set]')) a.dataset.set === open ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  $('#setBack').hidden = !page || wide.matches;
+  setText($('#settings-title'), page && !wide.matches ? PAGES[page] : 'Einstellungen');
+}
+wide.addEventListener?.('change', () => showPage(page));
+function renderSummary() {
+  const { S } = app, v = voiceById(S.voice), l = S.location, d = $('#notifyStatus').dataset.state;
+  const next = plat.lastSync()?.ok && plat.lastSync().next;
+  $('[data-set="mitteilungen"]').dataset.state = d;
+  setText($('#sumNotify'), d === 'ok' && next ? `Aktiv, nächste ${when(next.at)}` : $('#nsTitle').textContent);
+  setText($('#sumAthan'), [v?.name, { short: 'ein Vers', medium: 'zwei Verse', full: 'ganz' }[S.athanLength], S.duaAfterAthan ? 'mit Dua' : 'ohne Dua'].filter(Boolean).join(', '));
+  setText($('#sumPlace'), l ? `${l.name}, ${(METHODS[S.calc.method] || METHODS.MWL).name}` : 'Noch kein Ort gewählt');
+  setText($('#sumIphone'), S.bark.key ? 'Bark ist eingerichtet' : 'Athan bei gesperrtem Bildschirm');
+  setText($('#sumInfo'), `Version ${VERSION}`);
+}
+
 /** Zeile „Aktiv …“: sagt ehrlich, was gerade gilt und was zu tun ist. */
 export function renderStatus() {
   const show = (state, title, text = '', enable = false) => {
     $('#notifyStatus').dataset.state = state;
     setText($('#nsTitle'), title); setText($('#nsText'), text);
     $('#notifyEnable').hidden = !enable;
+    renderSummary();
   };
   const perm = plat.notifPermission(), last = plat.lastSync(), S = app.S;
   $('#notifyTestBox').hidden = !(plat.isDesktop || perm === 'granted');
@@ -32,7 +59,7 @@ export function renderStatus() {
   if (perm === 'unsupported') return show('bad', 'Hier nicht möglich', 'Dieser Browser kann keine Mitteilungen anzeigen.');
   if (perm === 'denied') return show('bad', 'Blockiert', plat.isIOS ? 'Erlaube sie unter iPhone-Einstellungen → Mitteilungen → Athan.' : plat.isAndroid ? 'Erlaube sie unter Einstellungen → Apps → Athan (oder Browser) → Benachrichtigungen.' : 'Erlaube sie in den Einstellungen deines Browsers für diese Seite.');
   if (perm === 'default') return show('wait', 'Noch nicht erlaubt', 'Damit du zu jeder Gebetszeit Bescheid bekommst.', true);
-  if (!S.location) return show('wait', 'Ort fehlt noch', 'Wähle unten deinen Ort.');
+  if (!S.location) return show('wait', 'Ort fehlt noch', 'Wähle ihn unter „Ort und Zeiten“.');
   if (!last) return show('wait', 'Wird verbunden …');
   if (last.ok) {
     if (!last.next) return show('wait', 'Alles ausgeschaltet', 'Wähle unten, zu welchen Gebeten du eine Mitteilung möchtest.');
@@ -109,7 +136,7 @@ function renderVoices() {
   const list = voiceList(), chosen = list.find((v) => v.id === app.S.voice), playing = player?.current?.id;
   const groups = VOICE_GROUPS.map(([id, name]) => ({ id, name, items: list.filter((v) => groupOf(v) === id) })).filter((g) => g.items.length);
   if (!groups.some((g) => g.id === group)) group = chosen ? groupOf(chosen) : groups[0].id;
-  setText($('#voiceCount'), `${list.length} zur Auswahl. Mit ▶ anhören, antippen zum Wählen.`);
+  setText($('#voiceCount'), `${list.length} zur Auswahl. Mit ▶\uFE0E anhören, antippen zum Wählen.`);
   setHTML($('#voiceGroups'), groups.map((g) => `<button class="chip${chosen && g.id === groupOf(chosen) ? ' chosen' : ''}" type="button" data-group="${g.id}" aria-pressed="${g.id === group}">${esc(g.name)}</button>`).join(''));
   setHTML($('#voices'), groups.find((g) => g.id === group).items.map((v) => `
     <div class="voice">
@@ -183,6 +210,7 @@ export function renderSettings() {
   setText($('#versionLine'), `Version ${VERSION}${plat.isDesktop ? ' für Windows' : ''}${/^[0-9a-f]{6,}$/.test(build) ? ` (${build.slice(0, 6)})` : ''}`);
   renderPlaying();
   renderIphone();
+  renderSummary();
 }
 
 // ---------------- Ort ----------------
@@ -228,9 +256,9 @@ export function useGPS() {
 }
 export function pickPlace() {
   const go = () => { $('#cardPlace').scrollIntoView({ block: 'start' }); window.scrollBy(0, -14); $('#citySearch').focus({ preventScroll: true }); };
-  if (location.hash === '#einstellungen') { go(); return; }
+  if (location.hash === '#einstellungen/zeiten') { go(); return; }
   window.addEventListener('hashchange', go, { once: true }); // läuft nach dem Wechsel der Ansicht (app.js)
-  location.hash = '#einstellungen';
+  location.hash = '#einstellungen/zeiten';
 }
 
 // ---------------- Ereignisse ----------------

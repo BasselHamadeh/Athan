@@ -1,8 +1,10 @@
-// Ansicht „Heute“: Sonnenbogen, nächstes Gebet, Zeiten – und das Himmelsbild dahinter
-import { computeDay, upcomingEvents, zonedParts, addDays, sunAltitude, METHODS, PRAYERS } from './praytimes.js';
+// Ansicht „Heute“: Sonnenbahn mit dem nächsten Gebet, die Zeiten als Fenster – und das Himmelsbild dahinter
+import { computeDay, upcomingEvents, zonedParts, addDays, sunAltitude, PRAYERS } from './praytimes.js';
 import { moonPosition, moonIllumination, moonLitPath, moonRotation } from './astro.js';
 import { specialDay, hijriParts, moonPhaseName } from './hijri.js';
 import { skyAt } from './palette.js';
+import { windowFrame } from './fenster.js';
+import { PRAYER, duePrayer } from './gebet-plan.js';
 import * as plat from './platform.js';
 import { $, app, INFO, MODES, esc, setHTML, setText, tz, fmtTime, hijri, hijriAdj, isRamadanDay, hms, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
 
@@ -45,101 +47,79 @@ function dayContext(now) {
   return { date, t, yest, tomo, next, current };
 }
 
+// Sonnenbahn: Halbellipse über dem Horizont, darunter der flache Weg durch die Nacht (Maße wie im SVG)
+const ARC = { x: 180, y: 150, rx: 158, up: 128, down: 34 };
+const dayPoint = (f) => ({ x: ARC.x - ARC.rx * Math.cos(Math.PI * f), y: ARC.y - ARC.up * Math.sin(Math.PI * f), day: true });
 function arcPos(e, ctx) {
   const { t, yest, tomo } = ctx;
   const rise = t.sunrise, set = t.sunset;
-  if (isFinite(rise) && isFinite(set) && e >= rise && e <= set) {
-    const f = (e - rise) / (set - rise);
-    return { x: 180 - 140 * Math.cos(Math.PI * f), y: 120 - 98 * Math.sin(Math.PI * f), day: true };
-  }
+  if (isFinite(rise) && isFinite(set) && e >= rise && e <= set) return dayPoint((e - rise) / (set - rise));
   let start, end;
   if (isFinite(set) && e > set) { start = set; end = tomo.sunrise; } else { start = yest.sunset; end = rise; }
   const g = isFinite(start) && isFinite(end) ? Math.min(1, Math.max(0, (e - start) / (end - start))) : 0.5;
-  return { x: 180 + 140 * Math.cos(Math.PI * g), y: 120 + 36 * Math.sin(Math.PI * g), day: false };
+  return { x: ARC.x + ARC.rx * Math.cos(Math.PI * g), y: ARC.y + ARC.down * Math.sin(Math.PI * g), day: false };
 }
 
 function renderArc(now, ctx) {
   const nextKey = ctx.next && ctx.next.date.d === ctx.date.d ? ctx.next.prayer : null;
-  const placed = [], labelled = new Set();
-  const order = PRAYERS.filter((k) => isFinite(ctx.t[k]));
-  for (const k of [...order].sort((a, b) => (b === nextKey) - (a === nextKey))) {
+  setHTML($('#arcMarks'), PRAYERS.filter((k) => isFinite(ctx.t[k])).map((k) => {
     const p = arcPos(ctx.t[k], ctx);
-    if (placed.every((q) => Math.abs(q - p.x) > 34)) { labelled.add(k); placed.push(p.x); }
-  }
-  let html = '';
-  for (const k of order) {
-    const p = arcPos(ctx.t[k], ctx);
-    const cls = k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : '';
-    html += `<circle class="mark ${cls}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 6 : 4.4}"/>`;
-    if (labelled.has(k)) {
-      // nahe am Horizont-Ende: Beschriftung nach innen, sonst läge sie auf der Sonnenbahn
-      const edge = p.day && p.y > 92 && (p.x > 288 || p.x < 72);
-      const lx = edge ? (p.x > 180 ? p.x - 10 : p.x + 10) : p.x, anchor = edge ? (p.x > 180 ? 'end' : 'start') : 'middle';
-      const ly = edge ? p.y - 15 : p.day ? p.y - 21 : p.y + 18, ty = edge ? p.y - 4 : p.day ? p.y - 10 : p.y + 29;
-      html += `<text class="mark-label ${cls}" x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}">${esc(INFO[k].name)}</text>`;
-      html += `<text class="mark-time ${cls}" x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}">${esc(fmtTime(ctx.t[k]))}</text>`;
-    }
-  }
-  setHTML($('#arcMarks'), html);
-  const o = arcPos(now, ctx);
-  $('#orb').innerHTML = o.day
-    ? `<circle cx="${o.x}" cy="${o.y}" r="22" fill="url(#sunGlow)"/><circle cx="${o.x}" cy="${o.y}" r="6.5" fill="#FFE3A0"/>`
-    : `<circle cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="4" class="sun-below"><title>Sonne unter dem Horizont</title></circle>`;
-  renderMoon(now, o.day);
+    return `<circle class="mark ${k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 5.4 : 3.6}"><title>${esc(INFO[k].name)} ${esc(fmtTime(ctx.t[k]))}</title></circle>`;
+  }).join(''));
+  const o = arcPos(now, ctx), at = `cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}"`;
+  $('#orb').innerHTML = o.day ? `<circle ${at} r="26" fill="url(#sunGlow)"/><circle ${at} r="8" fill="#FFE3A0"/>`
+    : `<circle ${at} r="4.5" class="sun-below"><title>Sonne unter dem Horizont</title></circle>`;
+  renderMoon(now, o.day ? o : null);
   const done = $('#dayDone');
   if (isFinite(ctx.t.sunrise) && now > ctx.t.sunrise) {
-    const p = now >= ctx.t.sunset ? { x: 320, y: 120 } : o;
-    done.setAttribute('d', `M40 120 A140 98 0 0 1 ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
+    const p = now >= ctx.t.sunset ? { x: ARC.x + ARC.rx, y: ARC.y } : o;
+    done.setAttribute('d', `M${ARC.x - ARC.rx} ${ARC.y}A${ARC.rx} ${ARC.up} 0 0 1 ${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
   } else done.setAttribute('d', '');
-  // Sonnenaufgang am linken Ende – nur, wenn Shuruq dort nicht ohnehin beschriftet ist
-  setText($('#hzRise'), labelled.has('sunrise') ? '' : fmtTime(ctx.t.sunrise));
 }
 
-// Uhrzeit am Ort, groß im Bogen (Sekunden klein)
+// Uhrzeit am Ort – nur auf dem Computer (das Handy zeigt sie selbst)
 let clockFmt = null, clockKey = '';
 function renderClock(now) {
+  if (!plat.isComputer) return;
   const key = `${tz()}|${app.S.clock}`;
   if (key !== clockKey) { clockKey = key; clockFmt = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: app.S.clock === '12' ? 'h12' : 'h23' }); }
   const p = Object.fromEntries(clockFmt.formatToParts(now).map((x) => [x.type, x.value]));
-  $('#arcClock').innerHTML = `${p.hour}:${p.minute}<tspan class="sec" dx="2">${p.second}</tspan>`;
+  setHTML($('#clock'), `${p.hour}:${p.minute}<small>${p.second}</small>`);
 }
 
-// Mond am Himmel: Position nach Azimut/Höhe am Ort, Phase und Lage der hellen Seite echt berechnet
-function renderMoon(now, isDay) {
+// Mond auf derselben Bahn wie die Sonne, von Ost nach West nach seinem echten Azimut; Phase und Lage der hellen Seite berechnet
+function renderMoon(now, sun) {
   const g = $('#moonG');
   const { lat, lon } = app.S.location;
   const pos = moonPosition(now, lat, lon);
-  if (pos.altitude < -2) { g.innerHTML = ''; return; }
-  const ill = moonIllumination(now);
-  const az = (pos.azimuth * Math.PI) / 180, alt = (Math.max(0, pos.altitude) * Math.PI) / 180;
-  const x = 180 + 140 * Math.sin(az), y = 118 - 96 * Math.sin(alt);
-  const r = 9, rot = moonRotation(now, lat, lon);
-  g.style.opacity = isDay ? '0.55' : '1';
+  const { x, y } = dayPoint(Math.min(1, Math.max(0, (pos.azimuth + 110) / 220)));
+  if (pos.altitude < -1 || (sun && Math.hypot(sun.x - x, sun.y - y) < 26)) { g.innerHTML = ''; return; }
+  const ill = moonIllumination(now), r = 9.5, rot = moonRotation(now, lat, lon);
+  g.style.opacity = sun ? '0.6' : '1';
   g.innerHTML = `<title>Mond: ${moonPhaseName(ill.phase)}, ${Math.round(ill.fraction * 100)} % beleuchtet</title>
-    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(16 + 14 * ill.fraction).toFixed(1)}" fill="url(#moonHalo)" opacity="${(0.35 + 0.65 * ill.fraction).toFixed(2)}"/>
-    <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})">
-      ${isDay ? '' : `<circle r="${r}" class="moon-dark"/>`}
-      <path d="${moonLitPath(ill.fraction, r)}" class="moon-lit"/>
-    </g>`;
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(17 + 14 * ill.fraction).toFixed(1)}" fill="url(#moonHalo)" opacity="${(0.35 + 0.65 * ill.fraction).toFixed(2)}"/>
+    <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})"><circle r="${r}" class="moon-dark"/><path d="${moonLitPath(ill.fraction, r)}" class="moon-lit"/></g>`;
 }
 
-// ---------------- Liste ----------------
+// ---------------- Gebetszeiten als Fenster ----------------
 function renderList(now, ctx) {
-  const { t, next, current, date } = ctx;
+  const { t, next, current } = ctx, ramadan = isRamadanDay(now);
+  const due = duePrayer(current), waits = current === 'sunrise';
   setHTML($('#times'), PRAYERS.map((k) => {
     const L = INFO[k], mode = app.S.modes[k], M = MODES[mode];
-    const cls = [t[k] <= now && 'passed', current === k && 'current', next?.prayer === k && next.date.d === date.d && 'next'].filter(Boolean).join(' ');
-    return `<li class="time-row ${cls}">
-      <div class="t-names"><span class="t-name">${L.name}</span><span class="t-ar" lang="ar">${L.ar}</span><span class="t-de">${L.de}</span></div>
-      <span class="t-time">${fmtTime(t[k])}</span>
-      <button class="t-mode" type="button" data-prayer="${k}" data-mode="${mode}" aria-haspopup="dialog" aria-label="${L.name}: ${M.name}. Ändern" title="${M.name}"><svg><use href="#${M.icon}"/></svg></button>
-    </li>`;
+    const soon = next?.prayer === k, at = soon ? next.at : t[k]; // nach Isha steht hier schon das Fajr von morgen
+    const cls = soon ? 'next' : current === k ? 'current' : t[k] <= now ? 'passed' : '';
+    return `<li class="win ${cls}">${windowFrame(k, 'w', ramadan)}
+      <button class="t-mode" type="button" data-prayer="${k}" data-mode="${mode}" aria-haspopup="dialog" aria-label="${L.name}, ${L.de}, ${fmtTime(at)}. ${M.name}, ändern">
+        <span class="w-name">${L.name}</span><span class="w-ar" lang="ar">${L.ar}</span><span class="w-time">${fmtTime(at)}</span><svg class="w-mode"><use href="#${M.icon}"/></svg>
+      </button></li>`;
   }).join(''));
+  $('#times').classList.toggle('h12', app.S.clock === '12');
+  setText($('#ctaTitle'), `${INFO[due].name} beten`);
+  setText($('#ctaSub'), waits ? `ab ${fmtTime(t.dhuhr)}, ${PRAYER[due].rakat} Rak’a` : `${PRAYER[due].rakat} Rak’a, Schritt für Schritt mit Stimme`);
   const ill = moonIllumination(now);
   setHTML($('#extras'), [['Imsak', fmtTime(t.imsak), 'Beginn der Enthaltung vor Fajr'], ['Mitternacht', fmtTime(t.midnight), 'Mitte der islamischen Nacht'], ['Qiyam', fmtTime(t.lastThird), 'Qiyam al-Layl: Beginn des letzten Drittels der Nacht'], ['Mond', `${Math.round(ill.fraction * 100)} %`, moonPhaseName(ill.phase)]]
     .map(([n, v, title]) => `<div title="${esc(title)}"><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join(''));
-  const m = METHODS[app.S.calc.method] || METHODS.MWL;
-  setText($('#methodNote'), `${m.name}, Asr ${app.S.calc.asr === 'hanafi' ? 'Hanafi' : 'Standard'}`);
 }
 
 function renderHeader(now) {
@@ -265,14 +245,15 @@ export function bindToday({ onEnable }) {
   };
   $('#installDismiss').onclick = () => { setHint('athan.installHint'); renderPrompts(); };
 
-  // Tippen auf Glocke/Lautsprecher: Auswahl öffnen statt still weiterzuschalten
+  // Tippen auf ein Fenster: Athan, Hinweis oder Aus
   const dlg = $('#modeSheet');
   bindSheet(dlg);
   $('#times').addEventListener('click', (e) => {
     const b = e.target.closest('.t-mode'); if (!b) return;
     const k = b.dataset.prayer;
     $('#modeTitle').textContent = INFO[k].name;
-    $('#modeSub').textContent = ctx ? `${INFO[k].de}, heute um ${fmtTime(ctx.t[k])}` : INFO[k].de;
+    const soon = ctx?.next?.prayer === k ? ctx.next : null; // nach Isha gehört das Fajr-Fenster schon zu morgen
+    $('#modeSub').textContent = !ctx ? INFO[k].de : `${INFO[k].de}, ${soon && soon.date.d !== ctx.date.d ? 'morgen' : 'heute'} um ${fmtTime(soon ? soon.at : ctx.t[k])}`;
     $('#modeList').innerHTML = Object.entries(MODES).filter(([m]) => k !== 'sunrise' || m !== 'athan').map(([m, M]) => `
       <button class="choice" type="button" data-mode="${m}" aria-pressed="${app.S.modes[k] === m}">
         <svg class="c-ic"><use href="#${M.icon}"/></svg><span><b>${M.name}</b><small>${M.text}</small></span><svg class="c-check"><use href="#i-check"/></svg>

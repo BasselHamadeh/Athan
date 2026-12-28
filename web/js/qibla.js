@@ -1,7 +1,8 @@
-// Ansicht „Qibla“: Gebetsrichtung, auf dem Handy mit Kompass
+// Gebetsrichtung: auf dem Handy mit Kompass, auf dem Computer (lässt sich nicht drehen) als kleine Karte nach der Sonne
 import { qiblaBearing, distanceToKaabaKm } from './praytimes.js';
 import * as plat from './platform.js';
-import { $, app, setText } from './state.js';
+import { sunPosition, sunGuide } from './sonne.js';
+import { $, app, setHTML, setText, tz, fmtTime } from './state.js';
 
 const visible = () => !document.querySelector('[data-view="qibla"]').hidden && !document.hidden;
 const WINDS = ['Nord', 'Nordnordost', 'Nordost', 'Ostnordost', 'Ost', 'Ostsüdost', 'Südost', 'Südsüdost', 'Süd', 'Südsüdwest', 'Südwest', 'Westsüdwest', 'West', 'Westnordwest', 'Nordwest', 'Nordnordwest'];
@@ -16,6 +17,36 @@ function buildDial() {
   $('#ticks').innerHTML = t;
 }
 
+// Ohne Kompass: zu welcher Uhrzeit die Sonne genau vorne, hinten oder seitlich steht (einmal je Viertelstunde gerechnet)
+let guide = { key: '', text: '' };
+export function sunText(now) {
+  const l = app.S.location, key = `${Math.floor(now / 900000)}|${l.lat}|${l.lon}|${app.S.clock}`;
+  if (guide.key === key) return guide.text;
+  const g = sunGuide(now, l.lat, l.lon, qiblaBearing(l.lat, l.lon)), day = (t) => new Intl.DateTimeFormat('de-DE', { timeZone: tz(), day: 'numeric' }).format(t);
+  const when = g && `${day(g.at) === day(now) ? 'Heute' : 'Morgen'} um ${fmtTime(g.at)} Uhr`;
+  guide = { key, text: !g ? '' : g.turn === 0 ? `${when} steht die Sonne genau über der Qibla: Schau zu ihr, dann stimmt die Richtung.`
+    : g.turn === 180 ? `${when} steht die Sonne genau hinter dir, wenn du zur Qibla schaust: Dein Schatten zeigt hin.`
+      : `${when} steht die Sonne genau ${g.turn > 0 ? 'rechts' : 'links'} von dir, wenn du zur Qibla schaust.` };
+  return guide.text;
+}
+/** Computer: Norden oben, Qibla als goldener Zeiger, dazu die Sonne, wo sie gerade steht */
+export function renderQiblaCard(now) {
+  const l = app.S.location, card = $('#qiblaCard');
+  card.hidden = !plat.isComputer || !l;
+  if (card.hidden) return;
+  const b = qiblaBearing(l.lat, l.lon), sun = sunPosition(now, l.lat, l.lon);
+  const at = (deg, r) => { const a = (deg * Math.PI) / 180; return [(60 + r * Math.sin(a)).toFixed(1), (60 - r * Math.cos(a)).toFixed(1)]; };
+  const [x, y] = at(b, 40), [sx, sy] = at(sun.azimuth, 40);
+  setHTML($('#rose'), `<circle class="dial-face" cx="60" cy="60" r="52"/><circle class="dial-rim" cx="60" cy="60" r="52"/>
+    ${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const [p, q] = at(a, 52), [u, v] = at(a, a % 90 ? 48 : 45); return `<path class="tick${a % 90 ? '' : ' major'}" d="M${p} ${q}L${u} ${v}"/>`; }).join('')}
+    <text class="rose-n" x="60" y="25" text-anchor="middle">N</text>
+    ${sun.altitude > 0 ? `<circle class="rose-sun" cx="${sx}" cy="${sy}" r="6"/>` : ''}
+    <path class="qp-line" d="M60 60L${x} ${y}"/><circle class="qp-hub" cx="60" cy="60" r="3.4"/>
+    <g transform="translate(${x} ${y}) rotate(${b.toFixed(1)}) scale(.62)"><rect class="qp-kaaba" x="-12" y="-12" width="24" height="24" rx="2"/><path class="qp-band" d="M-12 -4.500H12"/></g>`);
+  setText($('#qcDeg'), `${Math.round(b)}°, ${WINDS[Math.round(b / 22.5) % 16]}`);
+  setText($('#qcSun'), sunText(now));
+}
+
 export function renderQibla() {
   const l = app.S.location;
   $('#qiblaBody').hidden = !l; $('#qiblaEmpty').hidden = !!l;
@@ -24,6 +55,7 @@ export function renderQibla() {
   setText($('#qiblaPlace'), `Von ${l.name} zur Kaaba in Mekka`);
   setText($('#qiblaDeg'), b.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
   setText($('#qiblaDist'), `${Math.round(distanceToKaabaKm(l.lat, l.lon)).toLocaleString('de-DE')} km Luftlinie`);
+  setText($('#qiblaSun'), sunText(Date.now()));
   setText($('#qiblaSub'), `${WINDS[Math.round(b / 22.5) % 16]}, von Norden im Uhrzeigersinn`);
   const rad = (b * Math.PI) / 180, x = 160 + 104 * Math.sin(rad), y = 160 - 104 * Math.cos(rad);
   $('#qiblaPointer').innerHTML = `
@@ -124,7 +156,7 @@ export const Compass = {
     btn.hidden = true;
     if (this.got) return;
     setText($('#compassHint'), '');
-    if (this.noSensor) { setText(st, ''); setText($('#compassHint'), 'Dein Computer hat keinen Kompass – richte dich nach der Gradzahl oder der Himmelsrichtung.'); return; }
+    if (this.noSensor) { setText(st, ''); return; }
     if (initial && !this.denied) { setText(st, 'Kompass wird gesucht …'); return; }
     if (this.needsPerm) {
       btn.hidden = false;

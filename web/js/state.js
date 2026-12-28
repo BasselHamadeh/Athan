@@ -28,6 +28,7 @@ export const app = {
   S: loadLocal(),       // Einstellungen
   voices: [],           // Katalog aus muezzins.json
   hasCustom: false,     // eigene Aufnahme vorhanden
+  praying: false,       // Gebets-Bildschirm offen: der Athan spielt dann nicht dazwischen
   desktop: { playing: null, autostart: false, version: '' },
 };
 
@@ -79,7 +80,7 @@ export function voiceFor(prayer, at = Date.now(), { ramadan = true } = {}) {
 export const soundFor = (prayer, opts) => { const id = voiceFor(prayer, Date.now(), opts); return id === 'custom' || id === 'chime' ? DEFAULTS.voice : id; };
 /** Einstellungen für den Server: der gewohnte Fajr-Ton und der für Ramadan getrennt – er entscheidet nach dem Datum. */
 export const pushSettings = () => ({
-  ...app.S, sound: { fajr: soundFor('fajr', { ramadan: false }), other: soundFor('dhuhr'), ramadanFajr: app.S.ramadanFajr },
+  ...app.S, pray: undefined, sound: { fajr: soundFor('fajr', { ramadan: false }), other: soundFor('dhuhr'), ramadanFajr: app.S.ramadanFajr },
 });
 
 // ---------------- Kurze Meldung ----------------

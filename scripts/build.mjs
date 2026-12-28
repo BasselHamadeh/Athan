@@ -18,8 +18,9 @@ execFileSync(process.execPath, [path.join(root, 'scripts/build-widget.mjs'), ...
 
 const files = readdirSync(web, { recursive: true, withFileTypes: true }).filter((f) => f.isFile())
   .map((f) => path.relative(web, path.join(f.parentPath || f.path, f.name)).split(path.sep).join('/')).sort();
-// Nicht offline nötig: Kopfzeilen-Datei, Töne und Bild für Bark (lädt Bark selbst), Service Worker
-const SKIP = /^(_headers|sw\.js|sounds\/|img\/makkah\.jpg|icons\/(maskable|icon-512|badge\.svg))/;
+// Nicht offline nötig: Kopfzeilen-Datei, Töne und Bild für Bark (lädt Bark selbst), Service Worker, Lizenztext.
+// Die Worte fürs Gebet behält die App erst, wenn jemand die Seite „Beten“ öffnet (gebet-ton.js).
+const SKIP = /^(_headers|sw\.js|sounds\/|audio\/gebet\.mp3|fonts\/OFL\.txt|img\/makkah\.jpg|icons\/(maskable|icon-512|badge\.svg))/;
 const shell = ['./', ...files.filter((f) => !SKIP.test(f) && f !== 'index.html')];
 const neutral = (f, text) => (f === 'index.html' ? text.replace(/(athan-build" content="|\?v=)[\w.]+/g, '$1') : f === 'sw.js' ? text.replace(/^const (BUILD|SHELL) = .*$/gm, '') : text);
 

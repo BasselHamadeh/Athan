@@ -31,6 +31,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, o) => {
   if (String(u).includes('api.day.app')) return Response.json({ code: 200, message: 'success' });
   if (String(u).startsWith('https://push.test/')) return new Response('', { status: 201 });
+  if (/islamic\.network|everyayah/.test(String(u))) return voices ? new Response(wav) : new Response('', { status: 503 });
   return realFetch(u, o);
 };
 // 1,2 Sekunden leiser Ton als WAV
@@ -44,7 +45,7 @@ const wav = (() => {
 const server = http.createServer(async (req, res) => {
   const chunks = []; for await (const c of req) chunks.push(c);
   const p = new URL(req.url, 'http://x').pathname;
-  if (p.startsWith('/audio/')) { if (!voices && !p.includes('dua')) { res.writeHead(502); return res.end(); } res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length }); return res.end(wav); }
+  if (p.startsWith('/audio/') && p !== '/audio/gebet.mp3') { if (!voices && !p.includes('dua')) { res.writeHead(502); return res.end(); } res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length }); return res.end(wav); }
   const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (!/^(connection|host)$/.test(k)) headers.set(k, String(v));
   headers.set('cf-connecting-ip', `10.1.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`);
   const r = await worker.fetch(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers, body: req.method === 'POST' ? Buffer.concat(chunks) : undefined }), env);
@@ -139,14 +140,14 @@ const tests = {
     await a.done('Gebetszeit');
   },
   async 'Zurück zur Übersicht, stoppen'() {
-    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan' });
     await a.page.tap('#athanTest'); await a.until('athan');
     await a.page.tap('#ovBack');
     ok('Läuft in der Leiste weiter, Übersicht offen', (await a.phase()) === 'leiste' && (await a.sound()).startsWith('athan') && a.page.url().endsWith('#heute'));
     ok('Dua folgt auch dort', await (async () => { for (let i = 0; i < 60; i++) { if ((await a.sound()) === 'dua:dua') return (await a.phase()) === 'leiste'; await a.run(50); } return false; })());
     await a.page.tap('#miniMain');
     ok('Stoppen beendet alles', (await a.phase()) === '-' && (await a.sound()) === '-');
-    await a.page.evaluate(() => { location.hash = '#einstellungen'; });
+    await a.page.evaluate(() => { location.hash = '#einstellungen/athan'; });
     await a.page.tap('#athanTest'); await a.until('athan'); await a.page.tap('#ovMain'); await a.run(3000); await sleep(1500);
     ok('Athan gestoppt: keine Dua danach', (await a.phase()) === '-' && (await a.sound()) === '-');
     await a.page.tap('#athanTest'); await a.until('athan'); await a.page.tap('#ovClose');
@@ -182,7 +183,7 @@ const tests = {
     await a.done('Eine Stunde später');
   },
   async 'Dua-Einstellungen'() {
-    let a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen', settings: { duaAfterAthan: false } });
+    let a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan', settings: { duaAfterAthan: false } });
     ok('Schalter aus', !(await a.page.isChecked('#duaAfterAthan')));
     await a.page.tap('#athanTest'); await a.until('athan');
     ok('Ausgeschaltet: nach dem Athan ist Schluss', (await a.until('-')) === '-' && (await a.sound()) === '-');
@@ -192,24 +193,24 @@ const tests = {
     await a.page.tap('#duaPlay');
     ok('Gestoppt', (await a.sound()) === '-');
     await a.done('Schalter');
-    a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen', settings: { voice: 'chime' } });
+    a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan', settings: { voice: 'chime' } });
     await a.page.tap('#athanTest'); await a.until('athan'); await a.run(9000);
     ok('Nach dem Gong keine Dua', (await a.until('-')) === '-');
     await a.done('Gong');
     voices = false;
-    a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen', settings: { voice: 'husary' } });
+    a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan', settings: { voice: 'husary' } });
     await a.page.tap('#athanTest'); await a.run(300); await sleep(500);
     ok('Aufnahme nicht erreichbar: Gong als Ersatz', (await a.sound()) === 'athan:chime');
     voices = true;
     await a.done('Ohne Internet');
   },
   async 'Alte Einstellungen'() {
-    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen', settings: { v: 3, duaAfterAthan: false, voice: 'quds', bark: { key: '', critical: false } } });
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan', settings: { v: 3, duaAfterAthan: false, voice: 'quds', bark: { key: '', critical: false } } });
     ok('Version 1.10: Dua wird eingeschaltet, Rest bleibt', (await a.page.isChecked('#duaAfterAthan')) && (await a.text('#voiceName')) === 'Athan von al-Quds');
     await a.done('Alte Einstellungen');
   },
   async 'Mitteilungen'() {
-    const a = await open({ at: now(), view: 'einstellungen', perm: 'default' });
+    const a = await open({ at: now(), view: 'einstellungen/mitteilungen', perm: 'default' });
     ok('Noch nicht erlaubt: Knopf da', (await a.text('#nsTitle')) === 'Noch nicht erlaubt' && (await a.page.isVisible('#notifyEnable')));
     await a.page.tap('#notifyEnable'); await sleep(500);
     ok('Erlaubt: aktiv, nächste Mitteilung steht da', (await a.text('#nsTitle')).startsWith('Aktiv') && /^Nächste: \S+, (heute|morgen) um \d\d:\d\d/.test(await a.text('#nsText')), await a.text('#nsText'));
@@ -227,13 +228,13 @@ const tests = {
     await a.page.evaluate(async () => { const m = await import('/js/settings.js'); await m.syncNow(); });
     ok('Erloschenes Abo: automatisch erneuert', mine()?.subscription.endpoint.endsWith('-2') && (await a.text('#nsTitle')).startsWith('Aktiv'));
     await a.done('Mitteilungen');
-    const s = await open({ at: now(), view: 'einstellungen', perm: 'default', standalone: false });
+    const s = await open({ at: now(), view: 'einstellungen/mitteilungen', perm: 'default', standalone: false });
     ok('Safari ohne Installation: Anleitung', (await s.text('#nsTitle')).includes('Home-Bildschirm'));
     await s.done('Safari');
   },
   async 'Zwei Handys mit derselben Kennung'() {
     // eins wurde aus der Sicherung des anderen eingerichtet: früher hätte immer nur eins Mitteilungen bekommen
-    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/mitteilungen' });
     await a.run(800); await sleep(400);
     const device = () => a.page.evaluate(() => localStorage.getItem('athan.device')), before = await device();
     const mine = () => object.all().filter((s) => s.subscription.endpoint.includes(a.id) || s.subscription.endpoint.endsWith('/klon'));
@@ -246,11 +247,11 @@ const tests = {
   },
   async 'Auswahl pro Gebet'() {
     const a = await open({ at: t.asr + 5 * MIN });
-    await a.page.tap('.time-row:nth-child(5) .t-mode');
+    await a.page.tap('#times li:nth-child(5) .t-mode');
     ok('Tippen öffnet die Auswahl', (await a.page.isVisible('#modeSheet')) && (await a.text('#modeTitle')) === 'Maghrib');
     await a.page.tap('#modeList [data-mode="off"]');
-    ok('Gewählt und geschlossen', !(await a.page.isVisible('#modeSheet')) && (await a.page.getAttribute('.time-row:nth-child(5) .t-mode', 'data-mode')) === 'off');
-    await a.page.tap('.time-row:nth-child(2) .t-mode');
+    ok('Gewählt und geschlossen', !(await a.page.isVisible('#modeSheet')) && (await a.page.getAttribute('#times li:nth-child(5) .t-mode', 'data-mode')) === 'off');
+    await a.page.tap('#times li:nth-child(2) .t-mode');
     ok('Sonnenaufgang: ohne Athan', (await a.page.locator('#modeList .choice').count()) === 2);
     await a.page.tap('#modeSheet [data-close]');
     await a.page.clock.fastForward(t.maghrib - t.asr - 5 * MIN - 10000); await a.run(20000);
@@ -258,7 +259,7 @@ const tests = {
     await a.done('Auswahl');
   },
   async 'Stimme wählen'() {
-    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen/athan' });
     await a.page.tap('#voiceChange');
     await a.page.tap('#voiceGroups [data-group="egypt"]');
     await a.page.tap('#voices [data-voice="husary"]'); await sleep(250);
@@ -271,7 +272,7 @@ const tests = {
   },
   async 'iPhone mit Bark'() {
     const key = 'Ui4Fq9Lm2Zx8Vb4Np6Tr1Y';
-    const a = await open({ at: now(), view: 'einstellungen' });
+    const a = await open({ at: now(), view: 'einstellungen/iphone' });
     await a.page.fill('#barkKey', `https://api.day.app/${key}/Text`);
     await a.page.tap('#barkSave'); await sleep(700);
     ok('Verbunden', (await a.text('#bsTitle')) === 'Bark ist verbunden' && (await a.page.isVisible('#barkActions')) && !(await a.page.isVisible('#barkKey')));
@@ -281,7 +282,7 @@ const tests = {
     await a.page.tap('#barkDua'); await a.run(800); await sleep(300);
     ok('… eingeschaltet, beim Server angekommen', (await a.page.isChecked('#barkDua')) && object.all().find((s) => s.settings.bark?.key === key)?.settings.bark.dua === true);
     // zweites Handy mit demselben Schlüssel
-    const b = await open({ at: now(), view: 'einstellungen' });
+    const b = await open({ at: now(), view: 'einstellungen/iphone' });
     await b.page.fill('#barkKey', key); await b.page.tap('#barkSave'); await sleep(700);
     ok('Zweites Handy: Nachfrage statt stiller Übernahme', (await b.text('#bsTitle')).includes('gehört schon') && (await b.page.isVisible('#barkTakeover')));
     await b.page.tap('#barkTakeover'); await sleep(700);
@@ -312,12 +313,18 @@ const tests = {
   async 'Alle Ansichten, alle Geräte'() {
     for (const phone of Object.keys(PHONES)) {
       const a = await open({ phone, at: t.asr + 5 * MIN });
-      for (const v of ['qibla', 'monat', 'einstellungen', 'heute']) {
+      for (const v of [...(phone === 'computer' ? [] : ['qibla']), 'beten', 'monat', 'einstellungen', 'heute']) {
         await a.page.click(`.nav [data-tab="${v}"]`); await a.run(200);
         const wide = await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 0 || !(await a.page.isVisible(`[data-view="${v}"]`))) ok(`${phone} ${v}: passt`, false, `${wide}px zu breit`);
       }
       ok(`${phone}: alle Ansichten passen, Monat mit 31 Tagen`, (await a.page.locator('#monthTable tbody tr').count()) === 31);
+      if (phone === 'computer') {
+        await a.page.evaluate(() => { location.hash = '#qibla'; }); await a.run(300);
+        ok('Computer: kein Kompass, dafür die Richtung nach der Sonne bei „Beten“', !(await a.page.isVisible('.nav [data-tab="qibla"]')) && (await a.page.isVisible('#qiblaCard')) && (await a.text('#qcDeg')) === '125°, Südost' && /^(Heute|Morgen) um \d\d:\d\d Uhr steht die Sonne genau/.test(await a.text('#qcSun')), await a.text('#qcSun'));
+        await a.page.click('.nav [data-tab="einstellungen"]'); await a.run(100);
+        ok('Computer: Bereiche und Inhalt nebeneinander', (await a.page.isVisible('.set-list')) && (await a.page.isVisible('#cardNotify')));
+      }
       await a.done(phone);
     }
     const w = await open({ at: t.asr, settings: null });
@@ -326,10 +333,86 @@ const tests = {
     ok('Stadt suchen führt zum Ort', (await w.page.evaluate(() => document.activeElement.id)) === 'citySearch');
     await w.done('Willkommen');
   },
+  async 'Einstellungen nach Bereichen'() {
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
+    ok('Übersicht: fünf Bereiche mit ihrem Stand, sonst nichts', (await a.page.locator('.set-list a:visible').count()) === 5 && !(await a.page.isVisible('.card')) && (await a.text('#sumAthan')) === 'Ali Ahmed Mulla, ganz, mit Dua' && (await a.text('#sumPlace')).startsWith('Saarbrücken'));
+    for (const [page, id] of [['mitteilungen', '#cardNotify'], ['athan', '#cardDua'], ['zeiten', '#cardTimes'], ['iphone', '#cardWidget'], ['info', '#cardAbout']]) {
+      await a.page.tap(`[data-set="${page}"]`); await a.run(100);
+      if (!(await a.page.isVisible(id)) || (await a.page.isVisible('.set-list')) || (await a.page.evaluate(() => document.documentElement.scrollWidth > innerWidth))) ok(`Bereich ${page}`, false);
+      await a.page.tap('#setBack'); await a.run(100);
+    }
+    ok('Jeder Bereich öffnet sich, ‹ führt zurück', await a.page.isVisible('.set-list'));
+    await a.page.tap('.nav [data-tab="heute"]'); await a.page.tap('#placeBtn'); await a.run(300);
+    ok('Ort oben antippen führt direkt zur Suche', (await a.page.evaluate(() => document.activeElement.id)) === 'citySearch' && a.page.url().endsWith('/zeiten'));
+    await a.done('Einstellungen');
+  },
+  async 'Beten: Auswahl'() {
+    const a = await open({ at: t.isha + 30 * MIN });
+    ok('Übersicht bietet das laufende Gebet an', (await a.text('#prayCta')).includes('Isha beten') && (await a.text('#ctaSub')).startsWith('4 Rak'));
+    await a.page.tap('#prayCta'); await a.page.waitForSelector('#rakatList li');
+    const rows = () => a.page.locator('#rakatList li').count(), pick = (p) => a.page.click(`input[name="pray"][value="${p}"]`, { force: true });
+    ok('Isha vorgewählt: vier Rak’a, zwei mit Sure', (await rows()) === 4 && (await a.page.isChecked('input[value="isha"]')) && (await a.page.locator('.rk-sura').count()) === 2 && !(await a.page.isVisible('#prayHint')) && (await a.text('#prayInfo')).includes('die ersten beiden laut'));
+    await pick('maghrib'); ok('Maghrib: drei Rak’a, Hinweis aufs Nachholen', (await rows()) === 3 && (await a.text('#prayHint')).includes('vorbei'));
+    await pick('fajr'); ok('Fajr: zwei Rak’a, laut', (await rows()) === 2 && /^2 Rak’a, laut/.test(await a.text('#prayInfo')));
+    await a.page.tap('[data-rakat="0"]');
+    ok('Suren zur Auswahl, gewählte markiert', (await a.text('#suraTitle')) === 'Sure für die 1. Rak’a' && (await a.page.isChecked('#s-109')) && (await a.page.locator('#suras .voice').count()) === 23);
+    await a.page.tap('[data-hear="108"]'); await sleep(300);
+    ok('Sure anhören', (await a.sound()) === 'preview:sura');
+    await a.page.tap('label[for="s-114"]'); await sleep(100);
+    ok('Übernommen, Hinweis zur Reihenfolge', !(await a.page.isVisible('#suraSheet')) && (await a.text('[data-rakat="0"]')).includes('an-Nas') && (await a.page.isVisible('#orderHint')) && (await a.sound()) === '-');
+    await a.page.tap('[data-rakat="1"]'); await a.page.tap('#suras label[for="s-mix"]'); await a.page.reload(); await a.page.waitForSelector('#rakatList li');
+    ok('Bleibt gespeichert', (await a.text('[data-rakat="0"]')).includes('an-Nas') && (await a.text('[data-rakat="1"]')).includes('Abwechselnd') && !(await a.page.isVisible('#orderHint')));
+    await a.done('Auswahl fürs Gebet');
+    const b = await open({ at: t.sunrise + 60 * MIN, view: 'beten' }); await b.page.waitForSelector('#rakatList li');
+    ok('Zwischen Sonnenaufgang und Mittag: Dhuhr mit Uhrzeit', (await b.page.isChecked('input[value="dhuhr"]')) && (await b.text('#prayHint')) === 'Dhuhr beginnt erst um 12:34.');
+    await b.done('Vormittag');
+  },
+  async 'Beten: Ablauf'() {
+    const a = await open({ at: t.maghrib + 5 * MIN, view: 'beten' });
+    await a.page.waitForSelector('#rakatList li');
+    const state = () => a.page.evaluate(() => (document.querySelector('#prayer').hidden ? '-' : document.querySelector('#prayer').dataset.state)), ready = () => a.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
+    const look = () => a.page.evaluate(() => `${document.querySelector('#prCount').textContent} ${document.querySelector('#prStep').textContent}`);
+    await a.page.tap('#prayStart'); await ready(); await sleep(300);
+    ok('Beginnt mit dem Athan, Ton läuft von selbst', (await a.sound()) === 'pray:pray' && (await look()) === 'Gleich beginnt das Gebet Athan' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    // Bildschirm für Bildschirm bis zum Ende – muss genau die Folge des Maghrib-Gebets sein
+    const seen = [];
+    for (let i = 0; i < 40 && (await state()) === 'run'; i++) { seen.push(await look()); await a.page.tap('#prNext'); await sleep(60); }
+    const rakat = (n, sura, sit) => [`${n}. Rak’a von 3 al-Fatiha`, ...(sura ? [`${n}. Rak’a von 3 ${sura}`] : []), ...['Verbeugung', 'Aufrichten', 'Erste Niederwerfung', 'Sitzen', 'Zweite Niederwerfung', ...sit].map((x) => `${n}. Rak’a von 3 ${x}`)];
+    const want = ['Gleich beginnt das Gebet Athan', 'Gleich beginnt das Gebet Absicht', '1. Rak’a von 3 Eröffnung', ...rakat(1, 'al-Kafirun', []), ...rakat(2, 'al-Ikhlas', ['Erstes Sitzen']), ...rakat(3, null, ['Letztes Sitzen', 'Schlussgruß']), 'Nach dem Gebet Nach dem Gebet'];
+    ok('Maghrib vollständig in der richtigen Reihenfolge', seen.join('|') === want.join('|'), seen.join('|') === want.join('|') ? `${seen.length} Schritte` : seen.find((x, i) => x !== want[i]));
+    ok('Danach zählen', (await state()) === 'done' && (await a.sound()) === '-');
+    for (let i = 0; i < 33; i++) await a.page.tap('#tasbih');
+    ok('Nach 33 folgt das nächste', (await a.text('#tbTr')) === 'Al-hamdu li-llah' && (await a.text('#tbCount')) === '0');
+    await a.page.tap('#prFinish'); ok('Fertig schließt', (await state()) === '-');
+    // anhalten, zurück, abbrechen
+    await a.page.tap('#prayStart'); await ready(); await sleep(200);
+    await a.page.tap('#prNext'); await a.page.tap('#prNext'); await a.page.tap('#prPause'); await sleep(300);
+    const at = await a.page.evaluate(async () => (await import('/js/athan.js')).player.time); await sleep(300);
+    ok('Pause hält Ton und Schritt an', (await a.page.evaluate(async () => (await import('/js/athan.js')).player.time)) === at && (await a.page.getAttribute('#prPause', 'aria-label')) === 'Weiter');
+    await a.run(4000); ok('… auch länger', (await a.sound()) === 'pray:pray');
+    await a.page.tap('#prPrev'); ok('Schritt zurück', (await look()).endsWith('Absicht'));
+    await a.page.tap('#prPause'); await sleep(250); ok('Weiter', !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    await a.page.tap('#prClose'); ok('✕ fragt nach und hält an', (await a.page.isVisible('#endSheet')) && (await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    await a.page.tap('#endSheet [data-close]'); await sleep(250); ok('Weiterbeten', (await state()) === 'run' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    // zur nächsten Gebetszeit fällt kein Athan ins Gebet
+    await a.page.clock.fastForward(t.isha - t.maghrib - 5 * MIN - 2000); await a.run(5000);
+    ok('Kein Athan mitten im Gebet', (await a.sound()) === 'pray:pray' && (await a.phase()) === '-');
+    await a.page.tap('#prClose'); await a.page.tap('#endYes'); ok('Beenden', (await state()) === '-' && (await a.sound()) === '-');
+    await a.done('Gebet');
+    // Rezitation nicht erreichbar: sagen, was los ist, und ohne Stimme anbieten
+    voices = false;
+    const b = await open({ at: t.maghrib + 5 * MIN, view: 'beten', settings: { pray: { reciter: 'sudais', suras: ['78', '79'], athan: false } } });
+    await b.page.waitForSelector('#rakatList li'); await b.page.tap('#prayStart');
+    await b.page.waitForSelector('#prayError:not([hidden])', { timeout: 20000 });
+    ok('Ohne Verbindung: Hinweis statt halbem Gebet', await b.page.isVisible('#praySilent') && (await b.page.evaluate(() => document.querySelector('#prayer').hidden)));
+    await b.page.tap('#praySilent'); await b.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
+    ok('Ohne Stimme: Text und Haltung laufen trotzdem', (await b.text('#prStep')) === 'Absicht' && (await b.sound()) === 'pray:pray');
+    voices = true; await b.done('Ohne Stimme');
+  },
   async 'Neue Version'() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'athan-web-'));
     fs.cpSync(WEB, dir, { recursive: true });
-    fs.writeFileSync(`${dir}/js/state.js`, fs.readFileSync(`${dir}/js/state.js`, 'utf8').replace("de: 'Abendgebet'", "de: 'NEU'"));
+    fs.writeFileSync(`${dir}/js/state.js`, fs.readFileSync(`${dir}/js/state.js`, 'utf8').replace("name: 'Maghrib'", "name: 'NEU'"));
     execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build.mjs', import.meta.url)), dir], { stdio: 'ignore' });
     const ctx = await browser.newContext({ ...PHONES.android, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
@@ -338,12 +421,12 @@ const tests = {
     await page.goto(URL0); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
     const one = await build();
     web = assets(dir);
-    await page.reload(); await page.waitForSelector('.time-row');
+    await page.reload(); await page.waitForSelector('#times li');
     ok('Öffnet sofort aus dem Speicher', (await build()) === one);
     await page.waitForFunction((b) => document.querySelector('meta[name="athan-build"]').content !== b, one, { timeout: 25000 }).catch(() => {});
-    await page.waitForSelector('.time-row');
+    await page.waitForSelector('#times li');
     ok('Lädt die neue Version von selbst, vollständig', (await build()) !== one && (await page.textContent('#times')).includes('NEU'));
-    await ctx.setOffline(true); await page.reload(); await page.waitForSelector('.time-row');
+    await ctx.setOffline(true); await page.reload(); await page.waitForSelector('#times li');
     ok('Startet auch ohne Internet', (await page.textContent('#times')).includes('NEU') && errors.length === 0, errors.join(' | '));
     web = assets(WEB); await ctx.close(); fs.rmSync(dir, { recursive: true, force: true });
   },

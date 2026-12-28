@@ -500,5 +500,25 @@ await quiet(async () => {
   w.close();
 }
 
+// 21) Rezitation fürs Gebet: Vers für Vers, geprüfte Adressen, zweite Quelle, kurze Suren im KV
+{
+  const w = world(t.dhuhr);
+  const fake = new Uint8Array(900); fake.set([0x49, 0x44, 0x33, 4]);
+  let asked = [];
+  w.net = async (u) => { asked.push(String(u)); return /islamic\.network/.test(u) ? new Response('weg', { status: 503 }) : new Response(fake); };
+  const r = await w.call('/quran/alafasy/112004');
+  ok('Vers geladen, zweite Quelle hilft aus', r.status === 200 && (await r.arrayBuffer()).byteLength === 900
+    && asked.join() === 'https://cdn.islamic.network/quran/audio/128/ar.alafasy/6225.mp3,https://everyayah.com/data/Alafasy_128kbps/112004.mp3', asked.join());
+  asked = [];
+  ok('Kurze Sure danach aus dem KV', (await w.call('/quran/alafasy/112004')).status === 200 && !asked.length);
+  await w.call('/quran/sudais/114006');
+  ok('Letzter Vers = Nummer 6236', asked[0]?.endsWith('/192/ar.abdurrahmaansudais/6236.mp3'), asked[0]);
+  await w.call('/quran/husary/078001');
+  ok('Lange Sure wird nicht im KV abgelegt', (await w.env.ATHAN.get('quran:husary:078001')) === null && (await w.env.ATHAN.get('quran:sudais:114006')) !== null);
+  const bad = await Promise.all(['alafasy/112005', 'alafasy/115001', 'alafasy/000001', 'alafasy/001000', 'niemand/001001'].map((x) => w.call(`/quran/${x}`)));
+  ok('Unbekannte Verse und Rezitatoren → 404', bad.every((x) => x.status === 404), bad.map((x) => x.status).join());
+  w.close();
+}
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle Worker-Tests bestanden');
 process.exit(failed ? 1 : 0);

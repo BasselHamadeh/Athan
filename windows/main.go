@@ -99,6 +99,7 @@ type App struct {
 	cfgDir    string
 	cacheDir  string
 	voices    map[string]Voice
+	quran     quranFile
 	wake      chan struct{}
 	downloads sync.Map // id → *sync.Mutex
 	plat      Platform
@@ -173,6 +174,7 @@ func main() {
 	os.WriteFile(filepath.Join(app.cfgDir, "session"), []byte(fmt.Sprintf("%d %s", app.port, app.token)), 0o600)
 
 	app.loadVoices()
+	app.loadQuran()
 	app.loadSettings()
 	app.loadFired()
 	app.plat = newPlatform(app)
@@ -395,9 +397,9 @@ func (a *App) ensureAudio(id string) (string, error) {
 	if p := a.cachedAudio(id); p != "" {
 		return p, nil
 	}
-	v, ok := a.voices[id]
-	if !ok {
-		return "", fmt.Errorf("unbekannte Stimme %q", id)
+	srcs := a.sources(id)
+	if len(srcs) == 0 {
+		return "", fmt.Errorf("unbekannte Aufnahme %q", id)
 	}
 	m, _ := a.downloads.LoadOrStore(id, &sync.Mutex{})
 	mu := m.(*sync.Mutex)
@@ -408,7 +410,7 @@ func (a *App) ensureAudio(id string) (string, error) {
 	}
 	client := &http.Client{Timeout: 90 * time.Second}
 	var lastErr error
-	for _, src := range v.Src {
+	for _, src := range srcs {
 		req, _ := http.NewRequest("GET", src, nil)
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AthanApp/"+version)
 		r, err := client.Do(req)
@@ -832,7 +834,7 @@ func (a *App) stop() {
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
 	".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml",
-	".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".mp3": "audio/mpeg",
+	".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".mp3": "audio/mpeg", ".woff": "font/woff", ".txt": "text/plain; charset=utf-8",
 }
 
 func (a *App) routes() http.Handler {
@@ -943,21 +945,9 @@ func (a *App) routes() http.Handler {
 		} else {
 			p, err = a.ensureAudio(id)
 		}
-		if err != nil {
-			http.Error(w, err.Error(), 502)
-			return
-		}
-		f, err := os.Open(p)
-		if err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
-		defer f.Close()
-		st, _ := f.Stat()
-		w.Header().Set("Content-Type", mimeByExt[filepath.Ext(p)])
-		w.Header().Set("Cache-Control", "private, max-age=86400")
-		http.ServeContent(w, r, "", st.ModTime(), f)
+		a.serveAudio(w, r, p, err)
 	}))
+	mux.HandleFunc("GET /api/quran/{reciter}/{verse}", a.auth(a.serveVerse))
 
 	// statische Dateien (eingebettet); Token wird in index.html eingesetzt
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
@@ -994,6 +984,23 @@ func (a *App) routes() http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (a *App) serveAudio(w http.ResponseWriter, r *http.Request, p string, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), 502)
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	w.Header().Set("Content-Type", mimeByExt[filepath.Ext(p)])
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "", st.ModTime(), f)
 }
 
 // auth verlangt das Sitzungs-Token (Header oder ?t= für <audio>). Fremde Webseiten kennen es nicht.

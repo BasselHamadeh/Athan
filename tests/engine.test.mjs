@@ -21,3 +21,22 @@ const ev = upcomingEvents({lat:52.52, lon:13.405, tz:'Europe/Berlin'}, {method:'
 console.log('next', ev.slice(0,3).map(e => e.prayer + ' ' + fmt(e.at,'Europe/Berlin')));
 show('Mekka 2026-12-01 Umm al-Qura', {y:2026,m:12,d:1}, {lat:21.4225, lon:39.8262, tz:'Asia/Riyadh'}, {method:'Makkah'});
 show('Mekka 2026-11-09 Umm al-Qura', {y:2026,m:11,d:9}, {lat:21.4225, lon:39.8262, tz:'Asia/Riyadh'}, {method:'Makkah'});
+
+// Sonnenstand (Qibla ohne Kompass): Höhe wie in der Gebetszeiten-Rechnung, mittags genau im Süden, Uhrzeiten nachgerechnet
+{
+  const { sunPosition, sunGuide } = await import('../web/js/sonne.js'), { sunAltitude } = await import('../web/js/praytimes.js');
+  const places = [[49.2354, 6.9965], [21.4225, 39.8262], [-33.87, 151.21], [64.1, -21.9], [1.35, 103.8]];
+  let off = 0, noon = 0;
+  for (const [lat, lon] of places) for (let i = 0; i < 400; i++) { const ms = Date.UTC(2026, 0, 1) + i * 23.7 * 3600000; off = Math.max(off, Math.abs(sunPosition(ms, lat, lon).altitude - sunAltitude(ms, lat, lon))); }
+  for (const m of [1, 4, 7, 10, 12]) noon = Math.max(noon, Math.abs(sunPosition(computeDay({ y: 2026, m, d: 15 }, { lat: 49.2354, lon: 6.9965, tz: 'Europe/Berlin' }, { method: 'MWL' }).dhuhr, 49.2354, 6.9965).azimuth - 180));
+  let ok = off < 0.25 && noon < 0.6, n = 0;
+  for (const [lat, lon] of places) for (let d = 0; d < 360; d += 24) {
+    const now = Date.UTC(2026, 0, 1, 18) + d * 86400000, b = qiblaBearing(lat, lon), g = sunGuide(now, lat, lon, b);
+    if (!g) continue;
+    n++;
+    const s = sunPosition(g.at, lat, lon), diff = Math.abs(((s.azimuth - b - g.turn + 900) % 360) - 180);
+    if (diff > (s.altitude > 80 ? 20 : 2.5) || s.altitude < 3 || g.at < now) { ok = false; console.log('  falsch', lat, d, g, s, b); }
+  }
+  console.log(`Sonnenstand: Höhe ±${off.toFixed(2)}°, mittags ±${noon.toFixed(2)}° von Süden, ${n} Qibla-Zeiten geprüft: ${ok ? 'OK' : 'FEHLER'}`);
+  if (!ok) process.exit(1);
+}

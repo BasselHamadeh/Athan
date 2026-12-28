@@ -20,6 +20,8 @@ export const DEFAULTS = {
   hijriAdj: 0,               // Hidschri-Datum: -1, 0, +1 Tag
   athanLength: 'full',       // 'full' = ganzer Athan, 'medium' = zwei Verse, 'short' = erster Vers (Atempause vor 30 s)
   bark: { key: '', critical: false, volume: 8, dua: false }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
+  // Beten: Suren der 1. und 2. Rak’a (Kennung aus quran.json oder 'mix'), Athan vorher, was vorgesprochen wird, Tempo, Rezitator
+  pray: { suras: ['109', '112'], athan: true, hear: 'all', pace: 'flow', reciter: 'alafasy' },
 };
 
 /** Bark-Schlüssel aus dem eingefügten Text: Schlüssel, Link oder ganzer Befehl aus Bark („Copy“) – '' = ungültig. */
@@ -63,6 +65,11 @@ export function sanitize(s) {
   o.athanLength = ['short', 'medium'].includes(o.athanLength) ? o.athanLength : 'full';
   const bv = Math.round(+o.bark?.volume);
   o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true, dua: o.bark?.dua === true, volume: bv >= 1 && bv <= 10 ? bv : DEFAULTS.bark.volume };
+  const p = o.pray, sura = (x) => (typeof x === 'string' && /^[a-z0-9-]{1,20}$/.test(x) ? x : null);
+  o.pray = {
+    suras: DEFAULTS.pray.suras.map((d, i) => sura(p.suras?.[i]) || d), athan: p.athan !== false, hear: p.hear === 'imam' ? 'imam' : 'all',
+    pace: ['swift', 'repeat'].includes(p.pace) ? p.pace : 'flow', reciter: /^[a-z]{1,20}$/.test(p.reciter) ? p.reciter : DEFAULTS.pray.reciter,
+  };
   for (const k of Object.keys(DEFAULTS.modes)) if (!['athan', 'notify', 'off'].includes(o.modes[k])) o.modes[k] = DEFAULTS.modes[k];
   if (o.modes.sunrise === 'athan') o.modes.sunrise = 'notify'; // zum Sonnenaufgang gibt es keinen Athan
   for (const k of Object.keys(DEFAULT_CALC.adjust)) o.calc.adjust[k] = Math.max(-60, Math.min(60, Math.round(+o.calc.adjust[k] || 0)));

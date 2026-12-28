@@ -18,12 +18,16 @@ let now = { phase: null };
 let shown = false; // Athan-Bildschirm sichtbar
 const set = (change) => { now = { ...now, ...change }; render(); };
 
-export const busy = () => !!now.phase || !!player?.playing;
+export const busy = () => !!now.phase || !!player?.playing || app.praying;
 
 // ---------------- Ton ----------------
+/** Weitere Klänge: Kennung → Funktion, die die Adressen liefert (Gebet, Hörprobe einer Sure) */
+export const extra = {};
 const localCustom = { url: null };
 export function forgetCustom() { localCustom.url = null; }
-async function sources(id) {
+/** Adressen des Athans dieser Stimme (gespeichert, eigener Server, Quelle) */
+export async function sources(id) {
+  if (extra[id]) return extra[id]();
   if (id === 'dua') return [await duaUrl()];
   if (plat.isDesktop) return [plat.desktopAudioUrl(id)];
   if (id === 'custom') {
@@ -86,6 +90,7 @@ async function playDua() {
   catch { if (now.at === at) finish(); }
 }
 function onPlayer(type, cur) {
+  if (cur?.kind === 'pray') return; // darum kümmert sich gebet.js
   if (type === 'playing' && cur.kind !== 'preview') { mediaInfo(true); render(); return; }
   // eine Hörprobe in den Einstellungen löst den laufenden Athan ab
   if (type === 'loading' && cur.kind === 'preview' && ['athan', 'dua'].includes(now.phase)) { if (now.remote) stopRemote(); finish(); return; }
@@ -201,6 +206,7 @@ export function checkSchedule(t) {
   }
 }
 function begin(e) {
+  if (app.praying) return; // nicht ins Gebet hinein
   if (barkRings()) { player.stop(); open(e, 'bark'); return; }
   open(e, 'athan');
   playAthan();
@@ -210,6 +216,7 @@ function begin(e) {
 export function onPush({ prayer, at, test = false, tap = false }) {
   at = +at;
   if (!INFO[prayer] || !at || !app.S.location) return;
+  if (app.praying) { claim(keyOf(prayer, at)); return; } // nicht ins Gebet hinein
   const age = Date.now() - at;
   if (now.phase && now.prayer === prayer && now.at === at) { if (tap) { shown = true; render(); } return; }
   if (!tap) {
@@ -234,6 +241,7 @@ export async function pollDesktop() {
   const p = st.playing, was = app.desktop.playing;
   app.desktop = { ...app.desktop, ...st };
   if (p && p.at === stoppedAt) return;
+  if (p && app.praying) { stoppedAt = p.at; plat.api('/api/stop', { method: 'POST' }).catch(() => {}); return; } // nicht ins Gebet hinein
   if (p?.client) {
     // Ersatzweg: Windows konnte nicht abspielen → dieses Fenster spielt Athan und Dua
     if (now.at !== p.at) { open({ prayer: p.prayer, at: p.at }, 'athan'); now.client = true; playAthan(); }
@@ -279,6 +287,7 @@ function render() {
   const [icon, text] = ACTION[p];
   $('#ovMain use').setAttribute('href', `#${icon}`);
   setText($('#ovMain span'), text);
+  setText($('#ovPray span'), `${L.name} beten`);
   setText($('#miniLabel'), p === 'dua' ? 'Dua läuft' : p === 'athan' ? `Athan läuft – ${L.name}` : `Zeit für ${L.name}`);
   $('#miniMain use').setAttribute('href', `#${icon}`);
   setText($('#miniMain span'), p === 'ready' || p === 'bark' ? 'Abspielen' : 'Stoppen');
@@ -305,6 +314,7 @@ export function bindAthan() {
   $('#miniOpen').onclick = () => { shown = true; render(); };
   $('#ovBack').onclick = toOverview;
   $('#ovClose').onclick = toOverview;
+  $('#ovPray').onclick = () => { toOverview(); location.hash = '#beten'; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) toOverview(); });
   window.addEventListener('storage', (e) => { if (e.key === KEY) fired = readFired(); }); // zweites Fenster
 }

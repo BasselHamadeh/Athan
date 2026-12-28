@@ -7,16 +7,19 @@ import { player, initPlayer, bindAthan, checkSchedule, resetPlan, onPush, pollDe
 import { renderToday, resetToday, renderPrompts, bindToday } from './today.js';
 import { renderQibla, bindQibla, Compass } from './qibla.js';
 import { renderMonth, bindMonth } from './month.js';
-import { renderSettings, bindSettings, syncNow, enableNotifications, useGPS, pickPlace } from './settings.js';
+import { renderPray, bindPray } from './gebet.js';
+import { renderSettings, showPage, bindSettings, syncNow, enableNotifications, useGPS, pickPlace } from './settings.js';
 
-const VIEWS = { heute: null, qibla: renderQibla, monat: renderMonth, einstellungen: renderSettings };
-const view = () => { const v = location.hash.slice(1); return v in VIEWS ? v : 'heute'; };
+const VIEWS = { heute: null, beten: renderPray, qibla: renderQibla, monat: renderMonth, einstellungen: renderSettings };
+// Adresse: #ansicht oder #einstellungen/bereich. Der Kompass ist nur auf Handys und Tablets da.
+const view = () => { const v = location.hash.slice(1).split('/')[0]; return v === 'qibla' && plat.isComputer ? 'beten' : v in VIEWS ? v : 'heute'; };
 
 // ---------------- Ansichten ----------------
 function route() {
   const v = view();
   $$('[data-view]').forEach((el) => (el.hidden = el.dataset.view !== v));
   $$('.nav [data-tab]').forEach((a) => (a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  if (v === 'einstellungen') showPage(location.hash.split('/')[1] || '');
   VIEWS[v]?.();
   if (v === 'qibla' && app.S.location) Compass.onShow();
   window.scrollTo(0, 0);
@@ -122,6 +125,7 @@ function onVisible() {
 const json = async (path, opts) => (await fetch(path, opts)).json();
 
 async function start() {
+  document.documentElement.classList.toggle('computer', plat.isComputer);
   initSky();
   initPlayer();
   if (plat.isDesktop) {
@@ -133,7 +137,7 @@ async function start() {
     } catch { /* der nächste Statusabruf versucht es wieder */ }
   }
   bindToday({ onEnable: async () => { await enableNotifications(); renderPrompts(); } });
-  bindQibla(); bindMonth(); bindAthan();
+  bindQibla(); bindMonth(); bindAthan(); bindPray();
   bindSettings({ onUpdateCheck });
   $$('#placeBtn, #obSearch, [data-pick]').forEach((b) => (b.onclick = pickPlace));
   $('#obGps').onclick = useGPS;

@@ -25,12 +25,13 @@ jobs:
           node-version: '22'
       - name: Web-App fertig machen (Widget-Code, Prüfsumme)
         run: node scripts/build.mjs
-      - name: Gebetszeiten, Push, Widget
+      - name: Gebetszeiten, Ablauf der Gebete, Push, Widget
         run: |
           node tests/engine.test.mjs
+          node tests/gebet.test.mjs
           node --no-warnings tests/worker.test.mjs
           node tests/widget.test.mjs
-      - name: Oberfläche im Browser (Athan, Dua, Mitteilungen, Einstellungen, Updates)
+      - name: Oberfläche im Browser (Athan, Dua, Gebet, Mitteilungen, Einstellungen, Updates)
         run: |
           npm install --no-save --no-package-lock --silent playwright-core@1.63.0
           node --no-warnings tests/ui.test.mjs || node --no-warnings tests/ui.test.mjs
@@ -138,6 +139,11 @@ jobs:
           curl -fsS -o /dev/null -w "Startseite %{http_code}\n" "$URL/"
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
           curl -fsS "$URL/audio/dua-after-athan.mp3" | head -c 3 | grep -q ID3 && echo "Dua ✓"
+          curl -fsS -o /dev/null -w "Worte im Gebet %{http_code} %{size_download} Bytes\n" "$URL/audio/gebet.mp3"
+          for r in alafasy sudais maher husary minshawi abdulbasit; do # Rezitation: erster Vers jeder Stimme über den eigenen Server
+            curl -sS -o /dev/null -w "Rezitation $r %{http_code} %{content_type} %{size_download} Bytes\n" "$URL/quran/$r/112001"
+          done
+          curl -fsS -o /dev/null "$URL/quran/alafasy/001001" && curl -fsS -o /dev/null "$URL/quran/alafasy/114006" || echo "::warning::Rezitation gerade nicht erreichbar"
           for t in makkah_mulla makkah_fajr mishary_fajr dua; do
             for i in $(seq 1 6); do # neue Dateien brauchen manchmal ein paar Sekunden, bis sie überall liegen
               if curl -fsS "$URL/sounds/$t.caf" | head -c 4 | grep -q caff; then echo "iPhone-Ton $t ✓"; break; fi

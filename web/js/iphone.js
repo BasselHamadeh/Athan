@@ -7,7 +7,7 @@ let hooks = {};
 
 // ---------------- Bark ----------------
 export function renderIphone() {
-  $('#cardIphone').hidden = !plat.isIPhone;
+  for (const id of ['#cardIphone', '#cardWidget', '#setIphone']) $(id).hidden = !plat.isIPhone;
   if (!plat.isIPhone) return;
   loadWidget();
   const { key, critical, volume } = app.S.bark, last = plat.lastSync();
@@ -27,7 +27,7 @@ export function renderIphone() {
   if (!key) return;
   const show = (state, title, text) => { $('#barkStatus').dataset.state = state; setText($('#bsTitle'), title); setText($('#bsText'), text); };
   if (taken) show('bad', 'Dieser Schlüssel gehört schon zu einem Handy', 'Ist es dieses iPhone (Athan neu installiert), übernimm ihn. Sonst kopiere in Bark auf diesem iPhone den eigenen Schlüssel.');
-  else if (plat.notifPermission() !== 'granted') show('wait', 'Fast fertig', 'Erlaube oben noch die Mitteilungen.');
+  else if (plat.notifPermission() !== 'granted') show('wait', 'Fast fertig', 'Erlaube noch die Mitteilungen von Athan (Einstellungen → Mitteilungen).');
   else if (last?.ok && last.bark) show('ok', 'Bark ist verbunden', `Der Athan erklingt zu jeder Gebetszeit, auch bei gesperrtem iPhone${critical ? ' und bei Lautlos' : ''}.`);
   else if (last && last.reason === 'no-server') show('bad', 'Hier nicht möglich', 'Öffne Athan über deine Cloudflare-Adresse.');
   else show('wait', 'Wird verbunden …', '');
