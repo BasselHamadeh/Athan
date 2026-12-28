@@ -271,7 +271,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 /* Handy und Tablet hochkant: Kuppel, Fenster und Fußzeile füllen genau die Seite – die Fenster nehmen den Rest der Höhe */
 @media (max-width: 639px), (max-width: 899px) and (orientation: portrait) {
   .view-today:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 108px); --rest: 246px; --least: 96px;
-    --dome: min(100vw, 620px, (100dvh - var(--safe-t) - var(--safe-b) - var(--rest) - 2 * var(--least)) / .645); }
+    --dome: max(252px, min(100vw, 620px, (100dvh - var(--safe-t) - var(--safe-b) - var(--rest) - 2 * var(--least)) / .645)); }
   .dome { left: 50%; margin: 0; transform: translateX(-50%); }
   [dir="rtl"] .dome { left: auto; right: 50%; transform: translateX(50%); }
   .today-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
@@ -300,6 +300,13 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
   }
 }
 @media (min-width: 640px) and (max-width: 899px) and (orientation: portrait) { .today-body { justify-content: space-evenly; } }
+/* niedrige Handys (iPhone SE) im Ramadan: der Tag steht schon oben rechts, der Bogen bekommt den Platz */
+@media (max-width: 639px) and (max-height: 700px) {
+  html.deco .view-today:not([hidden]) { --rest: 326px; --least: 82px; }
+}
+@media (max-width: 639px) and (max-height: 700px), (min-width: 640px) and (max-height: 500px) { html.deco:not(.no-place) .day-chip, html.deco .lanterns { display: none; } }
+/* Handy quer: der Bogen ist ganz zu sehen */
+@media (min-width: 640px) and (max-width: 899px) and (orientation: landscape) { .view-today { --dome: clamp(300px, (100dvh - 150px) * 1.55, 620px); } html.deco .view-today { --dome: clamp(276px, (100dvh - 200px) * 1.55, 620px); } }
 @media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
   .view-today .arcade { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 }
@@ -483,7 +490,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .month-table .btn-row .btn, #ramadanCard .btn { flex: 1; }
 #ramadanCard .sub { margin-bottom: 12px; }
 .table-wrap { margin: 0 -12px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.month { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .86rem; font-variant-numeric: tabular-nums; }
+.month { width: 100%; border-collapse: separate; border-spacing: 0; font-size: min(.84rem, 3.6vw); font-variant-numeric: tabular-nums; }
 .month th, .month td { padding: 6px 1px; text-align: center; white-space: nowrap; border-top: 1px solid rgba(216, 178, 110, .09); }
 .month thead th { border-top: 0; font: 550 .72rem var(--sans); color: var(--parchment-2); }
 .month th:first-child { padding-inline-start: 8px; text-align: start; font-weight: 500; }
