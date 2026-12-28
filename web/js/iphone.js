@@ -19,6 +19,7 @@ export function renderIphone() {
   $('#barkTakeover').hidden = !taken;
   $('#barkStatus').hidden = !key;
   $('#barkCritical').checked = critical;
+  $('#barkDua').checked = app.S.bark.dua;
   $('#barkVolRow').hidden = !critical;
   if (document.activeElement !== $('#barkVol')) $('#barkVol').value = volume;
   setText($('#barkVolOut'), `${$('#barkVol').value} / 10`);
@@ -92,6 +93,7 @@ export function bindIphone(h) {
     commit({ bark: { ...app.S.bark, critical: e.target.checked } });
     if (e.target.checked) toast('iPhone-Einstellungen → Mitteilungen → Bark: „Kritische Hinweise“ erlauben.', 5000);
   };
+  $('#barkDua').onchange = (e) => commit({ bark: { ...app.S.bark, dua: e.target.checked } });
   $('#barkVol').oninput = () => setText($('#barkVolOut'), `${$('#barkVol').value} / 10`);
   $('#barkVol').onchange = (e) => commit({ bark: { ...app.S.bark, volume: +e.target.value } });
   $('#barkTest').onclick = async () => { await hooks.syncNow(); testBark(); };

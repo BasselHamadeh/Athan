@@ -250,6 +250,7 @@ export function bindSettings({ onUpdateCheck }) {
   $('#openOnAthan').onchange = (e) => commit({ openOnAthan: e.target.checked });
 
   // Athan und Dua
+  $('#ownBark').hidden = $('#duaPhone').hidden = !plat.isIPhone;
   const sheet = $('#voiceSheet');
   bindSheet(sheet, () => { if (player.current?.kind === 'preview') player.stop(); });
   $('#voiceChange').onclick = () => { group = ''; renderVoices(); openSheet(sheet); $('#voices input:checked')?.closest('.voice').scrollIntoView({ block: 'nearest' }); };

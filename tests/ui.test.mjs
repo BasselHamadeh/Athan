@@ -257,6 +257,9 @@ const tests = {
     ok('Verbunden', (await a.text('#bsTitle')) === 'Bark ist verbunden' && (await a.page.isVisible('#barkActions')) && !(await a.page.isVisible('#barkKey')));
     await a.page.tap('#barkCritical'); await a.run(800); await sleep(300);
     ok('Auch bei Lautlos: Lautstärke wählbar und beim Server', (await a.page.isVisible('#barkVol')) && object.all().find((s) => s.settings.bark?.key === key)?.settings.bark.critical === true);
+    ok('Danach die Dua: zunächst aus', !(await a.page.isChecked('#barkDua')) && object.all().find((s) => s.settings.bark?.key === key)?.settings.bark.dua === false);
+    await a.page.tap('#barkDua'); await a.run(800); await sleep(300);
+    ok('… eingeschaltet, beim Server angekommen', (await a.page.isChecked('#barkDua')) && object.all().find((s) => s.settings.bark?.key === key)?.settings.bark.dua === true);
     // zweites Handy mit demselben Schlüssel
     const b = await open({ at: now, view: 'einstellungen' });
     await b.page.fill('#barkKey', key); await b.page.tap('#barkSave'); await sleep(700);

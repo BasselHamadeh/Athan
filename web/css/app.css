@@ -291,6 +291,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .compass.aligned .lubber { border-top-color: var(--parchment); }
 .qibla-read { max-width: 380px; text-align: center; }
 .qibla-status { min-height: 1.5em; margin: 0 0 8px; color: var(--iznik); font-size: 1.08rem; font-weight: 600; }
+.qibla-status:empty { display: none; }
 .qibla-read .btn { margin-bottom: 14px; }
 .deg { margin: 6px 0 0; font: 200 4.2rem/1 var(--sans); font-variant-numeric: tabular-nums; }
 .deg .unit { color: var(--gold); }
@@ -368,6 +369,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .row > label, .row-label, .row.switch > span { flex: none; color: var(--parchment); font-size: .97rem; }
 .row.switch > span { flex: 1 1 auto; }
 .row.switch { cursor: pointer; }
+.row.switch small { display: block; font-size: .84rem; line-height: 1.35; color: var(--parchment-3); }
 .row > select { flex: 0 1 auto; min-width: 0; max-width: 62%; }
 .row.stack { flex-wrap: wrap; gap: 2px; padding: 9px 0; }
 .row.stack > label { flex: 1 1 100%; }
@@ -587,5 +589,12 @@ html.ramadan .athan-overlay.with-text { --veil: linear-gradient(180deg, rgba(18,
   .panel { border: 0; background: none; }
   .month th, .month td, .month thead th, .month .hd, .month tr.fri th, .month tr.ram .fast-edge, .month .qadr { color: #000; border-color: #ccc; }
   .month tr.today > * { background: #eee; }
+  .month tr.today th { box-shadow: none; }
+  /* der ganze Monat auf eine Seite A4 */
+  .month { font-size: 10pt; }
+  .month th, .month td { padding: 4px 8px !important; }
+  .month .hd { display: inline; margin-left: 8px; }
+  .month-head h2 { font-size: 18pt; }
+  .month-place { text-align: left; }
   .sub { color: #333; }
 }

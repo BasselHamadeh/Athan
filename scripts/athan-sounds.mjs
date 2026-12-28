@@ -7,7 +7,7 @@
 //   node scripts/athan-sounds.mjs --file x.mp3           nur eine lokale Datei analysieren (Test)
 //
 // Braucht ffmpeg; Aufnahmen werden aus dem Internet geladen (läuft in GitHub Actions).
-import { readFileSync, mkdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
@@ -147,6 +147,16 @@ async function download(v) {
   return null;
 }
 
+/** Quelle gerade nicht erreichbar: den Ton nehmen, der schon online ist – sonst hätte die neue Version keinen. */
+async function fromLive(id) {
+  try {
+    const { appUrl } = JSON.parse(readFileSync(new URL('../web/config.json', import.meta.url)));
+    const r = await fetch(new URL(`sounds/${id}.caf`, appUrl), { signal: AbortSignal.timeout(30000) });
+    const b = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+    return b?.subarray(0, 4).toString() === 'caff' ? b : null;
+  } catch { return null; }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
@@ -163,7 +173,11 @@ async function main() {
   let made = 0, failed = 0;
   for (const v of catalog.voices) {
     const buf = await download(v);
-    if (!buf) { console.log(`ERR ${v.id}: nicht ladbar`); failed++; continue; }
+    if (!buf) {
+      const live = out && await fromLive(v.id);
+      if (live) { writeFileSync(join(out, `${v.id}.caf`), live); console.log(`${v.id}: Quelle nicht erreichbar, bisheriger Ton bleibt`); made++; continue; }
+      console.log(`ERR ${v.id}: nicht ladbar`); failed++; continue;
+    }
     let clip = v.clip ? { start: v.clip[0], end: v.clip[1] } : null;
     if (analyze || !clip) {
       const found = findClip(envelope(await decode(buf)));
@@ -179,7 +193,8 @@ async function main() {
   }
   if (out) {
     await makeCaf(chimePcm(), { start: 0, end: 8 }, join(out, 'chime.caf'), true);
-    made++;
+    await makeCaf(readFileSync(new URL('../web/audio/dua-after-athan.mp3', import.meta.url)), { start: 0.4, end: 24 }, join(out, 'dua.caf')); // Dua als zweiter Ton
+    made += 2;
   }
   if (analyze) console.log('CLIPS ' + JSON.stringify(Object.fromEntries(Object.entries(result).map(([k, r]) => [k, [r.start, r.end, r.end2]]))));
   console.log(`Fertig: ${made} Töne, ${failed} Fehler`);

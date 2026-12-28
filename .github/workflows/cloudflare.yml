@@ -79,7 +79,7 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - name: iPhone-Töne erzeugen
         if: steps.check.outputs.skip != '1'
-        continue-on-error: true   # Quelle kurz weg? Dann spielt Bark ersatzweise seinen Ton – Veröffentlichen geht weiter
+        continue-on-error: true   # Quelle kurz weg? Dann gilt der Ton, der schon online ist – Veröffentlichen geht weiter
         run: node scripts/athan-sounds.mjs --out web/sounds
 
       - name: Speicher (KV) anlegen oder finden
@@ -138,7 +138,9 @@ jobs:
           curl -fsS -o /dev/null -w "Startseite %{http_code}\n" "$URL/"
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
           curl -fsS "$URL/audio/dua-after-athan.mp3" | head -c 3 | grep -q ID3 && echo "Dua ✓"
-          curl -fsS "$URL/sounds/makkah_mulla.caf" | head -c 4 | grep -q caff && echo "iPhone-Ton ✓"
+          for t in makkah_mulla makkah_fajr mishary_fajr dua; do
+            curl -fsS "$URL/sounds/$t.caf" | head -c 4 | grep -q caff && echo "iPhone-Ton $t ✓" || echo "::warning::iPhone-Ton $t fehlt"
+          done
           curl -fsS "$URL/widget/athan-widget.js" | grep -q "Athan-Widget für Scriptable" && echo "Widget-Code ✓"
           # Versand-Zentrale läuft und hat ihren Wecker auf das nächste Gebet gestellt (spätestens nach einer Minute)
           for i in $(seq 1 18); do

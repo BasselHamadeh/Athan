@@ -41,6 +41,7 @@ export async function deliver(env, vapid, s, data, ttl, { wait = sleep, slot = (
       }
       if (i === 0) await wait(PAUSES[0]);
     }
+    if (data.dua) return { status: 503, via: 'bark' }; // der zweite Ton ist nur etwas für Bark
     // Bark geht gerade nicht → Mitteilung über Web-Push, damit das Gebet nicht untergeht
   }
   for (let i = 0; ; i++) {

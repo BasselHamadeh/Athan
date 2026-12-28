@@ -124,7 +124,7 @@ export const Compass = {
     btn.hidden = true;
     if (this.got) return;
     setText($('#compassHint'), '');
-    if (this.noSensor) { setText(st, 'Richte dich nach der Gradzahl oder der Himmelsrichtung – dein Computer hat keinen Kompass.'); return; }
+    if (this.noSensor) { setText(st, ''); setText($('#compassHint'), 'Dein Computer hat keinen Kompass – richte dich nach der Gradzahl oder der Himmelsrichtung.'); return; }
     if (initial && !this.denied) { setText(st, 'Kompass wird gesucht …'); return; }
     if (this.needsPerm) {
       btn.hidden = false;

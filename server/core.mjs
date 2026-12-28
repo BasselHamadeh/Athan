@@ -1,6 +1,7 @@
 // Gemeinsamer Kern für Push-Server (Node) und Cloudflare Worker – ohne Abhängigkeiten,
 // nur Web-Standards (läuft in Node 18+ und in Workers).
 import { upcomingEvents, isValidTimeZone, METHODS, PRAYERS } from '../web/js/praytimes.js';
+import catalog from '../web/muezzins.json' with { type: 'json' };
 
 export const INFO = {
   fajr: ['Fajr', 'الفجر'], sunrise: ['Shuruq', 'الشروق'], dhuhr: ['Dhuhr', 'الظهر'],
@@ -61,7 +62,8 @@ export function cleanSettings(s) {
     },
     volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
     // volume: Lautstärke des Athan-Tons, wenn er auch bei „Lautlos“ läuten soll (1–10; ältere Apps: allgemeine Lautstärke)
-    bark: barkKey ? { key: barkKey, critical: s.bark.critical === true, volume: Math.round(numIn(s.bark.volume ?? numIn(s.volume, 0, 1, 0.9) * 10, 1, 10, 8)) } : null,
+    // dua: nach dem Athan-Ton folgt die Dua als zweiter Ton
+    bark: barkKey ? { key: barkKey, critical: s.bark.critical === true, dua: s.bark.dua === true, volume: Math.round(numIn(s.bark.volume ?? numIn(s.volume, 0, 1, 0.9) * 10, 1, 10, 8)) } : null,
   };
 }
 
@@ -93,10 +95,20 @@ export const dayKey = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.
 // iPhone: Bark (kostenlose App) spielt den Athan als Mitteilungston – auch bei gesperrtem Bildschirm.
 // iOS erlaubt dafür höchstens 30 s, darum die ersten Verse als .caf (siehe scripts/athan-sounds.mjs).
 export const BARK_URL = 'https://api.day.app/push';
+const toneOf = (settings, data) => (data.prayer === 'fajr' ? (data.ramadan && settings.sound?.ramadanFajr) || settings.sound?.fajr : settings.sound?.other);
+
+// Dua nach dem Athan-Ton: Beide Töne zusammen wären zu lang (iOS: 30 s). Darum kommt sie als zweiter Ton, sobald der
+// erste zu Ende ist – unter derselben Kennung, in der Mitteilungszentrale bleibt es also eine Mitteilung.
+const TONES = new Map(catalog.voices.map((v) => [v.id, v.clip ? Math.min(29.2, v.clip[1] - v.clip[0]) : 28.5])); // Sekunden, siehe scripts/athan-sounds.mjs
+const DUA = 'اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ';
+/** ms zwischen Athan-Ton und Dua-Ton (0 = keiner) */
+export const duaDelay = (settings, data) => (settings.bark?.dua && data.athan && !data.dua ? Math.round((TONES.get(toneOf(settings, data)) ?? 28.5) + 4) * 1000 : 0);
+export const duaData = (data) => ({ ...data, body: `${data.body}\n${DUA}`, dua: true });
+
 export function barkPayload(settings, data, origin) {
   const b = settings.bark;
   const athan = data.athan === true;
-  const voice = data.prayer === 'fajr' ? (data.ramadan && settings.sound?.ramadanFajr) || settings.sound?.fajr : settings.sound?.other;
+  const voice = data.dua ? 'dua' : toneOf(settings, data);
   const p = {
     device_key: b.key, title: data.title, body: data.body, group: 'Athan',
     // gleiche ID für dasselbe Gebet am selben Tag → eine zweite Zustellung ersetzt die erste statt sie zu verdoppeln
@@ -106,7 +118,7 @@ export function barkPayload(settings, data, origin) {
   if (athan) {
     p.image = `${origin}/img/makkah.jpg`; // Mekka-Bild in der Mitteilung (auch auf dem Sperrbildschirm)
     p.soundUrl = `${origin}/sounds/${/^[a-z0-9_]{1,40}$/.test(voice || '') ? voice : 'makkah_mulla'}.caf`;
-    p.sound = 'athan'; // in Bark unter „Custom Sounds“ importierter Athan – falls soundUrl nicht geht
+    p.sound = data.dua ? 'dua' : 'athan'; // in Bark unter „Custom Sounds“ importierter Ton – falls soundUrl nicht geht
     if (b.critical) p.volume = b.volume || 8;
   }
   return p;

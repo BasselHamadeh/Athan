@@ -334,6 +334,46 @@ await quiet(async () => {
   w.close();
 });
 
+// 15b) Auf Wunsch die Dua als zweiter Ton, wenn der Athan-Ton zu Ende ist – unter derselben Kennung (eine Mitteilung)
+await quiet(async () => {
+  const say = (...a) => { console.log = log; ok(...a); console.log = () => {}; };
+  const w = world(t.dhuhr - MIN), key = 'Du4Fq9Lm2Zx8Vb4Np6Tr1Y';
+  const st = { ...plain, pre: 10, sound: { fajr: 'makkah_fajr', other: 'makkah_mulla' }, bark: { key, dua: true } };
+  const p = w.phone('iphone', st);
+  await p.sync();
+  await w.until(t.dhuhr + 20000);
+  say('Athan-Ton zuerst, allein', w.bark.length === 1 && w.bark[0].soundUrl.endsWith('/sounds/makkah_mulla.caf'));
+  await w.until(t.dhuhr + 3 * MIN);
+  const [a, d] = w.bark, gap = (d?.at - a.at) / 1000;
+  say('Danach die Dua: gleiche Kennung, Dua-Ton und Text', w.bark.length === 2 && d.id === a.id && d.soundUrl.endsWith('/sounds/dua.caf') && d.title === a.title && d.body.includes('الدَّعْوَةِ'), d?.id);
+  say('Erst wenn der Athan-Ton (27,4 s) zu Ende ist', gap > 29 && gap < 35, `${gap} s später`);
+  say('Anzeige in der App bleibt beim Gebet', (await p.sync()).last.key === 'dhuhr:2026-11-27');
+  await w.until(t.maghrib - 5 * MIN);
+  say('Asr (nur Hinweis) und Erinnerungen: ohne Dua', w.bark.filter((x) => x.soundUrl?.endsWith('dua.caf')).length === 1);
+  // Wecker fällt aus: der Minutentakt holt den Athan nach, die Dua kommt trotzdem nie zugleich mit ihm
+  w.alarms = false; w.cronDelay = () => 40000;
+  const n = w.bark.length;
+  await w.until(t.maghrib + 4 * MIN);
+  const late = w.bark.slice(n).filter((x) => x.soundUrl);
+  say('Verspätet: Dua nie zugleich mit dem Athan', late.length === 1 || late[1].at - late[0].at > 29000, late.map((x) => x.soundUrl.split('/').pop()).join(', '));
+  w.alarms = true;
+  // Bark lehnt ab → Web-Push übernimmt den Hinweis, ein zweiter Ton entfällt
+  const fine = w.barkReply;
+  w.barkReply = () => ({ code: 400, message: 'failed to get device token' });
+  await w.until(t.isha + 3 * MIN);
+  say('Bark geht nicht: eine Web-Push-Mitteilung, keine zweite', p.got((x) => x.msg.prayer === 'isha').length === 1);
+  w.barkReply = fine;
+  const m = w.bark.length;
+  await w.post('/api/test', { endpoint: p.sub().endpoint });
+  await w.until(w.now + 2 * MIN);
+  say('Test: Athan, danach Dua', w.bark.length === m + 2 && w.bark.at(-1).id === w.bark.at(-2).id && w.bark.at(-1).soundUrl.endsWith('dua.caf'));
+  await p.sync({ ...st, bark: { key } });
+  const k = w.bark.length;
+  await w.until(day(2026, 11, 28).dhuhr + 3 * MIN);
+  say('Ausgeschaltet: genau eine pro Gebet', w.bark.slice(k).filter((x) => x.id === 'athan-2026-11-28-dhuhr').length === 1 && !w.bark.slice(k).some((x) => x.soundUrl?.endsWith('dua.caf')));
+  w.close();
+});
+
 // 16) Derselbe Bark-Schlüssel zweimal
 {
   const key = 'Qw7Fq9Lm2Zx8Vb4Np6Tr1Y';

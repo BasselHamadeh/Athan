@@ -5,7 +5,7 @@
 //    ist nur noch die Absicherung und holt Verpasstes nach.
 //  · Genau einmal: jede Mitteilung wird vor dem Versand abgehakt (Empfänger + Gebet + Tag).
 // Jedes Gerät zählt für sich – egal, wo es ist und wie viele Handys am selben Ort angemeldet sind.
-import { cleanSettings, messagesFor, nextMessage, normalizeSubs, destOf, testData, widgetSettings } from '../server/core.mjs';
+import { cleanSettings, messagesFor, nextMessage, normalizeSubs, destOf, testData, duaData, duaDelay, widgetSettings } from '../server/core.mjs';
 import { deliver, isDead, wrongKey, sleep } from './deliver.js';
 import { generateVapidKeys } from './webpush.js';
 
@@ -156,6 +156,10 @@ export class Ledger {
         due.push({ id: s.id, s, m, k });
       }
       if (s.testAt && s.testAt <= until) due.push({ id: s.id, s, k: `test|${s.id}|${s.testAt}`, m: { key: 'test', at: s.testAt, ttl: 300, data: testData(s.settings, s.testAt) } });
+      if (s.follow && s.follow.at <= until) { // Dua-Ton nach dem Athan-Ton – oder gar nicht, wenn es dafür zu spät ist
+        if (now - s.follow.at < 20000) due.push({ id: s.id, s, k: `dua|${s.id}|${s.follow.at}`, m: { key: 'dua', at: s.follow.at, ttl: 120, data: s.follow.data } });
+        else { delete s.follow; this.save(s); }
+      }
     }
     const open = await this.withoutEmergency(due, now);
     const vapid = open.length ? await this.vapid() : null; // vor dem Abhaken – fehlt der Schlüssel, bleibt alles offen
@@ -175,14 +179,19 @@ export class Ledger {
 
   // Ergebnis festhalten; true = Abo entfernt
   note(d, r) {
-    const ok = r.status >= 200 && r.status < 300;
+    const ok = r.status >= 200 && r.status < 300, dua = d.m.key === 'dua';
     if (isDead(r.status)) { this.drop(d.id, true); console.log('Abo abgelaufen, entfernt'); return true; }
     // Push-Dienst gestört: Haken wieder weg, der nächste Lauf versucht es noch einmal
-    if (!ok && d.m.key !== 'test' && (r.status === 0 || r.status === 429 || r.status >= 500)) this.sql.exec('DELETE FROM sent WHERE k = ?', d.k);
+    if (!ok && !dua && d.m.key !== 'test' && (r.status === 0 || r.status === 429 || r.status >= 500)) this.sql.exec('DELETE FROM sent WHERE k = ?', d.k);
     const cur = this.get(d.id); // frisch lesen: während des Versands kann sich das Gerät neu gemeldet haben
     if (!cur) return false;
     if (cur.testAt && cur.testAt === d.s.testAt && d.m.key === 'test') delete cur.testAt;
-    cur.last = { key: d.m.key, at: d.m.at, ok, via: r.via };
+    if (dua) delete cur.follow;
+    else {
+      cur.last = { key: d.m.key, at: d.m.at, ok, via: r.via };
+      const wait = ok && r.via === 'bark' ? duaDelay(cur.settings, d.m.data) : 0;
+      if (wait) cur.follow = { at: this.clock() + wait, data: duaData(d.m.data) };
+    }
     if (wrongKey(r)) cur.renew = true;
     this.save(cur);
     return false;
@@ -207,7 +216,7 @@ export class Ledger {
     let next = rest ? now : Infinity;
     if (!rest) for (const s of this.all()) {
       const n = nextMessage(s.settings, now + LEAD + SLACK);
-      next = Math.min(next, n?.at ?? Infinity, s.testAt || Infinity);
+      next = Math.min(next, n?.at ?? Infinity, s.testAt || Infinity, s.follow?.at || Infinity);
     }
     const have = await this.storage.getAlarm();
     if (next === Infinity) { if (have != null) await this.storage.deleteAlarm(); return; }
@@ -271,6 +280,7 @@ export class Ledger {
     entry.since = old && timing(old) === timing(entry) ? old.since || 0 : now;
     if (old?.last) entry.last = old.last;
     if (old?.testAt) entry.testAt = old.testAt;
+    if (old?.follow && settings.bark?.dua) entry.follow = old.follow;
     this.enter(entry);
     await this.schedule();
     await this.mirror();
@@ -298,10 +308,12 @@ export class Ledger {
       await this.schedule();
       return Response.json({ v: 2, scheduled: true, at: s.testAt });
     }
-    const r = await deliver(this.env, await this.vapid(), s, testData(s.settings, now), 300, { wait: this.wait });
-    const gone = this.note({ id, s, k: '', m: { key: 'test', at: now } }, r);
+    const data = testData(s.settings, now);
+    const r = await deliver(this.env, await this.vapid(), s, data, 300, { wait: this.wait });
+    const gone = this.note({ id, s, k: '', m: { key: 'test', at: now, data } }, r);
     if (gone) await this.mirror();
     const ok = r.status >= 200 && r.status < 300;
+    if (ok) await this.schedule(); // vielleicht folgt noch der Dua-Ton
     return Response.json({ v: 2, status: r.status, via: r.via, renew: gone || wrongKey(r) }, { status: ok ? 200 : 502 });
   }
 

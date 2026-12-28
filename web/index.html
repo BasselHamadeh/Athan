@@ -13,13 +13,13 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Athan">
-  <meta name="athan-build" content="218cbfd39a">
+  <meta name="athan-build" content="f471696625">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/app.css?v=218cbfd39a">
-  <script src="js/boot.js?v=218cbfd39a" defer></script>
+  <link rel="stylesheet" href="css/app.css?v=f471696625">
+  <script src="js/boot.js?v=f471696625" defer></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -318,6 +318,7 @@
                     <label for="barkVol">Lautstärke dabei</label>
                     <div class="slide"><input id="barkVol" type="range" min="1" max="10" step="1"><output for="barkVol" id="barkVolOut"></output></div>
                   </div>
+                  <label class="row switch"><span>Danach die Dua<small>Eigener zweiter Ton, sobald der Athan-Ton endet</small></span><input type="checkbox" role="switch" id="barkDua"></label>
                   <details>
                     <summary>Probleme mit dem Ton?</summary>
                     <ul class="tips">
@@ -383,7 +384,7 @@
               <blockquote class="dua-ar" lang="ar" dir="rtl">اللَّهُمَّ رَبَّ هَذِهِ الدَّعْوَةِ التَّامَّةِ، وَالصَّلَاةِ الْقَائِمَةِ، آتِ مُحَمَّدًا الْوَسِيلَةَ وَالْفَضِيلَةَ، وَابْعَثْهُ مَقَامًا مَحْمُودًا الَّذِي وَعَدْتَهُ</blockquote>
               <p class="dua-tr" lang="ar-Latn">Allahumma rabba hadhihi d-da’wati t-tamma, wa s-salati l-qa’ima, ati Muhammadan al-wasilata wa l-fadila, wa b’athhu maqaman mahmudan alladhi wa’adtah.</p>
               <p class="dua-de">O Allah, Herr dieses vollkommenen Rufes und des Gebets, das nun verrichtet wird: Gewähre Muhammad die Wasila und den Vorzug, und erhebe ihn zu dem gepriesenen Rang, den Du ihm verheißen hast.</p>
-              <p class="note">Überliefert bei al-Buchari. Wird am Ende des Athans abgespielt, wenn die App offen ist<span class="desktop-only" hidden> – auf diesem Computer immer</span>.</p>
+              <p class="note">Überliefert bei al-Buchari. Wird am Ende des Athans abgespielt, wenn die App offen ist<span class="desktop-only" hidden> – auf diesem Computer immer</span>.<span id="duaPhone" hidden> Bei gesperrtem iPhone: Schalter „Danach die Dua“ unten bei Bark.</span></p>
               <button class="btn btn-ghost btn-wide" id="duaPlay" type="button"><svg><use href="#i-play"/></svg><span>Dua anhören</span></button>
             </section>
 
@@ -498,7 +499,7 @@
       <div class="own" id="ownBox">
         <label class="btn btn-ghost btn-wide" for="customFile"><svg><use href="#i-upload"/></svg><span id="ownLabel">Eigene Aufnahme hinzufügen</span></label>
         <input class="visually-hidden" id="customFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg">
-        <p class="note">Bleibt auf diesem Gerät. Bark spielt stattdessen die Standardstimme.</p>
+        <p class="note">Bleibt auf diesem Gerät.<span id="ownBark" hidden> Bark spielt stattdessen die Standardstimme.</span></p>
       </div>
     </div>
   </dialog>

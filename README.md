@@ -8,9 +8,9 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
-| Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar) |
+| Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar); bei gesperrtem iPhone auf Wunsch über Bark |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
-| Fajr im Ramadan | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar) | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar; als Bark-Ton die ersten Verse, die Dua in der App) |
+| Fajr im Ramadan | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar) | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar; als Bark-Ton die ersten Verse) |
 | Widget | – | ✓ iPhone (Home- und Sperrbildschirm, CarPlay) über **Scriptable** |
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |
@@ -86,7 +86,8 @@ Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](
 1. Bark laden, öffnen, Mitteilungen erlauben.
 2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → iPhone einfügen, **Speichern**.
 
-- **Ton bricht ab?** Bei entsperrtem iPhone spielt iOS den Ton nur, solange die Mitteilung oben zu sehen ist: iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil **Dauerhaft**. Länger als 30 Sekunden erlaubt Apple nicht – darum spielt Bark die ersten Verse, die Dua kommt in der geöffneten App.
+- **Ton bricht ab?** Bei entsperrtem iPhone spielt iOS den Ton nur, solange die Mitteilung oben zu sehen ist: iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil **Dauerhaft**. Länger als 30 Sekunden erlaubt Apple nicht – darum spielt Bark die ersten Verse.
+- **Dua auch bei gesperrtem iPhone:** Schalter **Danach die Dua**. Sie kommt als zweiter Ton, sobald der Athan-Ton endet, und ersetzt dessen Mitteilung – in der Mitteilungszentrale bleibt es eine.
 - **Nur ein Glockenton?** Athan-Ton in den Einstellungen laden, teilen und in Bark unter **Custom Sounds** hinzufügen.
 - Ein Bark-Schlüssel gehört zu genau einem iPhone. Tragen zwei Handys denselben ein, fragt die App nach.
 
