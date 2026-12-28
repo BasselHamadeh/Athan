@@ -8,6 +8,7 @@ const shots = [
   ['heute-ramadan', 1180, 820, 'heute', '2027-02-20T15:10:00Z'],
   ['beten', 1180, 820, 'beten', '2026-11-27T12:00:00Z'],
   ['einstellungen', 1180, 820, 'einstellungen', '2026-11-27T12:00:00Z'],
+  ['monat', 1180, 820, 'monat', '2026-11-18T12:00:00Z'],
   ['heute-gross', 1920, 1040, 'heute', '2026-11-27T14:20:00Z'],
 ];
 const browser = await chromium.launch({ channel: 'msedge' });

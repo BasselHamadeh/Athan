@@ -7,7 +7,7 @@ let hooks = {};
 
 // ---------------- Bark ----------------
 export function renderIphone() {
-  for (const id of ['#cardIphone', '#cardWidget', '#setIphone']) $(id).hidden = !plat.isIPhone;
+  for (const id of ['#cardIphone', '#cardWidget']) $(id).hidden = !plat.isIPhone;
   if (!plat.isIPhone) return;
   loadWidget();
   const { key, critical, volume } = app.S.bark, last = plat.lastSync();

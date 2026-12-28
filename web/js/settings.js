@@ -6,67 +6,38 @@ import { saveCustom } from './audio.js';
 import { player, testAthan, forgetCustom } from './athan.js';
 import { renderIphone, bindIphone } from './iphone.js';
 import * as plat from './platform.js';
-import { $, $$, app, INFO, MODES, BUILTIN, esc, setHTML, setText, fmtTime, tz, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
+import { $, $$, app, INFO, MODES, BUILTIN, esc, setHTML, setText, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
 
 // ---------------- Mitteilungen ----------------
-const sameDay = (a, b) => new Date(a).toLocaleDateString('de-DE', { timeZone: tz() }) === new Date(b).toLocaleDateString('de-DE', { timeZone: tz() });
-function when(at) {
-  const now = Date.now(), day = 86400000;
-  const d = sameDay(at, now) ? 'heute' : sameDay(at, now + day) ? 'morgen' : sameDay(at, now - day) ? 'gestern' : new Intl.DateTimeFormat('de-DE', { timeZone: tz(), weekday: 'short', day: 'numeric', month: 'numeric' }).format(at);
-  return `${d} um ${fmtTime(at)}`;
-}
-const keyName = (key) => (key === 'test' ? 'Test' : key.startsWith('pre:') ? `Erinnerung ${INFO[key.split(':')[1]]?.name || ''}` : INFO[key.split(':')[0]]?.name || '');
+const keyName = (key) => (key === 'test' ? 'Die letzte Mitteilung' : key.startsWith('pre:') ? `Erinnerung ${INFO[key.split(':')[1]]?.name || ''}` : INFO[key.split(':')[0]]?.name || '');
 
-// ---------------- Bereiche: Übersicht und Unterseiten ----------------
-const PAGES = { mitteilungen: 'Mitteilungen', athan: 'Athan und Dua', zeiten: 'Ort und Zeiten', iphone: 'iPhone-Ton und Widget', info: 'Über Athan' };
-const wide = matchMedia('(min-width: 900px)');
-let page = '';
-/** Bereich zeigen. Handy: '' = nur die Übersicht, Computer: Übersicht links, daneben immer ein Bereich. */
-export function showPage(name) {
-  page = name in PAGES && (name !== 'iphone' || plat.isIPhone) ? name : '';
-  const open = page || (wide.matches ? 'mitteilungen' : '');
-  $('#settings').dataset.open = open;
-  for (const el of $$('.set-page')) el.hidden = el.dataset.page !== open;
-  for (const a of $$('[data-set]')) a.dataset.set === open ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
-  $('#setBack').hidden = !page || wide.matches;
-  setText($('#settings-title'), page && !wide.matches ? PAGES[page] : 'Einstellungen');
-}
-wide.addEventListener?.('change', () => showPage(page));
-function renderSummary() {
-  const { S } = app, v = voiceById(S.voice), l = S.location, d = $('#notifyStatus').dataset.state;
-  const next = plat.lastSync()?.ok && plat.lastSync().next;
-  $('[data-set="mitteilungen"]').dataset.state = d;
-  setText($('#sumNotify'), d === 'ok' && next ? `Aktiv, nächste ${when(next.at)}` : $('#nsTitle').textContent);
-  setText($('#sumAthan'), [v?.name, { short: 'ein Vers', medium: 'zwei Verse', full: 'ganz' }[S.athanLength], S.duaAfterAthan ? 'mit Dua' : 'ohne Dua'].filter(Boolean).join(', '));
-  setText($('#sumPlace'), l ? `${l.name}, ${(METHODS[S.calc.method] || METHODS.MWL).name}` : 'Noch kein Ort gewählt');
-  setText($('#sumIphone'), S.bark.key ? 'Bark ist eingerichtet' : 'Athan bei gesperrtem Bildschirm');
-  setText($('#sumInfo'), `Version ${VERSION}`);
+/** #einstellungen/<bereich>: dorthin rollen, unter „Mehr“ vorher aufklappen */
+export function openSection(name) {
+  const el = name && $(`.settings [data-set="${CSS.escape(name)}"]`);
+  if (!el || el.hidden) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 14);
 }
 
-/** Zeile „Aktiv …“: sagt ehrlich, was gerade gilt und was zu tun ist. */
+/** Hinweis zu Mitteilungen: erscheint nur, wenn etwas zu tun ist oder nicht klappt. */
 export function renderStatus() {
   const show = (state, title, text = '', enable = false) => {
+    $('#notifyStatus').hidden = !title;
     $('#notifyStatus').dataset.state = state;
     setText($('#nsTitle'), title); setText($('#nsText'), text);
     $('#notifyEnable').hidden = !enable;
-    renderSummary();
   };
-  const perm = plat.notifPermission(), last = plat.lastSync(), S = app.S;
+  const perm = plat.notifPermission(), last = plat.lastSync();
   $('#notifyTestBox').hidden = !(plat.isDesktop || perm === 'granted');
   $('#notifyTestNote').hidden = plat.isDesktop;
-  if (plat.isDesktop) return show('ok', 'Aktiv', 'Athan läuft im Hintergrund – das Symbol liegt unten rechts neben der Uhr (Pfeil nach oben).');
+  if (plat.isDesktop) return show('ok', '');
   if (plat.isIOS && !plat.isStandalone) return show('bad', 'Erst zum Home-Bildschirm hinzufügen', 'Auf dem iPhone kommen Mitteilungen nur in der installierten App: in Safari auf Teilen, dann „Zum Home-Bildschirm“.');
   if (perm === 'unsupported') return show('bad', 'Hier nicht möglich', 'Dieser Browser kann keine Mitteilungen anzeigen.');
   if (perm === 'denied') return show('bad', 'Blockiert', plat.isIOS ? 'Erlaube sie unter iPhone-Einstellungen → Mitteilungen → Athan.' : plat.isAndroid ? 'Erlaube sie unter Einstellungen → Apps → Athan (oder Browser) → Benachrichtigungen.' : 'Erlaube sie in den Einstellungen deines Browsers für diese Seite.');
   if (perm === 'default') return show('wait', 'Noch nicht erlaubt', 'Damit du zu jeder Gebetszeit Bescheid bekommst.', true);
-  if (!S.location) return show('wait', 'Ort fehlt noch', 'Wähle ihn unter „Ort und Zeiten“.');
-  if (!last) return show('wait', 'Wird verbunden …');
-  if (last.ok) {
-    if (!last.next) return show('wait', 'Alles ausgeschaltet', 'Wähle unten, zu welchen Gebeten du eine Mitteilung möchtest.');
-    const n = `Nächste: ${last.next.pre ? 'Erinnerung ' : ''}${INFO[last.next.prayer].name}, ${when(last.next.at)}.`;
-    const l = last.last ? (last.last.ok ? ` Zuletzt zugestellt: ${keyName(last.last.key)}, ${when(last.last.at)}.` : ` ${keyName(last.last.key)} kam nicht an – tippe auf „Mitteilung testen“.`) : '';
-    return show('ok', 'Aktiv, auch bei geschlossener App', n + l);
-  }
+  if (!app.S.location) return show('wait', 'Ort fehlt noch', 'Wähle ihn unter „Ort und Zeiten“.');
+  if (!last) return show('wait', ''); // meldet sich gerade an
+  if (last.ok) return last.last?.ok === false ? show('bad', `${keyName(last.last.key)} kam nicht an`, 'Tippe auf „Mitteilung testen“.') : show('ok', '');
   if (last.reason === 'no-server') return show('wait', 'Nur bei geöffneter App', 'Für Mitteilungen bei geschlossener App öffne Athan über deine Cloudflare-Adresse.');
   return show('wait', 'Gerade keine Verbindung', 'Athan meldet sich an, sobald der Server wieder erreichbar ist.');
 }
@@ -208,9 +179,15 @@ export function renderSettings() {
   $('#openOnAthan').checked = S.openOnAthan;
   const build = $('meta[name="athan-build"]')?.content || '';
   setText($('#versionLine'), `Version ${VERSION}${plat.isDesktop ? ' für Windows' : ''}${/^[0-9a-f]{6,}$/.test(build) ? ` (${build.slice(0, 6)})` : ''}`);
+  // Kurzfassung unter „Mehr“
+  const moved = PRAYERS.filter((k) => S.calc.adjust[k]).map((k) => `${INFO[k].name} ${S.calc.adjust[k] > 0 ? '+' : '−'}${Math.abs(S.calc.adjust[k])}`);
+  setText($('#sumAdjust'), moved.join(', ') || 'Minuten, helle Nächte, Koordinaten');
+  const dawn = voiceById(S.fajrVoice) || auto || v;
+  setText($('#sumFajr'), dawn ? `Zum Fajr: ${short(dawn.name)}` : '');
+  setText($('#sumShow'), `${S.clock} Stunden, Hidschri ${['1 Tag zurück', 'wie in Mekka', '1 Tag weiter'][S.hijriAdj + 1]}`);
+  setText($('#sumIphone'), S.bark.key ? 'Bark ist eingerichtet' : 'Mit der kostenlosen App Bark');
   renderPlaying();
   renderIphone();
-  renderSummary();
 }
 
 // ---------------- Ort ----------------
@@ -255,7 +232,7 @@ export function useGPS() {
   }, (err) => toast(err.code === 1 ? 'Standort nicht erlaubt. Suche stattdessen deine Stadt.' : 'Standort nicht gefunden. Suche stattdessen deine Stadt.', 4500), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 export function pickPlace() {
-  const go = () => { $('#cardPlace').scrollIntoView({ block: 'start' }); window.scrollBy(0, -14); $('#citySearch').focus({ preventScroll: true }); };
+  const go = () => { openSection('zeiten'); $('#citySearch').focus({ preventScroll: true }); };
   if (location.hash === '#einstellungen/zeiten') { go(); return; }
   window.addEventListener('hashchange', go, { once: true }); // läuft nach dem Wechsel der Ansicht (app.js)
   location.hash = '#einstellungen/zeiten';
@@ -276,6 +253,9 @@ export function bindSettings({ onUpdateCheck }) {
   $('#preReminder').onchange = (e) => commit({ pre: +e.target.value });
   $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { app.desktop.autostart = r.autostart; }).catch(() => { e.target.checked = !e.target.checked; toast('Autostart konnte nicht geändert werden'); });
   $('#openOnAthan').onchange = (e) => commit({ openOnAthan: e.target.checked });
+
+  // Verweis innerhalb der Einstellungen: auch, wenn die Adresse schon dort steht
+  $('.settings').addEventListener('click', (e) => { const a = e.target.closest('a[href^="#einstellungen/"]'); if (a?.hash === location.hash) openSection(a.hash.split('/')[1]); });
 
   // Athan und Dua
   $('#ownBark').hidden = $('#duaPhone').hidden = !plat.isIPhone;

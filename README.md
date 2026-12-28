@@ -20,12 +20,13 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 
 ## Gebet mit Begleitung
 
-**Beten → Gebet wählen → beginnen.** Athan spricht vor, zeigt Text, Umschrift, Bedeutung und die Haltung und geht von selbst weiter:
+**Beten → Suren wählen → beginnen.** Nach drei Sekunden kommt der erste Takbir, gleich danach al-Fatiha – ab da läuft alles von selbst, mit Stimme, Text, Umschrift, Bedeutung und Haltung:
 
-- **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und Sitzen; erstes und letztes Sitzen, Schlussgruß nach rechts und links, danach Dhikr mit Zähler.
+- **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und Sitzen; erstes und letztes Sitzen, Schlussgruß nach rechts und links. Damit ist es zu Ende, und die App geht zurück zur Startseite.
 - **Suren** für die 1. und 2. Rak’a: 78–114, Ayat al-Kursi, Ende von al-Baqara und al-Hashr, Anfang von al-Kahf – oder jedes Mal eine andere kurze. Bei al-Inshiqaq und al-Alaq folgt die Niederwerfung zum Vers.
-- **Rezitation:** Mishary Alafasy, as-Sudais, al-Muaiqly, al-Husary, al-Minshawi oder Abdul Basit. Vorher auf Wunsch die ersten zwei Verse des Athans.
-- **Einstellbar:** alles vorsprechen oder nur, was ein Imam laut spricht; ruhig, zügig oder mit Pausen zum Nachsprechen.
+- **Rezitation:** Mishary Alafasy, as-Sudais, al-Muaiqly, al-Husary, al-Minshawi oder Abdul Basit.
+- **Pausen:** zwischen den Worten rund eine halbe Sekunde, beim Wechsel der Haltung ein bis zwei. Auf Wunsch mehr Zeit zum Nachsprechen und vorher zwei Verse Athan.
+- Das Eröffnungsgebet (Thana) spricht die App nicht vor: Es ist Sunna, kein Pflichtteil, und lässt sich still selbst sprechen.
 
 Der Ablauf steht in `web/js/gebet-plan.js` und wird bei jeder Änderung geprüft (`tests/gebet.test.mjs`). Aus allen Teilen entsteht auf dem Gerät eine einzige Aufnahme, darum läuft das Gebet auch bei gesperrtem Handy ohne Lücke. Nach dem ersten Mal geht es ohne Internet.
 
@@ -92,7 +93,7 @@ Der Node-Server (`server/`, keine Pakete, Node 22.13 oder neuer) führt denselbe
 
 Android (Chrome): Adresse öffnen → **App installieren** → Mitteilungen erlauben.
 
-Beliebig viele Handys: Jedes Familienmitglied öffnet einfach dieselbe Adresse. Jedes Gerät zählt für sich, auch in derselben Wohnung. Unter Einstellungen → Mitteilungen steht, wann die nächste kommt und ob die letzte zugestellt wurde; **Mitteilung testen** schickt nach zehn Sekunden eine echte.
+Beliebig viele Handys: Jedes Familienmitglied öffnet einfach dieselbe Adresse. Jedes Gerät zählt für sich, auch in derselben Wohnung. Kommt eine Mitteilung nicht an oder fehlt die Erlaubnis, steht das unter Einstellungen → Mitteilungen; **Mitteilung testen** schickt nach zehn Sekunden eine echte.
 
 **Neue Versionen** holt sich die App beim Öffnen von selbst (Einstellungen → Über Athan → „Nach Update suchen“ geht auch).
 
@@ -101,7 +102,7 @@ Beliebig viele Handys: Jedes Familienmitglied öffnet einfach dieselbe Adresse. 
 Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](https://apps.apple.com/app/id1403753865) spielt ihn:
 
 1. Bark laden, öffnen, Mitteilungen erlauben.
-2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → iPhone-Ton und Widget einfügen, **Speichern**.
+2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → Athan bei gesperrtem iPhone einfügen, **Speichern**.
 
 - **Ton bricht ab?** Bei entsperrtem iPhone spielt iOS den Ton nur, solange die Mitteilung oben zu sehen ist: iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil **Dauerhaft**. Länger als 30 Sekunden erlaubt Apple nicht – darum spielt Bark die ersten Verse.
 - **Dua auch bei gesperrtem iPhone:** Schalter **Danach die Dua**. Sie kommt als zweiter Ton, sobald der Athan-Ton endet, und ersetzt dessen Mitteilung – in der Mitteilungszentrale bleibt es eine.
@@ -110,13 +111,13 @@ Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](
 
 ### Dua nach dem Athan
 
-Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mitlesen. Ausschalten: Einstellungen → Athan und Dua. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
+Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mitlesen. Ausschalten: Einstellungen → Athan → Danach die Dua. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
 
 ### Widget (Scriptable)
 
 Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Zehn Minuten lang nach Beginn steht dort „Maghrib seit 16:40“ (`NOW_WINDOW` in `widget/widget.js`). Rechnet ohne Internet und zeichnet nur neu, wenn sich etwas ändert (rund 20-mal am Tag) – so bleibt iOS-Budget, um pünktlich zum Gebet umzuschalten. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst; sofort geht das durch Antippen.
 
-Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → iPhone-Ton und Widget → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
+Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → Widget → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
 
 CarPlay (iOS 26): iPhone-Einstellungen → Allgemein → CarPlay → Auto → Widgets → Scriptable (klein) hinzufügen → Skript „Athan“, Parameter `carplay`. Dann zeigt das Widget nur das nächste Gebet, groß und auf einen Blick lesbar.
 
@@ -135,7 +136,7 @@ Eine **Versand-Zentrale** (`cloudflare/ledger.js`, ein Durable Object mit SQLite
 
 Astronomische Berechnung (Verfahren von PrayTimes.org), geprüft gegen veröffentlichte Tabellen – z. B. Mekka/Umm al-Qura am 9.11. und 1.12.2026 minutengenau wie Halaltrip. Methoden: Muslimische Weltliga, ISNA, Ägypten, Umm al-Qura (Ramadan +30 Min. Isha), Karachi, Diyanet, Dubai, Kuwait, Katar, Golf, Singapur, JAKIM, UOIF, Russland, Teheran, Ithna Ashari, eigene Winkel. Asr Standard oder Hanafi. Die Methode wird nach Land vorgeschlagen.
 
-**Deutschland im Sommer:** Ab etwa 48° Nord wird es im Juni nachts nicht mehr dunkel genug für 18°. Die Regel „Helle Nächte im Sommer“ (Standard: nach Winkel) ergibt dann sinnvolle Fajr- und Isha-Zeiten. Unter Einstellungen → Ort und Zeiten lassen sich alle Zeiten minutengenau an deine Moschee anpassen.
+**Deutschland im Sommer:** Ab etwa 48° Nord wird es im Juni nachts nicht mehr dunkel genug für 18°. Die Regel „Helle Nächte im Sommer“ (Standard: nach Winkel) ergibt dann sinnvolle Fajr- und Isha-Zeiten. Unter Einstellungen → Zeiten anpassen lassen sich alle Zeiten minutengenau an deine Moschee anpassen.
 
 ## Sicherheit & Datenschutz
 

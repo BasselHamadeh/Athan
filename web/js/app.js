@@ -6,9 +6,9 @@ import { $, $$, app, onCommit, replaceSettings, toast } from './state.js';
 import { player, initPlayer, bindAthan, checkSchedule, resetPlan, onPush, pollDesktop, keepVoices, busy } from './athan.js';
 import { renderToday, resetToday, renderPrompts, bindToday } from './today.js';
 import { renderQibla, bindQibla, Compass } from './qibla.js';
-import { renderMonth, bindMonth } from './month.js';
+import { renderMonth, tickMonth, bindMonth } from './month.js';
 import { renderPray, bindPray } from './gebet.js';
-import { renderSettings, showPage, bindSettings, syncNow, enableNotifications, useGPS, pickPlace } from './settings.js';
+import { renderSettings, openSection, bindSettings, syncNow, enableNotifications, useGPS, pickPlace } from './settings.js';
 
 const VIEWS = { heute: null, beten: renderPray, qibla: renderQibla, monat: renderMonth, einstellungen: renderSettings };
 // Adresse: #ansicht oder #einstellungen/bereich. Der Kompass ist nur auf Handys und Tablets da.
@@ -19,17 +19,17 @@ function route() {
   const v = view();
   $$('[data-view]').forEach((el) => (el.hidden = el.dataset.view !== v));
   $$('.nav [data-tab]').forEach((a) => (a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  if (v === 'einstellungen') showPage(location.hash.split('/')[1] || '');
   VIEWS[v]?.();
   if (v === 'qibla' && app.S.location) Compass.onShow();
   window.scrollTo(0, 0);
+  if (v === 'einstellungen') openSection(location.hash.split('/')[1]);
 }
 let minute = 0;
 function tick() {
   const now = Date.now();
   renderToday(now);
   checkSchedule(now);
-  if (minute !== (minute = Math.floor(now / 60000)) && view() === 'beten') renderPray(); // welches Gebet dran ist
+  if (minute !== (minute = Math.floor(now / 60000))) ({ beten: renderPray, monat: tickMonth })[view()]?.(); // welches Gebet dran ist
 }
 function refresh() { resetToday(); resetPlan(); tick(); VIEWS[view()]?.(); }
 

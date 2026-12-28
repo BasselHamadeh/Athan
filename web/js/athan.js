@@ -2,7 +2,7 @@
 // In der Windows-App spielt das Programm selbst – hier wird nur angezeigt, was gerade läuft.
 import { upcomingEvents, zonedParts } from './praytimes.js';
 import { hijriParts } from './hijri.js';
-import { Player, duaUrl, storedUrl, storeAudio, pruneAudio, loadCustom } from './audio.js';
+import { Player, duaUrl, storedFile, storedUrl, storeAudio, pruneAudio, loadCustom } from './audio.js';
 import * as plat from './platform.js';
 import { $, app, INFO, tz, fmtTime, hijriAdj, isRamadanDay, dayStr, voiceById, voiceFor, setText, toast } from './state.js';
 
@@ -40,6 +40,12 @@ export async function sources(id) {
   if (stored) return [stored, ...v.src];
   const info = await plat.detectServer();
   return [...(info?.audio ? [path] : []), ...v.src];
+}
+/** Aufnahme eines Athans als Daten (für den Anfang des Gebets): vom Gerät, sonst vom Server */
+export async function athanData(id) {
+  const path = `audio/${encodeURIComponent(id)}`, r = plat.isDesktop ? await fetch(plat.desktopAudioUrl(id)) : await storedFile(path) || await fetch(path);
+  if (!r.ok) throw new Error(`${id}: ${r.status}`);
+  return r.arrayBuffer();
 }
 export function initPlayer() {
   player = new Player(sources, (id) => {
@@ -287,7 +293,6 @@ function render() {
   const [icon, text] = ACTION[p];
   $('#ovMain use').setAttribute('href', `#${icon}`);
   setText($('#ovMain span'), text);
-  setText($('#ovPray span'), `${L.name} beten`);
   setText($('#miniLabel'), p === 'dua' ? 'Dua läuft' : p === 'athan' ? `Athan läuft – ${L.name}` : `Zeit für ${L.name}`);
   $('#miniMain use').setAttribute('href', `#${icon}`);
   setText($('#miniMain span'), p === 'ready' || p === 'bark' ? 'Abspielen' : 'Stoppen');
@@ -314,7 +319,6 @@ export function bindAthan() {
   $('#miniOpen').onclick = () => { shown = true; render(); };
   $('#ovBack').onclick = toOverview;
   $('#ovClose').onclick = toOverview;
-  $('#ovPray').onclick = () => { toOverview(); location.hash = '#beten'; };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) toOverview(); });
   window.addEventListener('storage', (e) => { if (e.key === KEY) fired = readFired(); }); // zweites Fenster
 }

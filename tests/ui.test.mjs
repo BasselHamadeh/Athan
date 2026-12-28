@@ -78,7 +78,7 @@ async function open({ phone = 'iphone', at, settings = {}, view = 'heute', perm 
   await page.clock.install({ time: at });
   const k = phoneKeys(), id = `ui-${++users}`;
   await page.addInitScript(([loc, extra, perm, standalone, endpoint, keys]) => {
-    if (!localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 4, ...(loc ? { location: loc } : {}), ...extra }));
+    if (!localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 5, ...(loc ? { location: loc } : {}), ...extra }));
     if (standalone) Object.defineProperty(navigator, 'standalone', { value: true });
     window.__perm = perm; window.__notes = []; window.__sub = 1;
     Object.defineProperty(Notification, 'permission', { get: () => window.__perm });
@@ -188,7 +188,7 @@ const tests = {
     await a.page.tap('#athanTest'); await a.until('athan');
     ok('Ausgeschaltet: nach dem Athan ist Schluss', (await a.until('-')) === '-' && (await a.sound()) === '-');
     await a.page.tap('#duaAfterAthan');
-    await a.page.tap('#duaPlay'); await sleep(200);
+    await a.page.tap('[data-set="dua"] > summary'); await a.page.tap('#duaPlay'); await sleep(200);
     ok('Dua anhören, noch einmal tippen stoppt', (await a.sound()) === 'preview:dua' && (await a.text('#duaPlay')).includes('Stoppen'));
     await a.page.tap('#duaPlay');
     ok('Gestoppt', (await a.sound()) === '-');
@@ -213,7 +213,7 @@ const tests = {
     const a = await open({ at: now(), view: 'einstellungen/mitteilungen', perm: 'default' });
     ok('Noch nicht erlaubt: Knopf da', (await a.text('#nsTitle')) === 'Noch nicht erlaubt' && (await a.page.isVisible('#notifyEnable')));
     await a.page.tap('#notifyEnable'); await sleep(500);
-    ok('Erlaubt: aktiv, nächste Mitteilung steht da', (await a.text('#nsTitle')).startsWith('Aktiv') && /^Nächste: \S+, (heute|morgen) um \d\d:\d\d/.test(await a.text('#nsText')), await a.text('#nsText'));
+    ok('Erlaubt: Hinweis und Knopf verschwinden, kein „Aktiv …“', !(await a.page.isVisible('#notifyStatus')) && !(await a.page.isVisible('#notifyEnable')) && !/Aktiv|Zuletzt zugestellt/.test(await a.text('[data-view="einstellungen"]')));
     const mine = () => object.all().find((s) => s.subscription.endpoint.includes(a.id));
     ok('Server kennt Gerät, Ort und Töne', mine()?.settings.location.name === 'Saarbrücken' && /^[0-9a-f]{32}$/.test(mine().device) && mine().settings.sound.ramadanFajr === 'mishary_fajr');
     const token = await a.page.evaluate(() => localStorage.getItem('athan.widget'));
@@ -226,7 +226,11 @@ const tests = {
     // Abo beim Push-Dienst erloschen → App holt selbst ein neues
     object.drop(mine().id, true);
     await a.page.evaluate(async () => { const m = await import('/js/settings.js'); await m.syncNow(); });
-    ok('Erloschenes Abo: automatisch erneuert', mine()?.subscription.endpoint.endsWith('-2') && (await a.text('#nsTitle')).startsWith('Aktiv'));
+    ok('Erloschenes Abo: automatisch erneuert', mine()?.subscription.endpoint.endsWith('-2') && !(await a.page.isVisible('#notifyStatus')));
+    // kam die letzte nicht an, steht es da
+    await a.page.route('**/api/subscribe', (r) => r.fulfill({ json: { v: 2, ok: true, next: null, last: { key: 'asr:2026-12-28', at: now() - MIN, ok: false } } }));
+    await a.page.evaluate(async () => { const m = await import('/js/settings.js'); await m.syncNow(); });
+    ok('Letzte Mitteilung kam nicht an: Hinweis', (await a.page.isVisible('#notifyStatus')) && (await a.text('#nsTitle')) === 'Asr kam nicht an', await a.text('#nsTitle'));
     await a.done('Mitteilungen');
     const s = await open({ at: now(), view: 'einstellungen/mitteilungen', perm: 'default', standalone: false });
     ok('Safari ohne Installation: Anleitung', (await s.text('#nsTitle')).includes('Home-Bildschirm'));
@@ -313,7 +317,7 @@ const tests = {
   async 'Alle Ansichten, alle Geräte'() {
     for (const phone of Object.keys(PHONES)) {
       const a = await open({ phone, at: t.asr + 5 * MIN });
-      for (const v of [...(phone === 'computer' ? [] : ['qibla']), 'beten', 'monat', 'einstellungen', 'heute']) {
+      for (const v of [...(phone === 'computer' ? [] : ['qibla']), 'beten', 'einstellungen', 'monat', 'heute']) {
         await a.page.click(`.nav [data-tab="${v}"]`); await a.run(200);
         const wide = await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 0 || !(await a.page.isVisible(`[data-view="${v}"]`))) ok(`${phone} ${v}: passt`, false, `${wide}px zu breit`);
@@ -323,7 +327,7 @@ const tests = {
         await a.page.evaluate(() => { location.hash = '#qibla'; }); await a.run(300);
         ok('Computer: kein Kompass, dafür die Richtung nach der Sonne bei „Beten“', !(await a.page.isVisible('.nav [data-tab="qibla"]')) && (await a.page.isVisible('#qiblaCard')) && (await a.text('#qcDeg')) === '125°, Südost' && /^(Heute|Morgen) um \d\d:\d\d Uhr steht die Sonne genau/.test(await a.text('#qcSun')), await a.text('#qcSun'));
         await a.page.click('.nav [data-tab="einstellungen"]'); await a.run(100);
-        ok('Computer: Bereiche und Inhalt nebeneinander', (await a.page.isVisible('.set-list')) && (await a.page.isVisible('#cardNotify')));
+        ok('Computer: Einstellungen in zwei Spalten', await a.page.evaluate(() => { const [x, y] = [...document.querySelectorAll('.set-col')].map((e) => e.getBoundingClientRect()); return y.left > x.right && Math.abs(x.top - y.top) < 2; }));
       }
       await a.done(phone);
     }
@@ -333,68 +337,96 @@ const tests = {
     ok('Stadt suchen führt zum Ort', (await w.page.evaluate(() => document.activeElement.id)) === 'citySearch');
     await w.done('Willkommen');
   },
-  async 'Einstellungen nach Bereichen'() {
+  async 'Einstellungen auf einer Seite'() {
     const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
-    ok('Übersicht: fünf Bereiche mit ihrem Stand, sonst nichts', (await a.page.locator('.set-list a:visible').count()) === 5 && !(await a.page.isVisible('.card')) && (await a.text('#sumAthan')) === 'Ali Ahmed Mulla, ganz, mit Dua' && (await a.text('#sumPlace')).startsWith('Saarbrücken'));
-    for (const [page, id] of [['mitteilungen', '#cardNotify'], ['athan', '#cardDua'], ['zeiten', '#cardTimes'], ['iphone', '#cardWidget'], ['info', '#cardAbout']]) {
-      await a.page.tap(`[data-set="${page}"]`); await a.run(100);
-      if (!(await a.page.isVisible(id)) || (await a.page.isVisible('.set-list')) || (await a.page.evaluate(() => document.documentElement.scrollWidth > innerWidth))) ok(`Bereich ${page}`, false);
-      await a.page.tap('#setBack'); await a.run(100);
+    const seen = async (list) => { for (const x of list) if (!(await a.page.isVisible(x))) return x; return ''; };
+    ok('Das Wichtige steht direkt da', (await seen(['#modes', '#preReminder', '#notifyTest', '#voiceChange', 'input[name="athanLength"]', '#duaAfterAthan', '#athanTest', '#citySearch', '#gpsBtn', '#method', 'input[name="asr"]'])) === '');
+    ok('Selteneres ist zugeklappt, mit dem jetzigen Stand', !(await a.page.isVisible('#adjustGrid')) && !(await a.page.isVisible('#barkKey')) && (await a.text('#sumFajr')) === 'Zum Fajr: Mekka' && (await a.text('#sumShow')) === '24 Stunden, Hidschri wie in Mekka' && (await a.text('#versionLine')).startsWith('Version '));
+    for (const [part, id] of [['anpassen', '#adjustGrid'], ['fajr', '#ramadanFajr'], ['dua', '#duaPlay'], ['anzeige', '#hijriAdj'], ['iphone', '#barkKey'], ['widget', '#widgetCopy'], ['info', '#updateCheck']]) {
+      await a.page.tap(`[data-set="${part}"] > summary`); await a.run(60);
+      if (!(await a.page.isVisible(id)) || (await a.page.evaluate(() => document.documentElement.scrollWidth > innerWidth))) ok(`Aufklappen: ${part}`, false);
     }
-    ok('Jeder Bereich öffnet sich, ‹ führt zurück', await a.page.isVisible('.set-list'));
+    ok('Jeder Teil lässt sich aufklappen und passt', true);
+    await a.page.fill('#adj-isha', '3'); await a.page.dispatchEvent('#adj-isha', 'change'); await a.run(100);
+    ok('Änderung steht in der Kurzfassung', (await a.text('#sumAdjust')) === 'Isha +3');
     await a.page.tap('.nav [data-tab="heute"]'); await a.page.tap('#placeBtn'); await a.run(300);
-    ok('Ort oben antippen führt direkt zur Suche', (await a.page.evaluate(() => document.activeElement.id)) === 'citySearch' && a.page.url().endsWith('/zeiten'));
+    ok('Ort oben antippen führt direkt zur Suche', (await a.page.evaluate(() => document.activeElement.id)) === 'citySearch' && a.page.url().endsWith('/zeiten') && (await a.page.evaluate(() => { const r = document.querySelector('[data-set="zeiten"]').getBoundingClientRect(); return r.top >= 0 && r.top < 60; })));
+    await a.page.evaluate(() => { location.hash = '#einstellungen/iphone'; }); await a.run(200);
+    ok('Verweis klappt den Teil auf und rollt dorthin', (await a.page.isVisible('#barkKey')) && (await a.page.evaluate(() => { const r = document.querySelector('#cardIphone').getBoundingClientRect(); return r.top >= 0 && r.bottom > 0 && r.top < innerHeight / 2; })));
     await a.done('Einstellungen');
+  },
+  async 'Monat'() {
+    const a = await open({ at: t.asr + 5 * MIN, view: 'monat' });
+    const card = () => a.page.evaluate(() => `${document.querySelector('.dc-num').textContent} ${document.querySelector('#dayCard strong').textContent}, ${document.querySelector('#dayCard p span').textContent}`);
+    ok('Heute steht groß oben, mit seinen Zeiten', (await card()) === '28 Heute, Montag, 19. Radschab 1448' && (await a.text('.dc-times .next')).trim() === 'Maghrib16:40' && !(await a.page.isVisible('#thisMonth')), await card());
+    ok('Kalender beginnt am richtigen Wochentag, heute ist hervorgehoben', (await a.page.evaluate(() => { const g = [...document.querySelector('#calGrid').children]; return g.slice(7).findIndex((x) => x.dataset.day === '1'); })) === 1 && (await a.page.locator('.cal-day').count()) === 31 && (await a.text('.cal-day.today')) === '2819' && (await a.text('#monthTable .today th')).startsWith('Heute 28.'));
+    await a.page.tap('[data-day="11"]');
+    ok('Tag antippen zeigt ihn', (await card()) === '11 Freitag, 2. Radschab 1448' && (await a.page.getAttribute('[data-day="11"]', 'aria-pressed')) === 'true' && (await a.text('.dc-times')).includes('Fajr06:20'));
+    await a.page.tap('#nextMonth'); ok('Nächster Monat', (await a.text('#month-title')) === 'Januar 2027' && (await card()).startsWith('1 Freitag') && (await a.page.locator('#monthTable .past').count()) === 0);
+    await a.page.tap('#thisMonth'); ok('„Heute“ führt zurück', (await a.text('#month-title')) === 'Dezember 2026' && (await card()).startsWith('28 Heute') && !(await a.page.isVisible('#thisMonth')));
+    await a.page.clock.fastForward(t.maghrib - t.asr - 4 * MIN); await a.run(1500);
+    ok('Nächstes Gebet rückt mit', (await a.text('.dc-times .next')).trim() === 'Isha18:31');
+    await a.page.clock.fastForward(Date.parse('2026-12-29T00:01:00+01:00') - t.maghrib); await a.run(1500);
+    ok('Nach Mitternacht steht der neue Tag da', (await card()).startsWith('29 Heute, Dienstag') && (await a.text('.cal-day.today')) === '2920', await card());
+    await a.done('Monat');
+    const b = await open({ at: day(2027, 2, 28).asr, view: 'monat', settings: { clock: '12' } });
+    ok('Ramadan: Tage markiert, letzte zehn Nächte', (await b.page.locator('.cal-day.ram').count()) === 21 && (await b.text('#dayCard em')) === 'Die letzten zehn Nächte' && (await b.page.evaluate(() => [...document.querySelectorAll('.dc-times li')].every((x) => x.scrollWidth <= x.clientWidth + 1))));
+    await b.done('Monat im Ramadan');
   },
   async 'Beten: Auswahl'() {
     const a = await open({ at: t.isha + 30 * MIN });
-    ok('Übersicht bietet das laufende Gebet an', (await a.text('#prayCta')).includes('Isha beten') && (await a.text('#ctaSub')).startsWith('4 Rak'));
-    await a.page.tap('#prayCta'); await a.page.waitForSelector('#rakatList li');
-    const rows = () => a.page.locator('#rakatList li').count(), pick = (p) => a.page.click(`input[name="pray"][value="${p}"]`, { force: true });
-    ok('Isha vorgewählt: vier Rak’a, zwei mit Sure', (await rows()) === 4 && (await a.page.isChecked('input[value="isha"]')) && (await a.page.locator('.rk-sura').count()) === 2 && !(await a.page.isVisible('#prayHint')) && (await a.text('#prayInfo')).includes('die ersten beiden laut'));
-    await pick('maghrib'); ok('Maghrib: drei Rak’a, Hinweis aufs Nachholen', (await rows()) === 3 && (await a.text('#prayHint')).includes('vorbei'));
-    await pick('fajr'); ok('Fajr: zwei Rak’a, laut', (await rows()) === 2 && /^2 Rak’a, laut/.test(await a.text('#prayInfo')));
+    ok('Startseite ohne „beten“ – dafür gibt es den Reiter unten', !/\bbeten\b/i.test(await a.text('[data-view="heute"]')) && !(await a.text('#athanOverlay')).includes('beten'));
+    await a.page.tap('.nav [data-tab="beten"]'); await a.page.waitForSelector('.sura-tile');
+    const pick = (p) => a.page.click(`input[name="pray"][value="${p}"]`, { force: true }), info = async () => `${await a.text('#prayName')}, ${await a.text('#prayInfo')}`;
+    ok('Isha vorgewählt, beide Suren stehen da', (await info()).startsWith('Isha, Vier Rak’a, etwa ') && (await a.page.isChecked('input[value="isha"]')) && (await a.page.locator('.sura-tile').count()) === 2 && !(await a.page.isVisible('#prayHint')) && (await a.text('#prayStart')).trim() === 'Isha beten', await info());
+    ok('Vorgabe: kein Athan davor, keine zusätzlichen Pausen', !(await a.page.isChecked('#prayAthan')) && !(await a.page.isChecked('#prayRepeat')) && (await a.page.inputValue('#prayReciter')) === 'alafasy');
+    await pick('maghrib'); ok('Maghrib: drei Rak’a, Hinweis aufs Nachholen', (await info()).startsWith('Maghrib, Drei') && (await a.text('#prayHint')).includes('vorbei') && (await a.text('#prayRest')).includes('in der 3. Rak’a nur al-Fatiha'));
+    await pick('fajr'); ok('Fajr: zwei Rak’a', (await info()).startsWith('Fajr, Zwei') && !(await a.text('#prayRest')).includes('nur al-Fatiha'));
     await a.page.tap('[data-rakat="0"]');
     ok('Suren zur Auswahl, gewählte markiert', (await a.text('#suraTitle')) === 'Sure für die 1. Rak’a' && (await a.page.isChecked('#s-109')) && (await a.page.locator('#suras .voice').count()) === 23);
     await a.page.tap('[data-hear="108"]'); await sleep(300);
     ok('Sure anhören', (await a.sound()) === 'preview:sura');
     await a.page.tap('label[for="s-114"]'); await sleep(100);
     ok('Übernommen, Hinweis zur Reihenfolge', !(await a.page.isVisible('#suraSheet')) && (await a.text('[data-rakat="0"]')).includes('an-Nas') && (await a.page.isVisible('#orderHint')) && (await a.sound()) === '-');
-    await a.page.tap('[data-rakat="1"]'); await a.page.tap('#suras label[for="s-mix"]'); await a.page.reload(); await a.page.waitForSelector('#rakatList li');
+    await a.page.tap('[data-rakat="1"]'); await a.page.tap('#suras label[for="s-mix"]'); await a.page.reload(); await a.page.waitForSelector('.sura-tile');
     ok('Bleibt gespeichert', (await a.text('[data-rakat="0"]')).includes('an-Nas') && (await a.text('[data-rakat="1"]')).includes('Abwechselnd') && !(await a.page.isVisible('#orderHint')));
     await a.done('Auswahl fürs Gebet');
-    const b = await open({ at: t.sunrise + 60 * MIN, view: 'beten' }); await b.page.waitForSelector('#rakatList li');
+    const b = await open({ at: t.sunrise + 60 * MIN, view: 'beten' }); await b.page.waitForSelector('.sura-tile');
     ok('Zwischen Sonnenaufgang und Mittag: Dhuhr mit Uhrzeit', (await b.page.isChecked('input[value="dhuhr"]')) && (await b.text('#prayHint')) === 'Dhuhr beginnt erst um 12:34.');
     await b.done('Vormittag');
-    const n = await open({ at: t.fajr - 90 * MIN, view: 'beten' }); await n.page.waitForSelector('#rakatList li');
+    const n = await open({ at: t.fajr - 90 * MIN, view: 'beten' }); await n.page.waitForSelector('.sura-tile');
     await n.page.tap('#prayStart'); await n.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
     ok('Vor Fajr ist noch Isha dran – auch beim Beginnen', (await n.page.isChecked('input[value="isha"]')) && (await n.text('#prName')) === 'Isha' && (await n.page.locator('#prRakat svg').count()) === 4);
     await n.done('Nachts');
   },
   async 'Beten: Ablauf'() {
     const a = await open({ at: t.maghrib + 5 * MIN, view: 'beten' });
-    await a.page.waitForSelector('#rakatList li');
+    await a.page.waitForSelector('.sura-tile');
     const state = () => a.page.evaluate(() => (document.querySelector('#prayer').hidden ? '-' : document.querySelector('#prayer').dataset.state)), ready = () => a.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
     const look = () => a.page.evaluate(() => `${document.querySelector('#prCount').textContent} ${document.querySelector('#prStep').textContent}`);
-    await a.page.tap('#prayStart'); await ready(); await sleep(300);
-    ok('Beginnt mit dem Athan, Ton läuft von selbst', (await a.sound()) === 'pray:pray' && (await look()) === 'Gleich beginnt das Gebet Athan' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    await sleep(300); await a.run(600); await sleep(1500); // auf der Seite wird schon alles vorbereitet
+    const t0 = Date.now(); await a.page.tap('#prayStart'); await ready();
+    ok('Beginnt sofort', Date.now() - t0 < 1500, `${Date.now() - t0} ms`);
+    await sleep(300);
+    ok('Kein Athan davor, Ton läuft von selbst', (await a.sound()) === 'pray:pray' && (await look()) === '3 Rak’a Gleich geht es los' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
+    const cues = await a.page.evaluate(async () => { const { inspect } = await import('/js/gebet.js'), x = inspect(); return x.cues.slice(0, 4).map((c) => [c.t, x.steps[c.step].items[c.item].tr]); });
+    ok('Nach drei Sekunden der Takbir, gleich danach al-Fatiha', cues[1][0] < 3.5 && cues[1][1] === 'Allahu akbar' && cues[2][1].startsWith('Bismi llah') && cues[2][0] - cues[1][0] < 2.6, cues.map((c) => c[0].toFixed(1)).join(', '));
     // Bildschirm für Bildschirm bis zum Ende – muss genau die Folge des Maghrib-Gebets sein
     const seen = [];
     for (let i = 0; i < 40 && (await state()) === 'run'; i++) { seen.push(await look()); await a.page.tap('#prNext'); await sleep(60); }
     const rakat = (n, sura, sit) => [`${n}. Rak’a von 3 al-Fatiha`, ...(sura ? [`${n}. Rak’a von 3 ${sura}`] : []), ...['Verbeugung', 'Aufrichten', 'Erste Niederwerfung', 'Sitzen', 'Zweite Niederwerfung', ...sit].map((x) => `${n}. Rak’a von 3 ${x}`)];
-    const want = ['Gleich beginnt das Gebet Athan', 'Gleich beginnt das Gebet Absicht', '1. Rak’a von 3 Eröffnung', ...rakat(1, 'al-Kafirun', []), ...rakat(2, 'al-Ikhlas', ['Erstes Sitzen']), ...rakat(3, null, ['Letztes Sitzen', 'Schlussgruß']), 'Nach dem Gebet Nach dem Gebet'];
+    const want = ['3 Rak’a Gleich geht es los', '1. Rak’a von 3 Beginn', ...rakat(1, 'al-Kafirun', []), ...rakat(2, 'al-Ikhlas', ['Erstes Sitzen']), ...rakat(3, null, ['Letztes Sitzen', 'Schlussgruß'])];
     ok('Maghrib vollständig in der richtigen Reihenfolge', seen.join('|') === want.join('|'), seen.join('|') === want.join('|') ? `${seen.length} Schritte` : seen.find((x, i) => x !== want[i]));
-    ok('Danach zählen', (await state()) === 'done' && (await a.sound()) === '-');
-    for (let i = 0; i < 33; i++) await a.page.tap('#tasbih');
-    ok('Nach 33 folgt das nächste', (await a.text('#tbTr')) === 'Al-hamdu li-llah' && (await a.text('#tbCount')) === '0');
-    await a.page.tap('#prFinish'); ok('Fertig schließt', (await state()) === '-');
+    ok('Nach dem Schlussgruß ist Schluss: ein Satz, kein Ton', (await state()) === 'done' && (await a.sound()) === '-' && (await a.page.isVisible('#prFinish')) && (await a.page.locator('#prRakat .done').count()) === 3);
+    await a.run(6500); ok('… und von selbst zurück zur Startseite', (await state()) === '-' && a.page.url().endsWith('#heute'));
+    await a.page.tap('.nav [data-tab="beten"]');
     // anhalten, zurück, abbrechen
     await a.page.tap('#prayStart'); await ready(); await sleep(200);
     await a.page.tap('#prNext'); await a.page.tap('#prNext'); await a.page.tap('#prPause'); await sleep(300);
     const at = await a.page.evaluate(async () => (await import('/js/athan.js')).player.time); await sleep(300);
     ok('Pause hält Ton und Schritt an', (await a.page.evaluate(async () => (await import('/js/athan.js')).player.time)) === at && (await a.page.getAttribute('#prPause', 'aria-label')) === 'Weiter');
     await a.run(4000); ok('… auch länger', (await a.sound()) === 'pray:pray');
-    await a.page.tap('#prPrev'); ok('Schritt zurück', (await look()).endsWith('Absicht'));
+    await a.page.tap('#prPrev'); ok('Schritt zurück', (await look()).endsWith('Beginn'));
     await a.page.tap('#prPause'); await sleep(250); ok('Weiter', !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
     await a.page.tap('#prClose'); ok('✕ fragt nach und hält an', (await a.page.isVisible('#endSheet')) && (await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
     await a.page.tap('#endSheet [data-close]'); await sleep(250); ok('Weiterbeten', (await state()) === 'run' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
@@ -406,12 +438,20 @@ const tests = {
     // Rezitation nicht erreichbar: sagen, was los ist, und ohne Stimme anbieten
     voices = false;
     const b = await open({ at: t.maghrib + 5 * MIN, view: 'beten', settings: { pray: { reciter: 'sudais', suras: ['78', '79'], athan: false } } });
-    await b.page.waitForSelector('#rakatList li'); await b.page.tap('#prayStart');
+    await b.page.waitForSelector('.sura-tile'); await b.page.tap('#prayStart');
     await b.page.waitForSelector('#prayError:not([hidden])', { timeout: 20000 });
     ok('Ohne Verbindung: Hinweis statt halbem Gebet', await b.page.isVisible('#praySilent') && (await b.page.evaluate(() => document.querySelector('#prayer').hidden)));
     await b.page.tap('#praySilent'); await b.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
-    ok('Ohne Stimme: Text und Haltung laufen trotzdem', (await b.text('#prStep')) === 'Absicht' && (await b.sound()) === 'pray:pray');
+    ok('Ohne Stimme: Text und Haltung laufen trotzdem', (await b.text('#prStep')) === 'Gleich geht es los' && (await b.sound()) === 'pray:pray');
     voices = true; await b.done('Ohne Stimme');
+    // auf Wunsch: Athan davor und Zeit zum Nachsprechen; Einstellungen aus 1.12.0 werden übernommen, der Athan davor aber abgeschaltet
+    const c = await open({ at: t.maghrib + 5 * MIN, view: 'beten', settings: { v: 4, pray: { suras: ['110', '113'], athan: true, hear: 'imam', pace: 'swift', reciter: 'husary' } } });
+    await c.page.waitForSelector('.sura-tile');
+    ok('Aus 1.12.0: Suren und Rezitator bleiben, Athan davor ist aus', (await c.text('[data-rakat="0"]')).includes('an-Nasr') && (await c.page.inputValue('#prayReciter')) === 'husary' && !(await c.page.isChecked('#prayAthan')), await c.page.inputValue('#prayReciter'));
+    await c.page.tap('label:has(#prayAthan)'); await c.page.tap('label:has(#prayRepeat)'); await c.run(500); await c.page.tap('#prayStart'); await c.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
+    const gap = await c.page.evaluate(async () => { const { inspect } = await import('/js/gebet.js'), x = inspect(), i = x.cues.findIndex((q) => x.steps[q.step].title === 'Verbeugung') + 1; return [x.steps[0].title, x.cues[i + 1].t - x.cues[i].t]; });
+    ok('Eingeschaltet: Athan zuerst, Pausen zum Nachsprechen', gap[0] === 'Athan' && gap[1] > 5, gap.join(', '));
+    await c.done('Auf Wunsch');
   },
   async 'Neue Version'() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'athan-web-'));
@@ -420,7 +460,7 @@ const tests = {
     execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build.mjs', import.meta.url)), dir], { stdio: 'ignore' });
     const ctx = await browser.newContext({ ...PHONES.android, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
-    await page.addInitScript((l) => { if (!localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 4, location: l })); }, place);
+    await page.addInitScript((l) => { if (!localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 5, location: l })); }, place);
     const build = () => page.getAttribute('meta[name="athan-build"]', 'content');
     await page.goto(URL0); await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
     const one = await build();

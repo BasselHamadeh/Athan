@@ -4,7 +4,6 @@ import { moonPosition, moonIllumination, moonLitPath, moonRotation } from './ast
 import { specialDay, hijriParts, moonPhaseName } from './hijri.js';
 import { skyAt } from './palette.js';
 import { windowFrame } from './fenster.js';
-import { PRAYER, duePrayer } from './gebet-plan.js';
 import * as plat from './platform.js';
 import { $, app, INFO, MODES, esc, setHTML, setText, tz, fmtTime, hijri, hijriAdj, isRamadanDay, hms, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
 
@@ -104,7 +103,6 @@ function renderMoon(now, sun) {
 // ---------------- Gebetszeiten als Fenster ----------------
 function renderList(now, ctx) {
   const { t, next, current } = ctx, ramadan = isRamadanDay(now);
-  const due = duePrayer(current), waits = current === 'sunrise';
   setHTML($('#times'), PRAYERS.map((k) => {
     const L = INFO[k], mode = app.S.modes[k], M = MODES[mode];
     const soon = next?.prayer === k, at = soon ? next.at : t[k]; // nach Isha steht hier schon das Fajr von morgen
@@ -115,8 +113,6 @@ function renderList(now, ctx) {
       </button></li>`;
   }).join(''));
   $('#times').classList.toggle('h12', app.S.clock === '12');
-  setText($('#ctaTitle'), `${INFO[due].name} beten`);
-  setText($('#ctaSub'), waits ? `ab ${fmtTime(t.dhuhr)}, ${PRAYER[due].rakat} Rak’a` : `${PRAYER[due].rakat} Rak’a, Schritt für Schritt`);
   const ill = moonIllumination(now);
   setHTML($('#extras'), [['Imsak', fmtTime(t.imsak), 'Beginn der Enthaltung vor Fajr'], ['Mitternacht', fmtTime(t.midnight), 'Mitte der islamischen Nacht'], ['Qiyam', fmtTime(t.lastThird), 'Qiyam al-Layl: Beginn des letzten Drittels der Nacht'], ['Mond', `${Math.round(ill.fraction * 100)} %`, moonPhaseName(ill.phase)]]
     .map(([n, v, title]) => `<div title="${esc(title)}"><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join(''));
@@ -203,7 +199,7 @@ function renderSeason(now, c) {
   const sp = specialDay(now, tz(), hijriAdj()), root = document.documentElement.classList;
   $('#dayChip').hidden = !sp;
   $('#dayChip').classList.toggle('eid', sp?.kind === 'eid');
-  if (sp) { setText($('#dayChipText'), sp.de); setText($('#dayChipAr'), sp.ar); }
+  if (sp) { setText($('#dayChipText'), sp.day >= 21 && phoneMQ.matches ? `Tag ${sp.day}, letzte zehn Nächte` : sp.de); setText($('#dayChipAr'), sp.day >= 21 && phoneMQ.matches ? '' : sp.ar); }
   const ramadan = sp?.kind === 'ramadan', deco = ramadan || sp?.kind === 'eid';
   root.toggle('ramadan', ramadan);
   root.toggle('eid', sp?.kind === 'eid');

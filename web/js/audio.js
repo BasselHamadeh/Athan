@@ -64,14 +64,13 @@ export const DUA = 'audio/dua-after-athan.mp3';
 const blobs = new Map(); // Pfad → blob:-Adresse
 const keep = (path, blob) => { const u = URL.createObjectURL(blob); blobs.set(path, u); return u; };
 
+/** Gespeicherte Aufnahme als Antwort oder null. */
+export async function storedFile(path) { try { return (await (await caches.open(CACHE)).match(path)) || null; } catch { return null; } }
 /** blob:-Adresse einer gespeicherten Aufnahme oder null. */
 export async function storedUrl(path) {
   if (blobs.has(path)) return blobs.get(path);
-  try {
-    const r = await (await caches.open(CACHE)).match(path);
-    const b = r && await r.blob();
-    return b?.size ? keep(path, b) : null;
-  } catch { return null; }
+  const b = await (await storedFile(path))?.blob().catch(() => null);
+  return b?.size ? keep(path, b) : null;
 }
 /** Aufnahme vom eigenen Server auf dem Gerät speichern (einmal). */
 export async function storeAudio(path) {

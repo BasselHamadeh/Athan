@@ -1,7 +1,7 @@
-// Prüft den Ablauf der fünf Gebete: Rakʿa, Haltungen, Worte, laut/leise, Suren und der Korantext dazu
+// Prüft den Ablauf der fünf Gebete: Rakʿa, Haltungen, Worte, Suren, kurze Pausen und der Korantext dazu
 //   node tests/gebet.test.mjs
-import { readFileSync } from 'node:fs';
-import { CLIPS, PRAYER, PRAYERS5, SAY, FATIHA, buildPrayer, spoken, timing, estimate, mixSuras } from '../web/js/gebet-plan.js';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { CLIPS, WORDS, PRAYER, PRAYERS5, SAY, FATIHA, buildPrayer, timing, estimate, mixSuras } from '../web/js/gebet-plan.js';
 
 let failed = 0;
 const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${extra !== '' ? ' – ' + extra : ''}`); if (!cond) failed++; };
@@ -18,7 +18,7 @@ for (const p of PRAYERS5) {
   takbirs += count(c, 'takbir');
   ok(`${p}: ${n} Rakʿa, ${TAKBIR[n]} Takbir`, PRAYER[p].rakat === n && Math.max(...s.map((x) => x.rakat)) === n && count(c, 'takbir') === TAKBIR[n], count(c, 'takbir'));
   ok(`${p}: jede Rakʿa mit Stehen, Verbeugung, Aufrichten, zwei Niederwerfungen und Sitzen dazwischen`,
-    Array.from({ length: n }, (_, i) => r(i + 1).map((x) => x.pose).join('>').replace(/^(qiyam>)+/, 'qiyam>')).every((x) => x.startsWith('qiyam>ruku>itidal>sujud>jalsa>sujud')));
+    Array.from({ length: n }, (_, i) => r(i + 1).map((x) => x.pose).join('>').replace(/^(takbir>)?(qiyam>)+/, 'qiyam>')).every((x) => x.startsWith('qiyam>ruku>itidal>sujud>jalsa>sujud')));
   ok(`${p}: al-Fatiha genau einmal je Rakʿa, vollständig und in Reihenfolge`,
     Array.from({ length: n }, (_, i) => r(i + 1).filter((x) => x.title === 'al-Fatiha')).every((f) => f.length === 1 && f[0].items.filter((x) => x.verse).map((x) => x.verse).join() === '001001,001002,001003,001004,001005,001006,001007' && f[0].items.at(-1).tr === 'Amin'));
   const suras = s.filter((x) => ['al-Kafirun', 'al-Ikhlas'].includes(x.title));
@@ -29,21 +29,18 @@ for (const p of PRAYERS5) {
   ok(`${p}: ${n > 2 ? 'erstes Sitzen nach der 2. Rakʿa ohne Segenswünsche, ' : 'nur ein '}letztes Sitzen vollständig`, sit.length === (n > 2 ? 2 : 1)
     && (n === 2 || (sit[0].rakat === 2 && clips([sit[0]]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6'))
     && sit.at(-1).rakat === n && clips([sit.at(-1)]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6,sal1,sal2,sal3,sal4,sal5,sal6,dua1,dua2,dua3,dua4');
-  ok(`${p}: Eröffnung nur in der 1. Rakʿa, Schlussgruß rechts und links am Ende`, s.filter((x) => x.title === 'Eröffnung').length === 1 && clips(r(1).slice(0, 1)).join() === 'takbir,thana1,thana2,thana3,thana4,taawwudh'
-    && s.at(-2).items.map((x) => x.pose).join() === 'salam-r,salam-l' && s.at(-1).title === 'Nach dem Gebet' && count(c, 'istighfar') === 3);
-  const loud = (i) => r(i).flatMap((x) => x.items).filter((x) => x.verse).map((x) => spoken(x, 'imam'));
-  ok(`${p}: laut in Rakʿa ${PRAYER[p].aloud ? '1 und 2' : '–'}`, Array.from({ length: n }, (_, i) => loud(i + 1)).every((x, i) => x.every((y) => y === (i + 1 <= ({ fajr: 2, maghrib: 2, isha: 2 })[p])) || (!({ fajr: 2, maghrib: 2, isha: 2 })[p] && x.every((y) => !y))));
+  ok(`${p}: gleich nach dem ersten Takbir al-Fatiha, mit dem Schlussgruß rechts und links ist Schluss`, s[0].items.length === 1 && s[0].items[0].wait <= 3
+    && s[1].title === 'Beginn' && clips([s[1]]).join() === 'takbir' && s[1].items.length === 1 && s[2].title === 'al-Fatiha' && s[2].items[0].verse === '001001'
+    && s.at(-1).title === 'Schlussgruß' && s.at(-1).items.map((x) => x.pose).join() === 'salam-r,salam-l');
 }
 ok('94 Takbir am Tag', takbirs === 94, takbirs);
 {
   const s = build('isha', 'kursi', 'hashr-ende', { athan: true });
-  ok('Athan zuerst, dann die Absicht', s[0].title === 'Athan' && s[1].title === 'Absicht' && s[2].title === 'Eröffnung');
+  ok('Auf Wunsch zuerst der Athan', s[0].title === 'Athan' && s[1].items[0].wait < 3 && s[2].title === 'Beginn');
   ok('Mitten aus einer Sure: ohne Basmala, richtige Verse', s.find((x) => x.title === 'Ayat al-Kursi').items.map((x) => x.verse).join() === '002255' && s.find((x) => x.title === 'al-Hashr, Ende').items.map((x) => x.verse).join() === '059022,059023,059024');
   const alaq = build('fajr', '84', '96'), of = (r) => alaq.filter((x) => x.rakat === r).map((x) => x.title);
   ok('al-Inshiqaq und al-Alaq: Niederwerfung zum Vers, dann weiter', of(1).slice(2, 6).join() === 'al-Inshiqaq,Niederwerfung zum Vers,al-Inshiqaq,Verbeugung' && of(2).slice(1, 5).join() === 'al-Alaq,Niederwerfung zum Vers,Wieder stehen,Verbeugung'
     && alaq[3].items.at(-1).verse === '084021' && alaq[5].items[1].verse === '084022' && alaq[5].items.at(-1).verse === '084025' && alaq.filter((x) => x.rakat === 2).flatMap((x) => x.items).find((x) => x.verse === '096019'));
-  const imam = build('isha').flatMap((x) => x.items).filter((x) => x.clip && spoken(x, 'imam')).map((x) => x.clip);
-  ok('Wie beim Imam: nur Takbir, Samiʿa llah und Schlussgruß (danach Dhikr)', [...new Set(imam)].join() === 'takbir,tasmi,salam,istighfar,anta1,anta2');
 }
 
 // ---------------- Worte und Aufnahmen ----------------
@@ -51,6 +48,7 @@ const used = new Set(clips(build('isha')));
 ok('Jeder Baustein vorhanden und benutzt', [...used].every((x) => CLIPS[x]) && Object.keys(CLIPS).every((x) => used.has(x)));
 const ends = Object.values(CLIPS);
 ok('Bausteine überlappen nicht', ends.every(([a], i) => !i || a > ends[i - 1][0] + ends[i - 1][1] + 0.2));
+ok('Zur Tondatei passend', existsSync(new URL(`../web/${WORDS.split('?')[0]}`, import.meta.url)) && statSync(new URL(`../web/${WORDS.split('?')[0]}`, import.meta.url)).size / 8000 >= ends.at(-1)[0] + ends.at(-1)[1], `${ends.at(-1)[0] + ends.at(-1)[1]} s`);
 const words = Object.values(SAY).flat();
 ok('Zu jedem Wort Arabisch, Umschrift und Bedeutung', words.every((x) => /[\u0621-\u064a]/.test(x.ar) && x.tr && x.de) && FATIHA.length === 7);
 
@@ -63,11 +61,12 @@ ok('Basmala steht getrennt, nie im ersten Vers', whole.filter((s) => s.s !== 1).
 ok('Quelle und Bedingungen von Tanzil stehen dabei', /tanzil\.net/.test(data.source) && /CHANGING IT IS NOT ALLOWED/.test(data.source));
 
 // ---------------- Zeiten ----------------
-const plan = (hear, pace) => ({ hear, pace });
-ok('Zum Nachsprechen bleibt mehr Zeit', timing(SAY.ruku, 2, plan('all', 'repeat')).gap > 2 && timing(SAY.ruku, 2, plan('all', 'flow')).gap < 1.5);
-ok('Bewegung hat genug Zeit', timing({ ...SAY.takbir, aloud: true, move: 3.4 }, 1.9, plan('all', 'flow')).gap === 3.4);
-const mins = (p, o) => estimate(build(p), o);
-ok('Dauer im üblichen Rahmen', mins('fajr', plan('all', 'flow')) <= 8 && mins('isha', plan('all', 'flow')) <= 13 && mins('isha', plan('all', 'swift')) <= 11, PRAYERS5.map((p) => `${p} ${['swift', 'flow', 'repeat'].map((x) => mins(p, plan('all', x))).join('/')} min`).join(', '));
+const parts = build('isha').flatMap((x) => x.items), gaps = parts.map((x) => timing(x, 2).gap);
+ok('Kurze Pausen: zwischen Worten und Versen höchstens 0,2 s, zum Bewegen höchstens 1,5 s', parts.every((x, i) => x.wait || gaps[i] <= (x.move ? 1.5 : x.clip || x.verse ? 0.2 : 1.3)));
+ok('Bewegung hat Zeit', timing({ ...SAY.takbir, move: 1.3 }, 1.6).gap === 1.3);
+ok('Zum Nachsprechen bleibt mehr Zeit', timing(SAY.ruku, 2, true).gap > 2 && timing({ ...SAY.takbir, move: 1.3 }, 1.6, true).gap > 2);
+const mins = (p, repeat) => estimate(build(p), repeat);
+ok('Dauer im üblichen Rahmen', mins('fajr') <= 6 && mins('isha') <= 10 && mins('isha', true) <= 20, PRAYERS5.map((p) => `${p} ${mins(p)}/${mins(p, true)} min`).join(', '));
 
 // ---------------- Abwechselnd ----------------
 let good = true; const seen = new Set();

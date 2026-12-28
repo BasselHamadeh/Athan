@@ -2,34 +2,24 @@
 // damit sich jede Reihenfolge und Anzahl prüfen lässt (tests/gebet.test.mjs).
 // Grundlage ist die überlieferte Form, in der die Rechtsschulen übereinstimmen; Wortlaut wie in „Hisn al-Muslim“.
 
-/** Anzahl der Rakʿa und wie viele davon laut gebetet werden (immer die ersten). */
-export const PRAYER = {
-  fajr: { rakat: 2, aloud: 2 }, dhuhr: { rakat: 4, aloud: 0 }, asr: { rakat: 4, aloud: 0 },
-  maghrib: { rakat: 3, aloud: 2 }, isha: { rakat: 4, aloud: 2 },
-};
+/** Anzahl der Rakʿa */
+export const PRAYER = { fajr: { rakat: 2 }, dhuhr: { rakat: 4 }, asr: { rakat: 4 }, maghrib: { rakat: 3 }, isha: { rakat: 4 } };
 export const PRAYERS5 = Object.keys(PRAYER);
 
-// Bausteine in audio/gebet.mp3: [Beginn, Länge] in Sekunden
+// Worte im Gebet als eine Datei, darin die Bausteine: [Beginn, Länge] in Sekunden. Ändert sich die Datei, muss v steigen –
+// sonst träfe eine auf dem Handy gespeicherte ältere Fassung auf neue Stellen.
+export const WORDS = 'audio/gebet.mp3?v=2';
 export const CLIPS = {
-  takbir: [0.3, 1.915], thana1: [2.565, 2.87], thana2: [5.785, 2.02], thana3: [8.155, 2.29], thana4: [10.795, 2.55], taawwudh: [13.695, 3.2],
-  ruku: [17.245, 2.78], tasmi: [20.375, 2.56], tahmid1: [23.285, 2.71], tahmid2: [26.345, 4.49], sujud: [31.185, 3.12], ghfir: [34.655, 1.96],
-  tah1: [36.965, 2.265], tah2: [39.58, 2.78], tah3: [42.71, 4.78], tah4: [47.84, 4.72], tah5: [52.91, 3.55], tah6: [56.81, 4.1],
-  sal1: [61.26, 4.565], sal2: [66.175, 5.23], sal3: [71.755, 2.63], sal4: [74.735, 4.7], sal5: [79.785, 5.08], sal6: [85.215, 2.42],
-  dua1: [87.984, 3.98], dua2: [92.314, 2.62], dua3: [95.284, 3.4], dua4: [99.034, 3.4], salam: [102.784, 3.442],
-  istighfar: [106.576, 1.97], anta1: [108.896, 3.43], anta2: [112.676, 3.6],
+  takbir: [0.3, 1.6], ruku: [2.25, 2.5], tasmi: [5.1, 2.42], tahmid1: [7.87, 2.42], tahmid2: [10.64, 4.08], sujud: [15.07, 2.58],
+  ghfir: [18, 1.66], tah1: [20.01, 1.8], tah2: [22.16, 2.54], tah3: [25.05, 4.42], tah4: [29.82, 4.46], tah5: [34.63, 3.22],
+  tah6: [38.2, 3.94], sal1: [42.49, 4.2], sal2: [47.04, 5.06], sal3: [52.45, 2.22], sal4: [55.02, 4.48], sal5: [59.85, 4.84],
+  sal6: [65.04, 2.16], dua1: [67.55, 3.38], dua2: [71.28, 2.18], dua3: [73.81, 2.72], dua4: [76.88, 3.2], salam: [80.43, 2.94],
 };
 
 // Worte im Gebet: Baustein in audio/gebet.mp3, arabisch, Umschrift, Bedeutung
 const w = (clip, ar, tr, de) => ({ clip, ar, tr, de });
 export const SAY = {
   takbir: w('takbir', 'اللَّهُ أَكْبَرُ', 'Allahu akbar', 'Allah ist am größten'),
-  thana: [
-    w('thana1', 'سُبْحَانَكَ اللَّهُمَّ وَبِحَمْدِكَ', 'Subhanaka llahumma wa bihamdik', 'Gepriesen bist Du, o Allah, und Dir gebührt das Lob.'),
-    w('thana2', 'وَتَبَارَكَ اسْمُكَ', 'wa tabaraka smuk', 'Gesegnet ist Dein Name,'),
-    w('thana3', 'وَتَعَالَى جَدُّكَ', 'wa ta’ala jadduk', 'erhaben ist Deine Majestät,'),
-    w('thana4', 'وَلَا إِلَهَ غَيْرُكَ', 'wa la ilaha ghayruk', 'und es gibt keinen Gott außer Dir.'),
-  ],
-  taawwudh: w('taawwudh', 'أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ', 'A’udhu bi-llahi mina sh-shaytani r-rajim', 'Ich suche Zuflucht bei Allah vor dem verfluchten Satan.'),
   amin: w(null, 'آمِينَ', 'Amin', 'Erhöre uns.'),
   ruku: w('ruku', 'سُبْحَانَ رَبِّيَ الْعَظِيمِ', 'Subhana rabbiya l-’azim', 'Gepriesen sei mein Herr, der Gewaltige.'),
   tasmi: w('tasmi', 'سَمِعَ اللَّهُ لِمَنْ حَمِدَهُ', 'Sami’a llahu liman hamidah', 'Allah hört den, der Ihn lobt.'),
@@ -62,11 +52,6 @@ export const SAY = {
     w('dua4', 'وَمِنْ شَرِّ فِتْنَةِ الْمَسِيحِ الدَّجَّالِ', 'wa min sharri fitnati l-masihi d-dajjal', 'und vor dem Übel der Prüfung durch den Dajjal.'),
   ],
   salam: w('salam', 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ', 'As-salamu ’alaykum wa rahmatu llah', 'Friede sei mit euch und Allahs Barmherzigkeit.'),
-  istighfar: w('istighfar', 'أَسْتَغْفِرُ اللَّهَ', 'Astaghfiru llah', 'Ich bitte Allah um Vergebung.'),
-  after: [
-    w('anta1', 'اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ', 'Allahumma anta s-salamu wa minka s-salam', 'O Allah, Du bist der Friede, und von Dir kommt der Friede.'),
-    w('anta2', 'تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ', 'tabarakta ya dha l-jalali wa l-ikram', 'Gesegnet bist Du, Herr der Majestät und der Ehre.'),
-  ],
 };
 
 // al-Fatiha: Umschrift und Bedeutung je Vers (der arabische Text kommt wie bei allen Suren aus quran.json)
@@ -84,7 +69,7 @@ export const FATIHA = [
 export const SAJDA = { 84: 21, 96: 19 };
 
 const NAMES = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
-const NUM = { 2: 'zwei', 3: 'drei', 4: 'vier' };
+export const NUM = { 2: 'zwei', 3: 'drei', 4: 'vier' };
 const nr = (s, a) => String(s).padStart(3, '0') + String(a).padStart(3, '0');
 /** Koranstelle mit Text und Rezitation: { verse: '112001', ar, no } */
 const verses = (sura) => sura.verse.map((ar, i) => ({ verse: nr(sura.s, sura.a + i), ar, no: sura.a + i }));
@@ -92,88 +77,73 @@ const verses = (sura) => sura.verse.map((ar, i) => ({ verse: nr(sura.s, sura.a +
 /**
  * Alle Schritte eines Gebets. fatiha und suras: Einträge aus quran.json (suras für die 1. und 2. Rakʿa).
  * Ein Schritt ist eine Haltung oder ein Abschnitt darin: { rakat, pose, title, ar, items }.
- * Ein item: { clip | verse | athan | wait, ar, tr, de, hint, aloud, n, of, pose, move } – move: so lange dauert die Bewegung (s).
+ * Ein item: { clip | verse | athan | wait, ar, tr, de, hint, n, of, pose, move } – move: so lange nach dem Wort noch Zeit zum Bewegen (s).
+ * Nach dem Takbir folgt sofort al-Fatiha, mit dem Schlussgruß ist das Gebet zu Ende.
  */
 export function buildPrayer({ prayer, fatiha, suras, athan = false }) {
-  const { rakat, aloud } = PRAYER[prayer], out = [];
+  const { rakat } = PRAYER[prayer], out = [];
   const step = (r, pose, title, ar, items) => out.push({ rakat: r, pose, title, ar, items: items.flat() });
-  const takbir = (move, hint) => ({ ...SAY.takbir, aloud: true, move, hint });
+  const takbir = (move, hint) => ({ ...SAY.takbir, move, hint });
   const times = (x, of) => Array.from({ length: of }, (_, i) => ({ ...x, n: i + 1, of }));
-  const quran = (r, list) => list.map((v) => ({ ...v, aloud: r <= aloud }));
-  const sitting = [{ ...takbir(2.6, 'Aufsetzen. Beim Bekenntnis den rechten Zeigefinger heben.'), pose: 'jalsa' }, ...SAY.tashahhud.map((x, i) => (i < 4 ? { ...x, pose: 'jalsa' } : x))];
+  const sitting = [{ ...takbir(1, 'Aufsetzen. Beim Bekenntnis den rechten Zeigefinger heben.'), pose: 'jalsa' }, ...SAY.tashahhud.map((x, i) => (i < 4 ? { ...x, pose: 'jalsa' } : x))];
 
-  if (athan) step(0, 'stand', 'Athan', 'الأذان', [{ athan: true, aloud: true, ar: 'اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ', tr: 'Allahu akbar, Allahu akbar', de: 'Der Ruf zum Gebet' }]);
-  step(0, 'stand', 'Absicht', 'النية', [{ wait: 8, ar: '', tr: 'Stell dich aufrecht in Richtung Qibla.', de: `Nimm dir im Herzen vor: ${NAMES[prayer]}, ${NUM[rakat]} Rak’a, für Allah.` }]);
+  if (athan) step(0, 'stand', 'Athan', 'الأذان', [{ athan: true, ar: 'اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ', tr: 'Allahu akbar, Allahu akbar', de: 'Der Ruf zum Gebet' }]);
+  step(0, 'stand', 'Gleich geht es los', '', [{ wait: athan ? 1.5 : 3, ar: '', tr: 'Stell dich in Richtung Qibla.', de: `${NAMES[prayer]}, ${NUM[rakat]} Rak’a, für Allah.` }]);
 
   for (let r = 1; r <= rakat; r++) {
-    if (r === 1) {
-      step(1, 'qiyam', 'Eröffnung', 'تكبيرة الإحرام', [
-        { ...takbir(2.4, 'Hände bis zu den Ohren oder Schultern heben – damit beginnt das Gebet.'), pose: 'takbir' }, SAY.thana, SAY.taawwudh,
-      ]);
-    }
-    const open = quran(r, verses(fatiha)).map((v, i) => ({ ...v, tr: FATIHA[i][0], de: FATIHA[i][1] }));
-    step(r, 'qiyam', 'al-Fatiha', fatiha.ar, [...(r > 1 ? [takbir(3.8, 'Aufstehen, Hände wieder übereinanderlegen.')] : []), open, SAY.amin]);
+    if (r === 1) step(1, 'takbir', 'Beginn', 'تكبيرة الإحرام', [takbir(0.7, 'Hände bis zu den Ohren oder Schultern heben.')]);
+    const open = verses(fatiha).map((v, i) => ({ ...v, tr: FATIHA[i][0], de: FATIHA[i][1] }));
+    step(r, 'qiyam', 'al-Fatiha', fatiha.ar, [...(r > 1 ? [takbir(1.5, 'Aufstehen, Hände wieder übereinanderlegen.')] : []), open, SAY.amin]);
     if (r <= 2) {
       const s = suras[r - 1], basmala = { verse: '001001', ar: fatiha.verse[0], no: 0 };
-      const list = quran(r, [...(s.basmala ? [basmala] : []), ...verses(s)]), cut = list.findIndex((v) => v.no && v.no === SAJDA[s.s]) + 1;
+      const list = [...(s.basmala ? [basmala] : []), ...verses(s)], cut = list.findIndex((v) => v.no && v.no === SAJDA[s.s]) + 1;
       step(r, 'qiyam', s.name, s.ar, cut ? list.slice(0, cut) : list);
       if (cut) {
-        step(r, 'sujud', 'Niederwerfung zum Vers', 'سجدة التلاوة', [takbir(3.4, 'Nach diesem Vers wirft man sich einmal nieder.'), times(SAY.sujud, 3)]);
-        step(r, 'qiyam', cut < list.length ? s.name : 'Wieder stehen', s.ar, [takbir(3.8, 'Wieder aufstehen.'), list.slice(cut)]);
+        step(r, 'sujud', 'Niederwerfung zum Vers', 'سجدة التلاوة', [takbir(1.3, 'Nach diesem Vers wirft man sich einmal nieder.'), times(SAY.sujud, 3)]);
+        step(r, 'qiyam', cut < list.length ? s.name : 'Wieder stehen', s.ar, [takbir(1.5, 'Wieder aufstehen.'), list.slice(cut)]);
       }
     }
-    step(r, 'ruku', 'Verbeugung', 'الركوع', [takbir(2.4, 'Verbeugen: Hände auf die Knie, Rücken gerade.'), times(SAY.ruku, 3)]);
-    step(r, 'itidal', 'Aufrichten', 'الاعتدال', [{ ...SAY.tasmi, aloud: true, move: 1.6, hint: 'Ganz aufrichten und ruhig stehen.' }, SAY.tahmid]);
-    step(r, 'sujud', 'Erste Niederwerfung', 'السجود', [takbir(3.4, 'Auf den Boden: Stirn und Nase, beide Hände, Knie und Zehen.'), times(SAY.sujud, 3)]);
-    step(r, 'jalsa', 'Sitzen', 'الجلوس', [takbir(2.4, 'Aufsetzen, Hände auf die Oberschenkel.'), times(SAY.ghfir, 2)]);
-    step(r, 'sujud', 'Zweite Niederwerfung', 'السجود', [takbir(2.4, 'Noch einmal niederwerfen.'), times(SAY.sujud, 3)]);
-    if (r === 2 && rakat > 2) {
-      step(r, 'tashahhud', 'Erstes Sitzen', 'التشهد الأول', sitting);
-    }
+    step(r, 'ruku', 'Verbeugung', 'الركوع', [takbir(0.8, 'Verbeugen: Hände auf die Knie, Rücken gerade.'), times(SAY.ruku, 3)]);
+    step(r, 'itidal', 'Aufrichten', 'الاعتدال', [{ ...SAY.tasmi, move: 0.4, hint: 'Ganz aufrichten und ruhig stehen.' }, SAY.tahmid]);
+    step(r, 'sujud', 'Erste Niederwerfung', 'السجود', [takbir(1.3, 'Auf den Boden: Stirn und Nase, beide Hände, Knie und Zehen.'), times(SAY.sujud, 3)]);
+    step(r, 'jalsa', 'Sitzen', 'الجلوس', [takbir(0.9, 'Aufsetzen, Hände auf die Oberschenkel.'), times(SAY.ghfir, 2)]);
+    step(r, 'sujud', 'Zweite Niederwerfung', 'السجود', [takbir(0.9, 'Noch einmal niederwerfen.'), times(SAY.sujud, 3)]);
+    if (r === 2 && rakat > 2) step(r, 'tashahhud', 'Erstes Sitzen', 'التشهد الأول', sitting);
   }
   step(rakat, 'tashahhud', 'Letztes Sitzen', 'التشهد الأخير', [sitting, SAY.salawat, SAY.dua]);
   step(rakat, 'salam', 'Schlussgruß', 'التسليم', [
-    { ...SAY.salam, aloud: true, pose: 'salam-r', hint: 'Kopf nach rechts drehen.', move: 1.6, n: 1, of: 2 },
-    { ...SAY.salam, aloud: true, pose: 'salam-l', hint: 'Kopf nach links drehen.', move: 1.6, n: 2, of: 2 },
+    { ...SAY.salam, pose: 'salam-r', hint: 'Kopf nach rechts drehen.', move: 0.8, n: 1, of: 2 },
+    { ...SAY.salam, pose: 'salam-l', hint: 'Kopf nach links drehen.', move: 1.2, n: 2, of: 2 },
   ]);
-  step(0, 'sitz', 'Nach dem Gebet', 'بعد الصلاة', [times({ ...SAY.istighfar, aloud: true }, 3), SAY.after.map((x) => ({ ...x, aloud: true }))]);
   return out;
 }
 
 /** Welches Gebet ist dran? current: Name der laufenden Zeit aus dem Tagesplan (null = vor Fajr) */
 export const duePrayer = (current) => (current === 'sunrise' ? 'dhuhr' : current || 'isha');
 
-/** Wird dieser Teil vorgesprochen? hear: 'all' = alles, 'imam' = nur, was ein Imam laut spricht. */
-export const spoken = (item, hear) => !!(item.clip || item.verse || item.athan) && (hear !== 'imam' || !!item.aloud);
-
 /**
- * Zeit für einen Teil (Sekunden): sound = Länge der Aufnahme, gap = Stille danach.
- * pace 'flow': fließend, man spricht leise mit ('swift' ebenso, nur schneller abgespielt). 'repeat': nach jedem Teil Zeit zum Nachsprechen.
+ * Zeit für einen Teil (Sekunden): sound = Länge der Aufnahme, gap = Stille danach (die Aufnahmen klingen schon kurz aus).
+ * repeat: nach jedem Teil so viel Zeit, dass man ihn nachsprechen kann.
  */
-export function timing(item, length, { hear = 'all', pace = 'flow' } = {}) {
+export function timing(item, length, repeat = false) {
   if (item.wait) return { sound: 0, gap: item.wait };
-  if (item.athan) return { sound: length, gap: 1.5 };
-  if (!item.clip && !item.verse) return { sound: 0, gap: pace === 'repeat' ? 3 : 2.2 }; // Amin
-  const move = item.move || 0;
-  if (!spoken(item, hear)) return { sound: 0, gap: Math.max(move, (item.verse ? length * 0.8 : length * 0.9) + 0.6) }; // leise selbst sprechen
-  if (pace === 'repeat') return { sound: length, gap: Math.max(move, 0.7 + length * 1.05) };
-  return { sound: length, gap: Math.max(move, item.verse ? 0.4 : 0.4 + length * 0.12) };
+  if (item.athan) return { sound: length, gap: 0.8 };
+  if (!item.clip && !item.verse) return { sound: 0, gap: repeat ? 2.4 : 1.3 }; // Amin: still selbst sagen
+  const gap = item.verse ? 0.15 : 0.2;
+  return { sound: length, gap: Math.max(item.move || 0, repeat ? 0.6 + length * 1.05 : gap) };
 }
 
-/** Abspieltempo */
-export const SPEED = { flow: 1, swift: 1.2, repeat: 1 };
-
-/** Länge eines Verses, der nur still mitgelesen wird (geschätzt aus der Zahl der Buchstaben) */
-export const guess = (ar) => 0.271 * ar.replace(/[^\u0621-\u064a]/g, '').length + 2.2;
+/** Länge eines Verses, geschätzt aus der Zahl der Buchstaben */
+export const guess = (ar) => 0.271 * ar.replace(/[^\u0621-\u064a]/g, '').length + 2;
 
 /** Ungefähre Dauer in Minuten – ohne etwas zu laden. */
-export function estimate(steps, plan) {
+export function estimate(steps, repeat = false) {
   let s = 0;
   for (const x of steps.flatMap((q) => q.items)) {
-    const t = timing(x, x.athan ? 30 : x.clip ? CLIPS[x.clip][1] : x.ar ? guess(x.ar) : 0, plan);
+    const t = timing(x, x.athan ? 28 : x.clip ? CLIPS[x.clip][1] : x.ar ? guess(x.ar) : 0, repeat);
     s += t.sound + t.gap;
   }
-  return Math.max(1, Math.round(s / SPEED[plan.pace] / 60));
+  return Math.max(1, Math.round(s / 60));
 }
 
 /** Zwei Suren für „Abwechselnd“: kurze, verschiedene, in der Reihenfolge des Korans. fixed: schon gewählte Seite. */

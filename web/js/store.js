@@ -16,12 +16,12 @@ export const DEFAULTS = {
   pre: 0,                    // Minuten vorher erinnern
   clock: '24',
   openOnAthan: true,         // nur Windows: Fenster öffnet sich zum Athan
-  v: 4,                      // Stand der Einstellungen (2: Fenster zum Athan, 3: Ramadan-Fajr mit Dua, 4: Dua nach dem Athan)
+  v: 5,                      // Stand der Einstellungen (2: Fenster zum Athan, 3: Ramadan-Fajr mit Dua, 4: Dua nach dem Athan, 5: Gebet beginnt mit dem Takbir)
   hijriAdj: 0,               // Hidschri-Datum: -1, 0, +1 Tag
   athanLength: 'full',       // 'full' = ganzer Athan, 'medium' = zwei Verse, 'short' = erster Vers (Atempause vor 30 s)
   bark: { key: '', critical: false, volume: 8, dua: false }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
-  // Beten: Suren der 1. und 2. Rak’a (Kennung aus quran.json oder 'mix'), Athan vorher, was vorgesprochen wird, Tempo, Rezitator
-  pray: { suras: ['109', '112'], athan: true, hear: 'all', pace: 'flow', reciter: 'alafasy' },
+  // Beten: Suren der 1. und 2. Rak’a (Kennung aus quran.json oder 'mix'), Rezitator, zwei Verse Athan vorher, Zeit zum Nachsprechen
+  pray: { suras: ['109', '112'], reciter: 'alafasy', athan: false, repeat: false },
 };
 
 /** Bark-Schlüssel aus dem eingefügten Text: Schlüssel, Link oder ganzer Befehl aus Bark („Copy“) – '' = ungültig. */
@@ -56,6 +56,7 @@ export function sanitize(s) {
   if (from < 2) o.openOnAthan = true;                                                  // Fenster zum Athan
   if (from < 3 && o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr';     // 1.9: Mekka war nur Vorgabe
   if (from < 4) o.duaAfterAthan = true;                                                // bis 1.10 war die Dua versteckt und aus
+  if (from < 5) o.pray.athan = false;                                                  // 1.12.0 hatte ihn vorgegeben
   o.v = DEFAULTS.v;
   o.volume = Math.min(1, Math.max(0, +o.volume || 0));
   o.pre = [0, 5, 10, 15, 20, 30].includes(+o.pre) ? +o.pre : 0;
@@ -67,8 +68,8 @@ export function sanitize(s) {
   o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true, dua: o.bark?.dua === true, volume: bv >= 1 && bv <= 10 ? bv : DEFAULTS.bark.volume };
   const p = o.pray, sura = (x) => (typeof x === 'string' && /^[a-z0-9-]{1,20}$/.test(x) ? x : null);
   o.pray = {
-    suras: DEFAULTS.pray.suras.map((d, i) => sura(p.suras?.[i]) || d), athan: p.athan !== false, hear: p.hear === 'imam' ? 'imam' : 'all',
-    pace: ['swift', 'repeat'].includes(p.pace) ? p.pace : 'flow', reciter: /^[a-z]{1,20}$/.test(p.reciter) ? p.reciter : DEFAULTS.pray.reciter,
+    suras: DEFAULTS.pray.suras.map((d, i) => sura(p.suras?.[i]) || d), reciter: /^[a-z]{1,20}$/.test(p.reciter) ? p.reciter : DEFAULTS.pray.reciter,
+    athan: p.athan === true, repeat: p.repeat === true,
   };
   for (const k of Object.keys(DEFAULTS.modes)) if (!['athan', 'notify', 'off'].includes(o.modes[k])) o.modes[k] = DEFAULTS.modes[k];
   if (o.modes.sunrise === 'athan') o.modes.sunrise = 'notify'; // zum Sonnenaufgang gibt es keinen Athan
