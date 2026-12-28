@@ -128,11 +128,10 @@ var prayerNames = map[string][2]string{
 }
 
 func main() {
-	background := false
+	background, installed := false, false
 	for _, a := range os.Args[1:] {
-		if a == "--background" || a == "/background" {
-			background = true
-		}
+		background = background || a == "--background" || a == "/background"
+		installed = installed || a == "--installed" // vom Installationsprogramm gestartet
 	}
 	app := &App{fired: map[string]time.Time{}, wake: make(chan struct{}, 1), voices: map[string]Voice{}}
 	base, _ := os.UserConfigDir()
@@ -150,11 +149,16 @@ func main() {
 	log.Printf("Athan %s startet", version)
 
 	// Bereits laufende Instanz? Dann nur das Fenster öffnen – zwei Instanzen würden jeden Athan doppelt melden.
-	if !singleInstance() {
+	// Nach einem Update läuft noch die alte Version: Sie wird beendet, diese hier übernimmt.
+	if !singleInstance() && !(installed && closeOther()) {
 		showExisting()
 		return
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", fixedPort))
+	for i := 0; i < 20 && err != nil && installed; i++ { // die alte Version gibt den Anschluss gerade frei
+		time.Sleep(100 * time.Millisecond)
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", fixedPort))
+	}
 	if err != nil {
 		if showExisting() {
 			return
@@ -173,6 +177,10 @@ func main() {
 	app.loadFired()
 	app.plat = newPlatform(app)
 
+	// Ein Update trägt den Autostart wieder ein – wer ihn abgeschaltet hat, behält das
+	if _, err := os.Stat(app.autostartOff()); err == nil {
+		app.plat.SetAutostart(false)
+	}
 	// beim ersten Start Autostart einschalten
 	marker := filepath.Join(app.cfgDir, "autostart-initialized")
 	if _, err := os.Stat(marker); errors.Is(err, os.ErrNotExist) {
@@ -192,6 +200,9 @@ func main() {
 }
 
 func (a *App) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", a.port) }
+
+// Merker „Autostart abgeschaltet“
+func (a *App) autostartOff() string { return filepath.Join(a.cfgDir, "autostart-off") }
 
 func randomHex(n int) string {
 	b := make([]byte, n)

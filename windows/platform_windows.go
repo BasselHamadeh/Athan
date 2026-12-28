@@ -51,6 +51,7 @@ var (
 	pRegisterWindowMessageW = user32.NewProc("RegisterWindowMessageW")
 	pGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
 	pEnumWindows            = user32.NewProc("EnumWindows")
+	pFindWindowW            = user32.NewProc("FindWindowW")
 	pGetWindowTextW         = user32.NewProc("GetWindowTextW")
 	pGetWindowThreadProcId  = user32.NewProc("GetWindowThreadProcessId")
 	pGetClassNameW          = user32.NewProc("GetClassNameW")
@@ -195,6 +196,8 @@ type winPlatform struct {
 	opening    sync.Mutex // Fenster öffnet sich gerade
 }
 
+const trayClass = "AthanTrayWindow" // unsichtbares Fenster zum Symbol im Infobereich
+
 var thePlatform *winPlatform
 var wndProcCb = syscall.NewCallback(wndProc)
 
@@ -234,7 +237,7 @@ func newPlatform(app *App) Platform {
 	}
 	p.iconSmall, p.iconLarge = p.icons[false][0], p.icons[false][1]
 
-	cls := u16("AthanTrayWindow")
+	cls := u16(trayClass)
 	wc := wndClassEx{WndProc: wndProcCb, Instance: hInst, ClassName: cls, Icon: p.iconLarge, IconSm: p.iconSmall}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
@@ -459,6 +462,35 @@ func singleInstance() bool {
 	return err != syscall.Errno(183) // ERROR_ALREADY_EXISTS
 }
 
+// closeOther beendet die laufende Instanz (nach einem Update: die alte Version) und wartet, bis sie weg ist.
+func closeOther() bool {
+	var h uintptr
+	for i := 0; i < 30 && h == 0; i++ { // sie startet vielleicht selbst gerade erst
+		if h, _, _ = pFindWindowW.Call(uintptr(unsafe.Pointer(u16(trayClass))), 0); h == 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if h == 0 {
+		return false
+	}
+	var pid uint32
+	pGetWindowThreadProcId.Call(h, uintptr(unsafe.Pointer(&pid)))
+	proc, err := syscall.OpenProcess(syscall.SYNCHRONIZE|syscall.PROCESS_TERMINATE, false, pid)
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(proc)
+	pPostMessageW.Call(h, wmClose, 0, 0) // wie „Beenden“
+	if ev, _ := syscall.WaitForSingleObject(proc, 8000); ev != syscall.WAIT_OBJECT_0 {
+		syscall.TerminateProcess(proc, 0) // reagiert nicht
+		if ev, _ = syscall.WaitForSingleObject(proc, 3000); ev != syscall.WAIT_OBJECT_0 {
+			return false
+		}
+	}
+	log.Print("Vorherige Version beendet")
+	return true
+}
+
 // SetVolume ändert die Lautstärke eines laufenden Athans sofort (Regler in den Einstellungen).
 func (p *winPlatform) SetVolume(volume float64) {
 	p.onUI(func() error {
@@ -658,7 +690,7 @@ func (p *winPlatform) SetAutostart(on bool) error {
 	defer pRegCloseKey.Call(h)
 	if !on {
 		pRegDeleteValueW.Call(h, uintptr(unsafe.Pointer(u16("Athan"))))
-		return nil
+		return os.WriteFile(p.app.autostartOff(), nil, 0o600)
 	}
 	exe, err := os.Executable()
 	if err != nil {
@@ -669,6 +701,7 @@ func (p *winPlatform) SetAutostart(on bool) error {
 	if r != 0 {
 		return errors.New("Autostart konnte nicht gesetzt werden")
 	}
+	os.Remove(p.app.autostartOff())
 	return nil
 }
 
@@ -780,7 +813,10 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	case msg == wmQueryEndSess:
 		return 1
 	case msg == wmEndSession:
-		p.removeIcon()
+		if wparam != 0 { // Windows fährt herunter, oder das Installationsprogramm ersetzt Athan
+			p.removeIcon()
+			pPostQuitMessage.Call(0)
+		}
 		return 0
 	case msg == wmDestroy:
 		pPostQuitMessage.Call(0)

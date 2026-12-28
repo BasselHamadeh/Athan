@@ -56,6 +56,7 @@ jobs:
           path: |
             dist/*
             install.log
+            update.log
 
       - name: Release anlegen
         if: github.ref == 'refs/heads/main'
@@ -70,5 +71,5 @@ jobs:
             Ohne Installation: `Athan.exe`.
           files: |
             dist/Athan.exe
-            dist/Athan-Setup-*.msi
+            dist/Athan-Setup-${{ env.VERSION }}.msi
             dist/SHA256SUMS.txt
