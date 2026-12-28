@@ -256,7 +256,9 @@ function render() {
   ov.hidden = !(p && shown);
   mini.hidden = !(p && !shown);
   document.documentElement.classList.toggle('ov-open', !ov.hidden);
+  clearInterval(progressTimer);
   if (!p) return;
+  if (shown && (p === 'athan' || p === 'dua')) progressTimer = setInterval(renderProgress, 250); // nur solange etwas läuft
   const L = INFO[now.prayer], v = voiceById(now.voice);
   ov.dataset.phase = p;
   setText($('#ovLabel'), p === 'dua' ? 'Dua nach dem Athan' : now.test ? 'Test – so klingt es zur Gebetszeit' : 'Es ist Zeit für');
@@ -281,6 +283,7 @@ function render() {
   renderProgress();
   if (!ov.hidden && !was) ov.focus({ preventScroll: true });
 }
+let progressTimer = 0;
 function renderProgress() {
   const bar = $('#ovBar');
   let f = 0;
@@ -301,6 +304,5 @@ export function bindAthan() {
   $('#ovBack').onclick = toOverview;
   $('#ovClose').onclick = toOverview;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#athanOverlay').hidden) toOverview(); });
-  setInterval(() => { if (now.phase && shown && !document.hidden) renderProgress(); }, 250);
   window.addEventListener('storage', (e) => { if (e.key === KEY) fired = readFired(); }); // zweites Fenster
 }

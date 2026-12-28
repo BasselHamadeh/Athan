@@ -1,5 +1,6 @@
-// Erzeugt Vergleichsdaten JS → Go (windows/testdata/fixtures.json)
+// Erzeugt Vergleichsdaten JS → Go (windows/testdata): Gebetszeiten und die Ramadan-Tage der nächsten Jahrzehnte
 import { computeDay, METHODS } from '../web/js/praytimes.js';
+import { hijriParts } from '../web/js/hijri.js';
 import { writeFileSync, mkdirSync } from 'node:fs';
 const locs = [[52.52,13.405],[21.4225,39.8262],[30.0444,31.2357],[41.0082,28.9784],[-36.85,174.76],[69.65,18.96],[64.1,-21.9],[40.71,-74.0],[-33.87,151.2],[1.35,103.82],[33.51,36.29],[48.14,11.58],[59.33,18.07],[-54.8,-68.3],[0,0]];
 const out = [];
@@ -15,4 +16,10 @@ for (const [lat, lon] of locs) for (const method of Object.keys(METHODS)) for (c
 }
 mkdirSync('windows/testdata', { recursive: true });
 writeFileSync('windows/testdata/fixtures.json', JSON.stringify(out));
-console.log('fixtures', out.length);
+const ramadan = {}; // Datum → Tag im Ramadan
+for (let t = Date.UTC(2025, 5, 1, 12); t < Date.UTC(2077, 11, 31); t += 86400000) {
+  const h = hijriParts(t, 'UTC');
+  if (h.m === 9) ramadan[new Date(t).toISOString().slice(0, 10)] = h.d;
+}
+writeFileSync('windows/testdata/ramadan.json', JSON.stringify(ramadan));
+console.log('fixtures', out.length, 'Ramadan-Tage', Object.keys(ramadan).length);

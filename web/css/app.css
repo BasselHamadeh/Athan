@@ -91,7 +91,7 @@ a { color: var(--gold); }
     width: 96px; padding: 18px 8px; border-top: 0; border-right: 1px solid var(--gold-line); background: rgba(6, 16, 40, .5);
   }
   .nav a { font-size: .75rem; padding: 7px 2px; min-width: 0; }
-  .nav a:hover { color: var(--parchment); }
+  .nav a:not([aria-current]):hover { color: var(--parchment); }
   .nav .nav-brand { display: flex; margin-bottom: 14px; color: var(--parchment); font: 600 .9rem var(--serif); }
   .nav-brand img { width: 36px; height: 36px; border-radius: 9px; }
   .views { padding: 28px 36px 40px; }
@@ -507,7 +507,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .ov-bar.on { opacity: 1; }
 .ov-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gold); transform: scaleX(0); transform-origin: 0 0; }
 .ov-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; text-shadow: none; }
-.ov-actions .btn-ghost { background: rgba(3, 8, 22, .55); }
+.ov-actions .btn-ghost { background: rgba(3, 8, 22, .82); }
 .dua { margin: 30px 0 0; padding: 22px 4px 0; border-top: 1px solid var(--gold-line); }
 .dua blockquote { margin: 0; font: 1.4rem/1.9 var(--arabic); }
 .dua figcaption { margin-top: 10px; font: italic .95rem/1.55 var(--serif); color: var(--parchment-2); }
@@ -569,7 +569,7 @@ html.deco .views { padding-top: calc(var(--safe-t) + 48px); }
 html.ramadan .ov-lantern { display: block; position: fixed; top: 0; width: 30px; height: 88px; pointer-events: none; filter: drop-shadow(0 0 12px rgba(255, 190, 90, .55)); transform-origin: 50% 0; animation: sway 7s ease-in-out infinite; }
 html.ramadan .ov-lantern.l { left: 24px; }
 html.ramadan .ov-lantern.r { left: 68px; width: 24px; height: 66px; animation-delay: -2.6s; animation-duration: 8s; }
-@media (min-width: 900px) { .athan-overlay { background-size: auto, cover; } .ov-inner { margin: auto auto 13vh; } .with-text .ov-inner { margin: auto; } }
+@media (min-width: 900px) { .athan-overlay { background-size: auto, cover; } .ov-inner { margin: auto auto 19vh; } .with-text .ov-inner { margin: auto; } }
 @media (min-width: 900px) { html.ramadan .ov-lantern.l { left: 6%; } html.ramadan .ov-lantern.r { left: auto; right: 8%; width: 30px; height: 80px; } }
 html.ramadan .athan-overlay { --veil: linear-gradient(180deg, rgba(26, 12, 66, .8) 0%, rgba(26, 12, 66, .5) 50%, rgba(26, 12, 66, .1) 100%); }
 html.ramadan .athan-overlay.with-text { --veil: linear-gradient(180deg, rgba(18, 9, 48, .9) 0%, rgba(18, 9, 48, .84) 62%, rgba(18, 9, 48, .42) 82%, rgba(18, 9, 48, .08) 100%); }

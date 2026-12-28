@@ -54,7 +54,8 @@ type Settings struct {
 	Calc        CalcSettings      `json:"calc"`
 	Voice       string            `json:"voice"`
 	FajrVoice   string            `json:"fajrVoice"`
-	RamadanFajr string            `json:"ramadanFajr"` // im Ramadan zum Fajr (Standard: mishary_fajr = mit Dua), "off" = wie sonst
+	RamadanFajr string            `json:"ramadanFajr"`   // im Ramadan zum Fajr (Standard: mishary_fajr = mit Dua), "off" = wie sonst
+	DuaAfter    bool              `json:"duaAfterAthan"` // am Ende des Athans das Bittgebet abspielen
 	Volume      float64           `json:"volume"`
 	Modes       map[string]string `json:"modes"`
 	Pre         int               `json:"pre"`
@@ -71,6 +72,7 @@ type Voice struct {
 	Place    string    `json:"place"`
 	Fajr     string    `json:"fajr"`
 	FajrOnly bool      `json:"fajrOnly"`
+	Dua      bool      `json:"dua"`  // die Aufnahme endet schon mit der Dua
 	Clip     []float64 `json:"clip"` // [Beginn der Stimme, Ende 1. Vers, Ende 2. Vers] in Sekunden
 	Src      []string  `json:"src"`
 }
@@ -78,7 +80,10 @@ type Voice struct {
 type Playing struct {
 	Prayer string `json:"prayer"`
 	Voice  string `json:"voice"`
-	At     int64  `json:"at"`
+	At     int64  `json:"at"`               // Gebetszeit
+	Kind   string `json:"kind"`             // "athan" oder "dua" (danach)
+	Since  int64  `json:"since"`            // Beginn dieser Aufnahme
+	Length int64  `json:"length,omitempty"` // ihre Länge in ms (0 = unbekannt)
 	Client bool   `json:"client,omitempty"` // true = das Athan-Fenster spielt den Ton (Ersatzweg)
 }
 
@@ -97,18 +102,22 @@ type App struct {
 	wake      chan struct{}
 	downloads sync.Map // id → *sync.Mutex
 	plat      Platform
+	update    updateInfo
 }
 
 // Platform kapselt alles Betriebssystem-Spezifische (siehe platform_windows.go).
 type Platform interface {
 	Run(app *App)
 	Notify(title, body string, silent bool)
-	Play(file string, volume float64, from, limit time.Duration, done func()) error // from: Stille am Anfang überspringen
+	// Play: from = Stille am Anfang überspringen, limit = nur bis dahin. Liefert die Spieldauer (0 = unbekannt);
+	// done(true) = zu Ende gespielt, done(false) = gestoppt oder abgelöst.
+	Play(file string, volume float64, from, limit time.Duration, done func(finished bool)) (time.Duration, error)
 	SetVolume(volume float64) // Lautstärke sofort ändern (läuft gerade ein Athan)
 	Stop()
 	SetTooltip(s string)
-	SetRamadan(on bool) // Symbol im Infobereich: Laterne im Ramadan
-	OpenWindow(url string)
+	SetRamadan(on bool)    // Symbol im Infobereich: Laterne im Ramadan
+	OpenWindow(url string) // zeigt das Athan-Fenster – immer nur eins
+	OpenLink(url string)   // Webseite im Standard-Browser
 	Autostart() bool
 	SetAutostart(on bool) error
 }
@@ -177,7 +186,7 @@ func main() {
 	go app.scheduler()
 	go app.prefetch()
 	if !background || app.s.Location == nil {
-		go func() { time.Sleep(300 * time.Millisecond); app.plat.OpenWindow(app.url()) }()
+		app.plat.OpenWindow(app.url())
 	}
 	app.plat.Run(app) // blockiert (Nachrichtenschleife)
 }
@@ -233,18 +242,19 @@ func (a *App) applySettings(b []byte) error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err
 	}
-	if s.V < 3 {
-		// ältere Einstellungen nachziehen, auch in der gespeicherten Fassung:
-		// 2 = Fenster zum Athan öffnen (neuer Standard), 3 = Ramadan-Fajr mit Dua statt der bisherigen Vorgabe Mekka
+	if s.V < 4 {
+		// ältere Einstellungen nachziehen, auch in der gespeicherten Fassung: 2 = Fenster zum Athan öffnen (neuer Standard),
+		// 3 = Ramadan-Fajr mit Dua statt der bisherigen Vorgabe Mekka, 4 = Dua nach dem Athan (war versteckt und aus)
 		var m map[string]any
 		if json.Unmarshal(b, &m) == nil {
 			if s.V < 2 {
 				s.OpenOnAthan, m["openOnAthan"] = true, true
 			}
-			if s.RamadanFajr == "makkah_fajr" {
+			if s.V < 3 && s.RamadanFajr == "makkah_fajr" {
 				s.RamadanFajr, m["ramadanFajr"] = defaultRamadanFajr, defaultRamadanFajr
 			}
-			s.V, m["v"] = 3, 3
+			s.DuaAfter, m["duaAfterAthan"] = true, true
+			s.V, m["v"] = 4, 4
 			if nb, err := json.Marshal(m); err == nil {
 				b = nb
 			}
@@ -323,11 +333,8 @@ func (a *App) voiceFor(prayer string) string {
 		if rf == "" {
 			rf = defaultRamadanFajr
 		}
-		if _, ok := a.voices[rf]; ok && rf != "off" && a.loc != nil {
-			ld := time.Now().In(a.loc).AddDate(0, 0, a.s.HijriAdj)
-			if hijriArithmetic(ld.Year(), int(ld.Month()), ld.Day()).M == 9 {
-				return rf
-			}
+		if _, ok := a.voices[rf]; ok && rf != "off" && a.loc != nil && ramadanDay(time.Now().In(a.loc), a.s.HijriAdj) > 0 {
+			return rf
 		}
 		if a.s.FajrVoice != "" && a.s.FajrVoice != "auto" {
 			return a.s.FajrVoice
@@ -500,13 +507,19 @@ func binaryWrite(b *bytes.Buffer, v any) {
 // ---------------- Planer ----------------
 
 func (a *App) scheduler() {
-	t := time.NewTicker(10 * time.Second)
-	defer t.Stop()
 	for {
-		a.checkSchedule(time.Now())
+		// auf die Sekunde zum nächsten Gebet; spätestens alle 10 s nachsehen (Ruhezustand, Uhr umgestellt)
+		wait := 10 * time.Second
+		if next := a.checkSchedule(time.Now()); !next.IsZero() {
+			if d := time.Until(next); d < wait {
+				wait = max(d, 20*time.Millisecond)
+			}
+		}
+		t := time.NewTimer(wait)
 		select {
 		case <-t.C:
 		case <-a.wake:
+			t.Stop()
 		}
 	}
 }
@@ -526,13 +539,19 @@ func (a *App) fmtTime(t time.Time) string {
 	return t.Format("15:04")
 }
 
-func (a *App) checkSchedule(now time.Time) {
+// checkSchedule meldet, was gerade fällig ist, und liefert den Zeitpunkt der nächsten Meldung.
+func (a *App) checkSchedule(now time.Time) (wake time.Time) {
 	a.mu.Lock()
 	s, loc := a.s, a.loc
 	a.mu.Unlock()
 	if s.Location == nil || loc == nil {
 		a.plat.SetTooltip("Athan – Ort wählen")
 		return
+	}
+	soon := func(t time.Time) {
+		if t.After(now) && (wake.IsZero() || t.Before(wake)) {
+			wake = t
+		}
 	}
 	events := UpcomingEvents(s.Location.Lat, s.Location.Lon, loc, s.Calc, now.Add(-3*time.Minute), 1)
 	var next *Event
@@ -552,6 +571,7 @@ func (a *App) checkSchedule(now time.Time) {
 		// ein Gebet pro Tag genau einmal – auch wenn sich die Zeit (Ort, Methode) kurz davor um eine Minute verschiebt
 		key := e.Prayer + ":" + at.Format("2006-01-02")
 		name, ar := a.displayName(e.Prayer, at)
+		soon(at)
 		if !at.After(now) && now.Sub(at) < 3*time.Minute && !a.wasFired(key) {
 			a.markFired(key)
 			go a.fire(e.Prayer, at, mode, name, ar, s)
@@ -559,24 +579,25 @@ func (a *App) checkSchedule(now time.Time) {
 		if s.Pre > 0 {
 			preAt := at.Add(-time.Duration(s.Pre) * time.Minute)
 			pk := "pre:" + key
+			soon(preAt)
 			if !preAt.After(now) && now.Sub(preAt) < 3*time.Minute && at.After(now) && !a.wasFired(pk) {
 				a.markFired(pk)
 				a.plat.Notify(fmt.Sprintf("%s in %d Minuten", name, s.Pre), fmt.Sprintf("Um %s · %s", a.fmtTime(at), s.Location.Name), false)
 			}
 		}
 	}
-	// Ramadan (Hidschri-Monat 9, mit eingestellter Korrektur): Laterne als Symbol, Tag im Hinweis
-	ld := now.In(loc).AddDate(0, 0, s.HijriAdj)
-	h := hijriArithmetic(ld.Year(), int(ld.Month()), ld.Day())
-	a.plat.SetRamadan(h.M == 9)
+	// Ramadan: Laterne als Symbol (Infobereich, Mitteilungen, Verknüpfungen), Tag im Hinweis
+	ramadan := ramadanDay(now.In(loc), s.HijriAdj)
+	a.plat.SetRamadan(ramadan > 0)
 	if next != nil {
 		name, _ := a.displayName(next.Prayer, next.At.In(loc))
 		tip := fmt.Sprintf("Athan – %s um %s (%s)", name, a.fmtTime(next.At.In(loc)), s.Location.Name)
-		if h.M == 9 {
-			tip = fmt.Sprintf("Ramadan, Tag %d – %s um %s", h.D, name, a.fmtTime(next.At.In(loc)))
+		if ramadan > 0 {
+			tip = fmt.Sprintf("Ramadan, Tag %d – %s um %s", ramadan, name, a.fmtTime(next.At.In(loc)))
 		}
 		a.plat.SetTooltip(tip)
 	}
+	return wake
 }
 
 func (a *App) wasFired(k string) bool {
@@ -624,8 +645,13 @@ func (a *App) loadFired() {
 func (a *App) fire(prayer string, at time.Time, mode, name, ar string, s Settings) {
 	athan := mode == "athan" && prayer != "sunrise"
 	title := fmt.Sprintf("Zeit für %s (%s)", name, ar)
-	if prayer == "sunrise" {
+	switch ramadan := ramadanDay(at, s.HijriAdj) > 0; {
+	case prayer == "sunrise":
 		title = fmt.Sprintf("Sonnenaufgang (%s)", ar)
+	case ramadan && prayer == "maghrib":
+		title = "Iftar: " + title
+	case ramadan && prayer == "fajr":
+		title = "Suhoor endet: " + title
 	}
 	a.plat.Notify(title, fmt.Sprintf("%s · %s", a.fmtTime(at), s.Location.Name), athan)
 	log.Printf("%s um %s (%s)", name, a.fmtTime(at), mode)
@@ -653,42 +679,97 @@ func (a *App) playVoice(voice, prayer string, at time.Time) {
 		voice = "chime"
 	}
 	a.mu.Lock()
-	vol := a.s.Volume
-	limit := a.athanLimit(voice)
-	from := a.athanStart(voice)
-	a.playing = &Playing{Prayer: prayer, Voice: voice, At: at.UnixMilli()}
+	limit, from, length := a.athanLimit(voice), a.athanStart(voice), a.s.AthanLength
+	dua := a.duaFollows(voice, limit)
 	a.mu.Unlock()
-	err := a.plat.Play(file, vol, from, limit, func() {
-		a.mu.Lock()
-		a.playing = nil
-		a.mu.Unlock()
+	p := &Playing{Prayer: prayer, Voice: voice, At: at.UnixMilli(), Kind: "athan"}
+	err := a.start(p, file, from, limit, func() {
+		if dua {
+			a.playDua(p)
+		}
 	})
 	if err != nil {
-		// Ersatzweg: das Athan-Fenster (Edge) spielt die Aufnahme ab
+		// Ersatzweg: das Athan-Fenster (Edge) spielt Athan und Dua ab
 		log.Printf("Windows-Wiedergabe fehlgeschlagen (%v) – Athan spielt im Fenster", err)
-		atMs := at.UnixMilli()
-		a.mu.Lock()
-		a.playing = &Playing{Prayer: prayer, Voice: voice, At: atMs, Client: true}
-		a.mu.Unlock()
+		c := &Playing{Prayer: prayer, Voice: voice, At: at.UnixMilli(), Kind: "athan", Since: time.Now().UnixMilli(), Client: true}
+		a.setPlaying(c)
 		a.plat.OpenWindow(a.url())
-		time.AfterFunc(10*time.Minute, func() {
-			a.mu.Lock()
-			if a.playing != nil && a.playing.At == atMs {
-				a.playing = nil
-			}
-			a.mu.Unlock()
-		})
+		time.AfterFunc(10*time.Minute, func() { a.clearPlaying(c) })
 		return
 	}
 	if limit > 0 {
-		label := "1 Vers"
-		if a.s.AthanLength == "medium" {
-			label = "2 Verse"
-		}
-		log.Printf("Athan spielt: %s (%s), gekürzt (%s) bis %.1f s%s", voice, filepath.Base(file), label, limit.Seconds(), fromNote(from))
+		log.Printf("Athan spielt: %s (%s), gekürzt (%s) bis %.1f s%s", voice, filepath.Base(file), map[bool]string{true: "2 Verse", false: "1 Vers"}[length == "medium"], limit.Seconds(), fromNote(from))
 	} else {
 		log.Printf("Athan spielt: %s (%s)%s", voice, filepath.Base(file), fromNote(from))
 	}
+}
+
+// playDua: das Bittgebet nach dem Athan (liegt dem Programm bei)
+func (a *App) playDua(after *Playing) {
+	file, err := a.duaFile()
+	if err == nil {
+		err = a.start(&Playing{Prayer: after.Prayer, Voice: after.Voice, At: after.At, Kind: "dua"}, file, 0, 0, nil)
+	}
+	if err != nil {
+		log.Printf("Dua nicht abgespielt: %v", err)
+		return
+	}
+	log.Print("Dua nach dem Athan spielt")
+}
+
+// duaFollows: nicht nach dem Gong und nicht, wenn die Aufnahme schon mit der Dua endet. Aufruf mit gesperrtem a.mu.
+func (a *App) duaFollows(voice string, limit time.Duration) bool {
+	return a.s.DuaAfter && voice != "chime" && !(a.voices[voice].Dua && limit == 0)
+}
+
+// start spielt eine Datei ab und führt „läuft gerade“ mit; after folgt nur, wenn sie zu Ende gespielt wurde.
+func (a *App) start(p *Playing, file string, from, limit time.Duration, after func()) error {
+	p.Since = time.Now().UnixMilli()
+	a.setPlaying(p)
+	a.mu.Lock()
+	vol := a.s.Volume
+	a.mu.Unlock()
+	length, err := a.plat.Play(file, vol, from, limit, func(finished bool) {
+		if finished && after != nil && a.isPlaying(p) {
+			after()
+		}
+		a.clearPlaying(p) // nur, wenn inzwischen nichts Neues läuft
+	})
+	if err != nil {
+		a.clearPlaying(p)
+		return err
+	}
+	a.mu.Lock()
+	p.Since, p.Length = time.Now().UnixMilli(), length.Milliseconds()
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *App) setPlaying(p *Playing) { a.mu.Lock(); a.playing = p; a.mu.Unlock() }
+func (a *App) isPlaying(p *Playing) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.playing == p
+}
+func (a *App) clearPlaying(p *Playing) {
+	a.mu.Lock()
+	if a.playing == p {
+		a.playing = nil
+	}
+	a.mu.Unlock()
+}
+
+// duaFile legt die beiliegende Aufnahme als Datei ab (Windows spielt nur Dateien).
+func (a *App) duaFile() (string, error) {
+	b, err := webFS.ReadFile("web/audio/dua-after-athan.mp3")
+	if err != nil {
+		return "", err
+	}
+	p := filepath.Join(a.cacheDir, "audio", "dua-after-athan.mp3")
+	if st, err := os.Stat(p); err == nil && st.Size() == int64(len(b)) {
+		return p, nil
+	}
+	return p, os.WriteFile(p, b, 0o600)
 }
 
 func fromNote(from time.Duration) string {
@@ -731,10 +812,8 @@ func (a *App) athanLimit(voice string) time.Duration {
 }
 
 func (a *App) stop() {
+	a.setPlaying(nil) // zuerst: dann folgt auch keine Dua mehr
 	a.plat.Stop()
-	a.mu.Lock()
-	a.playing = nil
-	a.mu.Unlock()
 }
 
 // ---------------- HTTP ----------------
@@ -742,7 +821,7 @@ func (a *App) stop() {
 var contentTypes = map[string]string{
 	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
 	".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml",
-	".png": "image/png", ".ico": "image/x-icon",
+	".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".mp3": "audio/mpeg",
 }
 
 func (a *App) routes() http.Handler {
@@ -758,7 +837,11 @@ func (a *App) routes() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/status", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()
-		p := a.playing
+		var p *Playing
+		if a.playing != nil {
+			c := *a.playing
+			p = &c
+		}
 		a.mu.Unlock()
 		writeJSON(w, map[string]any{"playing": p, "autostart": a.plat.Autostart()})
 	}))
@@ -800,6 +883,13 @@ func (a *App) routes() http.Handler {
 		var m struct{ Title, Body string }
 		json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&m)
 		a.plat.Notify(trim(m.Title, 60), trim(m.Body, 200), false)
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("GET /api/update", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, a.latestVersion(r.URL.Query().Get("now") == "1"))
+	}))
+	mux.HandleFunc("POST /api/update", a.auth(func(w http.ResponseWriter, r *http.Request) {
+		a.plat.OpenLink(a.latestVersion(false).download())
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/autostart", a.auth(func(w http.ResponseWriter, r *http.Request) {

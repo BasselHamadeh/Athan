@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -28,6 +29,8 @@ var (
 	winmm    = syscall.NewLazyDLL("winmm.dll")
 	advapi32 = syscall.NewLazyDLL("advapi32.dll")
 	uxtheme  = syscall.NewLazyDLL("uxtheme.dll")
+	ntdll    = syscall.NewLazyDLL("ntdll.dll")
+	ole32    = syscall.NewLazyDLL("ole32.dll")
 
 	pRegisterClassExW       = user32.NewProc("RegisterClassExW")
 	pCreateWindowExW        = user32.NewProc("CreateWindowExW")
@@ -49,6 +52,7 @@ var (
 	pGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
 	pEnumWindows            = user32.NewProc("EnumWindows")
 	pGetWindowTextW         = user32.NewProc("GetWindowTextW")
+	pGetWindowThreadProcId  = user32.NewProc("GetWindowThreadProcessId")
 	pGetClassNameW          = user32.NewProc("GetClassNameW")
 	pIsWindowVisible        = user32.NewProc("IsWindowVisible")
 	pShowWindow             = user32.NewProc("ShowWindow")
@@ -58,13 +62,17 @@ var (
 	pGetDpiForSystem        = user32.NewProc("GetDpiForSystem")
 	pShellNotifyIconW       = shell32.NewProc("Shell_NotifyIconW")
 	pShellExecuteW          = shell32.NewProc("ShellExecuteW")
+	pSHChangeNotify         = shell32.NewProc("SHChangeNotify")
 	pGetModuleHandleW       = kernel32.NewProc("GetModuleHandleW")
 	pCreateMutexW           = kernel32.NewProc("CreateMutexW")
 	pGetCurrentThreadId     = kernel32.NewProc("GetCurrentThreadId")
 	pGetProcAddress         = kernel32.NewProc("GetProcAddress")
-	pCoInitializeEx         = syscall.NewLazyDLL("ole32.dll").NewProc("CoInitializeEx")
+	pCoInitializeEx         = ole32.NewProc("CoInitializeEx")
+	pCoCreateInstance       = ole32.NewProc("CoCreateInstance")
+	pNtQueryInfoProcess     = ntdll.NewProc("NtQueryInformationProcess")
 	pMciSendStringW         = winmm.NewProc("mciSendStringW")
 	pMciGetErrorStringW     = winmm.NewProc("mciGetErrorStringW")
+	pMciGetDeviceIDW        = winmm.NewProc("mciGetDeviceIDW")
 	pRegOpenKeyExW          = advapi32.NewProc("RegOpenKeyExW")
 	pRegSetValueExW         = advapi32.NewProc("RegSetValueExW")
 	pRegDeleteValueW        = advapi32.NewProc("RegDeleteValueW")
@@ -74,11 +82,11 @@ var (
 
 const (
 	wmDestroy       = 0x0002
+	wmClose         = 0x0010
 	wmNull          = 0x0000
 	wmQueryEndSess  = 0x0011
 	wmEndSession    = 0x0016
 	wmLButtonUp     = 0x0202
-	wmLButtonDblClk = 0x0203
 	wmRButtonUp     = 0x0205
 	wmContextMenu   = 0x007B
 	wmApp           = 0x8000
@@ -166,28 +174,31 @@ type notifyIconData struct {
 }
 
 type winPlatform struct {
-	app         *App
-	hwnd        uintptr
-	uiThread    uintptr
-	iconSmall   uintptr
-	iconLarge   uintptr
-	mu          sync.Mutex
-	tip         string
-	queue       []func()
-	qmu         sync.Mutex
-	playDone    func()
-	playing     bool
-	playGen     int
-	vol         int // aktuelle Lautstärke 0–1000 (für Ausblenden und Regler)
-	iconNormal  uintptr
-	iconRamadan uintptr
-	ramadan     bool
-	taskbarMsg  uintptr
+	app        *App
+	hwnd       uintptr
+	uiThread   uintptr
+	iconSmall  uintptr
+	iconLarge  uintptr
+	mu         sync.Mutex
+	tip        string
+	queue      []func()
+	qmu        sync.Mutex
+	playDone   func(finished bool)
+	playing    bool
+	playGen    int
+	playDev    uintptr             // MCI-Gerät der laufenden Wiedergabe
+	vol        int                 // aktuelle Lautstärke 0–1000 (für Ausblenden und Regler)
+	icons      map[bool][2]uintptr // klein (Infobereich) und groß (Mitteilung); true = Ramadan
+	ramadan    bool
+	linksSet   bool
+	taskbarMsg uintptr
+	opening    sync.Mutex // Fenster öffnet sich gerade
 }
 
 var thePlatform *winPlatform
 var wndProcCb = syscall.NewCallback(wndProc)
 
+// u16 wandelt für Windows um (die Zeichenkette lebt bis zum Ende des Aufrufs)
 func u16(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 
 func copyU16(dst []uint16, s string) {
@@ -211,17 +222,17 @@ func newPlatform(app *App) Platform {
 	p.uiThread, _, _ = pGetCurrentThreadId.Call()
 	hInst, _, _ := pGetModuleHandleW.Call(0)
 
-	icoPath := filepath.Join(app.cacheDir, "athan.ico")
-	os.WriteFile(icoPath, iconICO, 0o600)
 	sm, _, _ := pGetSystemMetrics.Call(smCxSmIcon)
 	lg, _, _ := pGetSystemMetrics.Call(smCxIcon)
-	p.iconSmall, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(icoPath))), imageIcon, sm, sm, lrLoadFromFile)
-	p.iconLarge, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(icoPath))), imageIcon, lg*2, lg*2, lrLoadFromFile)
-	p.iconNormal = p.iconSmall
-	ramPath := filepath.Join(app.cacheDir, "athan-ramadan.ico")
-	if os.WriteFile(ramPath, iconRamadanICO, 0o600) == nil {
-		p.iconRamadan, _, _ = pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(ramPath))), imageIcon, sm, sm, lrLoadFromFile)
+	p.icons = map[bool][2]uintptr{}
+	for ramadan, ico := range map[bool][]byte{false: iconICO, true: iconRamadanICO} {
+		path := p.iconFile(ramadan)
+		os.WriteFile(path, ico, 0o600)
+		small, _, _ := pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(path))), imageIcon, sm, sm, lrLoadFromFile)
+		large, _, _ := pLoadImageW.Call(0, uintptr(unsafe.Pointer(u16(path))), imageIcon, lg*2, lg*2, lrLoadFromFile)
+		p.icons[ramadan] = [2]uintptr{small, large}
 	}
+	p.iconSmall, p.iconLarge = p.icons[false][0], p.icons[false][1]
 
 	cls := u16("AthanTrayWindow")
 	wc := wndClassEx{WndProc: wndProcCb, Instance: hInst, ClassName: cls, Icon: p.iconLarge, IconSm: p.iconSmall}
@@ -231,7 +242,22 @@ func newPlatform(app *App) Platform {
 	p.taskbarMsg, _, _ = pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(u16("TaskbarCreated"))))
 	p.tip = "Athan"
 	p.addIcon()
+	// Fenster einer früheren Sitzung (vor einem Update oder Neustart) hat keinen Zugang mehr: schließen
+	p.closeWindows()
+	for i := 0; i < 30 && len(p.windows()) > 0; i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
 	return p
+}
+
+func (p *winPlatform) closeWindows() {
+	for _, w := range p.windows() {
+		pPostMessageW.Call(w, wmClose, 0, 0)
+	}
+}
+
+func (p *winPlatform) iconFile(ramadan bool) string {
+	return filepath.Join(p.app.cacheDir, map[bool]string{true: "athan-ramadan.ico", false: "athan.ico"}[ramadan])
 }
 
 // Dunkle Kontextmenüs, wenn Windows im Dunkelmodus ist (uxtheme, Ordinal 135/136)
@@ -274,23 +300,25 @@ func (p *winPlatform) addIcon() {
 	}
 }
 
-// SetRamadan tauscht das Symbol im Infobereich (Laterne im Ramadan, sonst Achtstern)
+// SetRamadan tauscht das Symbol überall: Infobereich, Mitteilungen, Desktop- und Startmenü-Verknüpfung
+// (Laterne im Ramadan, sonst Achtstern). Fenster und Taskleiste folgen dem Symbol der Seite.
 func (p *winPlatform) SetRamadan(on bool) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if on == p.ramadan || p.iconRamadan == 0 {
-		return
+	changed := on != p.ramadan
+	links := changed || !p.linksSet
+	p.ramadan, p.linksSet = on, true
+	if changed && p.icons[on][0] != 0 {
+		p.iconSmall, p.iconLarge = p.icons[on][0], p.icons[on][1]
+		n := p.baseNID()
+		n.UFlags = nifIcon
+		n.HIcon = p.iconSmall
+		pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&n)))
+		log.Printf("Symbol: %s", map[bool]string{true: "Ramadan-Laterne", false: "Achtstern"}[on])
 	}
-	p.ramadan = on
-	p.iconSmall = p.iconNormal
-	if on {
-		p.iconSmall = p.iconRamadan
+	p.mu.Unlock()
+	if links {
+		go p.setShortcutIcons(on)
 	}
-	n := p.baseNID()
-	n.UFlags = nifIcon
-	n.HIcon = p.iconSmall
-	pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&n)))
-	log.Printf("Symbol: %s", map[bool]string{true: "Ramadan-Laterne", false: "Achtstern"}[on])
 }
 
 func (p *winPlatform) SetTooltip(s string) {
@@ -359,9 +387,9 @@ func mciStatus(cmd string) string {
 
 // Play spielt eine Datei ab from (Stille am Anfang überspringen); limit > 0 = nur bis dahin
 // („1 Vers“ / „2 Verse“, Zeit in der Aufnahme), mit sanftem Ausblenden.
-func (p *winPlatform) Play(file string, volume float64, from, limit time.Duration, done func()) error {
-	return p.onUI(func() error {
-		p.stopLocked()
+func (p *winPlatform) Play(file string, volume float64, from, limit time.Duration, done func(finished bool)) (length time.Duration, err error) {
+	err = p.onUI(func() error {
+		p.stopLocked(false)
 		if err := mci(fmt.Sprintf(`open "%s" type mpegvideo alias athan`, file), 0); err != nil {
 			// zweiter Versuch: Gerätetyp von Windows anhand der Dateiendung wählen lassen
 			if err2 := mci(fmt.Sprintf(`open "%s" alias athan`, file), 0); err2 != nil {
@@ -371,35 +399,40 @@ func (p *winPlatform) Play(file string, volume float64, from, limit time.Duratio
 		p.vol = int(math.Max(0, math.Min(1, volume)) * 1000)
 		mci(fmt.Sprintf("setaudio athan volume to %d", p.vol), 0)
 		mci("set athan time format milliseconds", 0)
-		total, terr := strconv.Atoi(strings.TrimSpace(mciStatus("status athan length")))
+		ms, terr := strconv.Atoi(strings.TrimSpace(mciStatus("status athan length")))
+		total := time.Duration(ms) * time.Millisecond
 		// Anfang nur überspringen, wenn die Länge bekannt ist und danach noch reichlich Aufnahme kommt
-		if from < 0 || terr != nil || total <= int(from.Milliseconds())+5000 {
+		if from < 0 || terr != nil || total <= from+5*time.Second {
 			from = 0
 		}
-		cmd := fmt.Sprintf("play athan from %d notify", from.Milliseconds())
-		if from == 0 {
-			cmd = "play athan notify"
+		// nur kürzen, wenn die Aufnahme länger ist (sonst meldet MCI „außerhalb des Bereichs“)
+		if terr != nil || total <= limit+300*time.Millisecond || limit <= from+time.Second {
+			limit = 0
+		}
+		cmd := "play athan"
+		if from > 0 || limit > 0 {
+			cmd += fmt.Sprintf(" from %d", from.Milliseconds())
 		}
 		if limit > 0 {
-			// nur kürzen, wenn die Aufnahme länger ist (sonst meldet MCI „außerhalb des Bereichs“)
-			if terr == nil && total > int(limit.Milliseconds())+300 && limit > from+time.Second {
-				cmd = fmt.Sprintf("play athan from %d to %d notify", from.Milliseconds(), limit.Milliseconds())
-			} else {
-				limit = 0
-			}
+			cmd += fmt.Sprintf(" to %d", limit.Milliseconds())
+			length = limit - from
+		} else if terr == nil {
+			length = total - from
 		}
 		p.playGen++
 		gen := p.playGen
+		p.playDev, _, _ = pMciGetDeviceIDW.Call(uintptr(unsafe.Pointer(u16("athan"))))
 		p.playDone, p.playing = done, true
-		if err := mci(cmd, p.hwnd); err != nil {
-			p.stopLocked()
+		if err := mci(cmd+" notify", p.hwnd); err != nil {
+			p.playDone = nil
+			p.stopLocked(false)
 			return err
 		}
-		if run := limit - from; limit > 0 && run > 1500*time.Millisecond {
+		if limit > 0 && length > 1500*time.Millisecond {
 			// letzte 1,2 s leiser werden lassen
 			for i := 1; i <= 12; i++ {
 				step := i
-				time.AfterFunc(run-1200*time.Millisecond+time.Duration(step)*100*time.Millisecond, func() {
+				time.AfterFunc(length-1200*time.Millisecond+time.Duration(step)*100*time.Millisecond, func() {
 					p.onUI(func() error {
 						if p.playing && p.playGen == gen {
 							mci(fmt.Sprintf("setaudio athan volume to %d", p.vol*(12-step)/12), 0)
@@ -411,6 +444,7 @@ func (p *winPlatform) Play(file string, volume float64, from, limit time.Duratio
 		}
 		return nil
 	})
+	return
 }
 
 // singleInstance: benannter Mutex pro Benutzer – nur eine Athan-Instanz meldet die Gebete.
@@ -436,51 +470,72 @@ func (p *winPlatform) SetVolume(volume float64) {
 	})
 }
 
-func (p *winPlatform) stopLocked() {
+// stopLocked beendet die Wiedergabe (nur auf dem Fenster-Thread aufrufen).
+func (p *winPlatform) stopLocked(finished bool) {
 	if p.playing {
 		mci("stop athan", 0)
 	}
 	mci("close athan", 0)
-	if p.playDone != nil {
-		d := p.playDone
+	p.playing, p.playDev = false, 0
+	if d := p.playDone; d != nil {
 		p.playDone = nil
-		go d()
+		go d(finished)
 	}
-	p.playing = false
 }
 
-func (p *winPlatform) Stop() { p.onUI(func() error { p.stopLocked(); return nil }) }
+func (p *winPlatform) Stop() { p.onUI(func() error { p.stopLocked(false); return nil }) }
 
-// OpenWindow öffnet die Oberfläche als eigenes App-Fenster (Edge/Chrome im App-Modus).
-func (p *winPlatform) OpenWindow(url string) {
-	if focusExisting() {
+// OpenWindow zeigt die Oberfläche als eigenes App-Fenster (Edge/Chrome im App-Modus) – immer nur eins: ein
+// Doppelklick auf das Symbol meldet sich mehrfach, und Edge braucht einen Moment, bis das Fenster zu sehen ist.
+func (p *winPlatform) OpenWindow(url string) { go p.openWindow(url) }
+
+func (p *winPlatform) openWindow(url string) {
+	if !p.opening.TryLock() {
+		return // öffnet sich gerade – es kommt gleich nach vorn
+	}
+	defer p.opening.Unlock()
+	if p.focusWindow() {
 		return
 	}
-	browser := ""
-	for _, rel := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
-		for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
-			c := filepath.Join(os.Getenv(env), rel)
-			if _, err := os.Stat(c); err == nil {
-				browser = c
-				break
-			}
-		}
-		if browser != "" {
-			break
-		}
+	if !p.launchWindow(url) {
+		p.OpenLink(url) // kein Edge und kein Chrome: Standard-Browser
+		time.Sleep(3 * time.Second)
+		return
 	}
-	if browser != "" {
-		w, h, x, y := windowBounds()
-		cmd := exec.Command(browser, "--app="+url, "--user-data-dir="+filepath.Join(p.app.cacheDir, "window"),
-			"--no-first-run", "--no-default-browser-check", "--disable-sync",
-			fmt.Sprintf("--window-size=%d,%d", w, h), fmt.Sprintf("--window-position=%d,%d", x, y),
-			"--autoplay-policy=no-user-gesture-required")
-		if err := cmd.Start(); err == nil {
-			go cmd.Wait()
+	log.Print("Fenster geöffnet")
+	for i := 0; i < 60; i++ { // warten, bis es da ist; so lange bleiben weitere Klicks ohne Wirkung
+		time.Sleep(250 * time.Millisecond)
+		if p.focusWindow() {
 			return
 		}
 	}
+}
+
+func (p *winPlatform) OpenLink(url string) {
 	pShellExecuteW.Call(0, uintptr(unsafe.Pointer(u16("open"))), uintptr(unsafe.Pointer(u16(url))), 0, 0, swShowNormal)
+}
+
+func (p *winPlatform) windowProfile() string { return filepath.Join(p.app.cacheDir, "window") }
+
+func (p *winPlatform) launchWindow(url string) bool {
+	for _, rel := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
+		for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
+			browser := filepath.Join(os.Getenv(env), rel)
+			if _, err := os.Stat(browser); err != nil {
+				continue
+			}
+			w, h, x, y := windowBounds()
+			cmd := exec.Command(browser, "--app="+url, "--user-data-dir="+p.windowProfile(),
+				"--no-first-run", "--no-default-browser-check", "--disable-sync",
+				fmt.Sprintf("--window-size=%d,%d", w, h), fmt.Sprintf("--window-position=%d,%d", x, y),
+				"--autoplay-policy=no-user-gesture-required")
+			if cmd.Start() == nil {
+				go cmd.Wait()
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type rect struct{ Left, Top, Right, Bottom int32 }
@@ -504,36 +559,81 @@ func windowBounds() (w, h, x, y int) {
 	return
 }
 
-var foundWnd uintptr
+var foundWnds []uintptr
 var enumCb = syscall.NewCallback(func(h, _ uintptr) uintptr {
 	if v, _, _ := pIsWindowVisible.Call(h); v == 0 {
 		return 1
 	}
 	cls := make([]uint16, 64)
 	pGetClassNameW.Call(h, uintptr(unsafe.Pointer(&cls[0])), 64)
-	if syscall.UTF16ToString(cls) != "Chrome_WidgetWin_1" {
-		return 1
-	}
-	t := make([]uint16, 256)
-	pGetWindowTextW.Call(h, uintptr(unsafe.Pointer(&t[0])), 256)
-	title := syscall.UTF16ToString(t)
-	if title == "Athan" || strings.HasSuffix(title, "– Athan") {
-		foundWnd = h
-		return 0
+	if syscall.UTF16ToString(cls) == "Chrome_WidgetWin_1" {
+		foundWnds = append(foundWnds, h)
 	}
 	return 1
 })
+var enumMu sync.Mutex
 
-func focusExisting() bool {
-	foundWnd = 0
+// windows: alle sichtbaren Athan-Fenster. Erkannt am Browser-Profil des Prozesses – so wird nie ein fremdes
+// Fenster getroffen (z. B. die Web-App oder ein Browser-Tab mit ähnlichem Titel).
+func (p *winPlatform) windows() []uintptr {
+	enumMu.Lock()
+	foundWnds = nil
 	pEnumWindows.Call(enumCb, 0)
-	if foundWnd == 0 {
+	all := foundWnds
+	enumMu.Unlock()
+	var mine []uintptr
+	profile := strings.ToLower(p.windowProfile())
+	for _, h := range all {
+		var pid uint32
+		pGetWindowThreadProcId.Call(h, uintptr(unsafe.Pointer(&pid)))
+		cmd := strings.ToLower(commandLine(pid))
+		if strings.Contains(cmd, profile) || (cmd == "" && isAthanTitle(h)) {
+			mine = append(mine, h)
+		}
+	}
+	return mine
+}
+
+// Ersatz, falls die Befehlszeile nicht lesbar ist: „Athan – Maghrib in 0:42“ (today.js setzt den Titel)
+func isAthanTitle(h uintptr) bool {
+	t := make([]uint16, 256)
+	pGetWindowTextW.Call(h, uintptr(unsafe.Pointer(&t[0])), 256)
+	title := syscall.UTF16ToString(t)
+	return title == "Athan" || strings.HasPrefix(title, "Athan – ")
+}
+
+// commandLine liefert die Befehlszeile eines Prozesses ("" = nicht lesbar).
+func commandLine(pid uint32) string {
+	const queryLimited, commandLineInfo = 0x1000, 60
+	h, err := syscall.OpenProcess(queryLimited, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer syscall.CloseHandle(h)
+	// Antwort: UNICODE_STRING { Length, MaximumLength uint16; Buffer *uint16 }, der Text folgt im selben Puffer
+	buf := make([]uint64, 8<<10)
+	start := uintptr(unsafe.Pointer(&buf[0]))
+	var n uint32
+	if r, _, _ := pNtQueryInfoProcess.Call(uintptr(h), commandLineInfo, start, uintptr(len(buf)*8), uintptr(unsafe.Pointer(&n))); r != 0 {
+		return ""
+	}
+	size, off := uintptr(buf[0]&0xffff), uintptr(buf[1])-start
+	if off%2 != 0 || off+size > uintptr(len(buf)*8) {
+		return ""
+	}
+	text := unsafe.Slice((*uint16)(unsafe.Pointer(&buf[0])), len(buf)*4)
+	return string(utf16.Decode(text[off/2 : (off+size)/2]))
+}
+
+func (p *winPlatform) focusWindow() bool {
+	w := p.windows()
+	if len(w) == 0 {
 		return false
 	}
-	if ic, _, _ := pIsIconic.Call(foundWnd); ic != 0 {
-		pShowWindow.Call(foundWnd, swRestore)
+	if ic, _, _ := pIsIconic.Call(w[0]); ic != 0 {
+		pShowWindow.Call(w[0], swRestore)
 	}
-	pSetForegroundWindow.Call(foundWnd)
+	pSetForegroundWindow.Call(w[0])
 	return true
 }
 
@@ -630,16 +730,14 @@ func (p *winPlatform) showMenu() {
 	pDestroyMenu.Call(m)
 	switch cmd {
 	case idOpen:
-		go p.OpenWindow(p.app.url())
+		p.OpenWindow(p.app.url())
 	case idStop:
-		p.stopLocked()
-		p.app.mu.Lock()
-		p.app.playing = nil
-		p.app.mu.Unlock()
+		p.app.stop()
 	case idAutostart:
 		p.SetAutostart(!p.Autostart())
 	case idQuit:
-		p.stopLocked()
+		p.app.stop()
+		p.closeWindows()
 		p.removeIcon()
 		pPostQuitMessage.Call(0)
 	}
@@ -654,8 +752,8 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 	switch {
 	case msg == wmTray:
 		switch lparam & 0xffff {
-		case wmLButtonUp, wmLButtonDblClk, ninBalloonClick:
-			go p.OpenWindow(p.app.url())
+		case wmLButtonUp, ninBalloonClick: // beim Doppelklick kommt „losgelassen“ zweimal – OpenWindow öffnet trotzdem nur eins
+			p.OpenWindow(p.app.url())
 		case wmRButtonUp, wmContextMenu:
 			p.showMenu()
 		}
@@ -670,9 +768,10 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case msg == mmMciNotify:
-		// 1 = fertig, 8 = Fehler; bei Abbruch (4) räumt stopLocked bereits auf
-		if wparam == 1 || wparam == 8 {
-			p.stopLocked()
+		// 1 = zu Ende gespielt, 8 = Fehler; bei Abbruch (4) hat stopLocked schon aufgeräumt. lparam = Gerät:
+		// eine verspätete Meldung der vorigen Wiedergabe beendet nicht die laufende
+		if (wparam == 1 || wparam == 8) && p.playing && lparam == p.playDev {
+			p.stopLocked(wparam == 1)
 		}
 		return 0
 	case p.taskbarMsg != 0 && msg == p.taskbarMsg:

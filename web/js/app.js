@@ -54,8 +54,12 @@ function applyUpdate(force = false) {
 }
 function watchUpdates() {
   if (plat.isDesktop || !navigator.serviceWorker) return;
-  let had = !!navigator.serviceWorker.controller; // beim allerersten Start gibt es nichts neu zu laden
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; applyUpdate(); } had = true; });
+  // nur neu laden, wenn diese Seite wirklich älter ist als das, was jetzt bereitliegt
+  const mine = $('meta[name="athan-build"]').content;
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    const build = await plat.workerBuild();
+    if (build && build !== mine) { fresh = true; applyUpdate(); }
+  });
   $('#updateBtn').onclick = () => applyUpdate(true);
   setInterval(() => { applyUpdate(); if (Date.now() - checkedAt > 3 * 3600000) lookForUpdate(); }, 10000);
 }

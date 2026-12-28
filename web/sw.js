@@ -1,8 +1,8 @@
 // Service Worker: Mitteilungen, Offline-Betrieb und Updates.
 // BUILD und SHELL schreibt scripts/build.mjs: BUILD ist die Prüfsumme über alle Dateien – jede Änderung ist eine
 // neue Version, und eine Version besteht immer aus genau zueinander passenden Dateien (nie halb alt, halb neu).
-const BUILD = 'd58766ad97';
-const SHELL = ["./","audio/dua-after-athan.mp3","config.json","css/app.css","icons/apple-touch-icon.png","icons/badge-96.png","icons/icon-192.png","icons/icon-ramadan.svg","icons/icon.svg","img/makkah.svg","js/app.js","js/astro.js","js/athan.js","js/audio.js","js/boot.js","js/export.js","js/hijri.js","js/iphone.js","js/month.js","js/palette.js","js/platform.js","js/praytimes.js","js/qibla.js","js/settings.js","js/sky.js","js/state.js","js/store.js","js/today.js","js/version.js","manifest.webmanifest","muezzins.json","widget/athan-widget.js"];
+const BUILD = '2d27382822';
+const SHELL = ["./","audio/dua-after-athan.mp3","config.json","css/app.css","icons/apple-touch-icon.png","icons/badge-96.png","icons/icon-192.png","icons/icon-ramadan-192.png","icons/icon-ramadan.svg","icons/icon.svg","img/makkah.svg","js/app.js","js/astro.js","js/athan.js","js/audio.js","js/boot.js","js/export.js","js/hijri.js","js/iphone.js","js/month.js","js/palette.js","js/platform.js","js/praytimes.js","js/qibla.js","js/settings.js","js/sky.js","js/state.js","js/store.js","js/today.js","js/version.js","manifest.webmanifest","muezzins.json","widget/athan-widget.js"];
 const CACHE = `athan-app-${BUILD}`;
 const KEEP = ['athan-audio', 'athan-state']; // gespeicherte Aufnahmen und Merker überstehen Updates
 
@@ -34,6 +34,9 @@ self.addEventListener('fetch', (e) => {
     return hit || fetch(r);
   })());
 });
+
+// Die App fragt, welche Version hier bereitliegt
+self.addEventListener('message', (e) => { if (e.data?.type === 'build') e.ports[0]?.postMessage(BUILD); });
 
 self.addEventListener('push', (e) => {
   let d = {};

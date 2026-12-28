@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"testing"
+	"time"
 )
 
 func TestMatchesJavaScript(t *testing.T) {
@@ -38,5 +39,124 @@ func TestMatchesJavaScript(t *testing.T) {
 func TestHijri(t *testing.T) {
 	if h := hijriArithmetic(2026, 2, 20); h.M != 9 || h.D != 3 || h.Y != 1447 {
 		t.Fatalf("hijri %+v", h)
+	}
+}
+
+// Ramadan beginnt und endet unter Windows am selben Tag wie in der App (Umm al-Qura).
+func TestRamadanMatchesJavaScript(t *testing.T) {
+	raw, err := os.ReadFile("testdata/ramadan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{}
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	for d := time.Date(2025, 6, 1, 23, 30, 0, 0, time.UTC); d.Year() < 2078; d = d.AddDate(0, 0, 1) {
+		if got := ramadanDay(d, 0); got != want[d.Format("2006-01-02")] {
+			t.Fatalf("%s: Tag %d, in der App %d", d.Format("2006-01-02"), got, want[d.Format("2006-01-02")])
+		}
+	}
+	first := time.Date(2027, 2, 8, 12, 0, 0, 0, time.UTC)
+	if ramadanDay(first, -1) != 0 || ramadanDay(first, 1) != 2 || ramadanDay(first.AddDate(0, 0, -1), 1) != 1 {
+		t.Fatal("Korrektur um einen Tag stimmt nicht")
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		latest, mine string
+		want         bool
+	}{{"1.11.0", "1.10.8", true}, {"1.10.8", "1.11.0", false}, {"1.11.0", "1.11.0", false}, {"2.0", "1.99.9", true}, {"", "1.0.0", false}} {
+		if isNewer(c.latest, c.mine) != c.want {
+			t.Errorf("isNewer(%q, %q)", c.latest, c.mine)
+		}
+	}
+	if (updateInfo{msi: "https://evil.example/Athan-Setup-9.msi"}).download() != releasePage {
+		t.Error("fremder Link wird geöffnet")
+	}
+}
+
+type fakePlatform struct {
+	Platform
+	done  func(bool)
+	files []string
+}
+
+func (f *fakePlatform) Play(file string, _ float64, _, _ time.Duration, done func(bool)) (time.Duration, error) {
+	f.files = append(f.files, file)
+	f.done = done
+	return time.Minute, nil
+}
+func (f *fakePlatform) Stop() { f.done(false) }
+
+// Nach dem Athan folgt die Dua – nicht nach dem Gong, nicht nach „Stoppen“, nicht doppelt.
+func TestDuaAfterAthan(t *testing.T) {
+	f := &fakePlatform{}
+	a := &App{voices: map[string]Voice{"v": {ID: "v"}, "mit": {ID: "mit", Dua: true}}, plat: f, cacheDir: t.TempDir()}
+	os.MkdirAll(a.cacheDir+"/audio", 0o700)
+	for _, id := range []string{"v", "mit"} {
+		os.WriteFile(a.cacheDir+"/audio/"+id+".mp3", []byte("ID3 Testaufnahme"), 0o600)
+	}
+	a.s.DuaAfter = true
+	at := time.Now()
+	kind := func() string {
+		if a.playing == nil {
+			return "-"
+		}
+		return a.playing.Kind
+	}
+	a.playVoice("v", "maghrib", at)
+	if kind() != "athan" || a.playing.Length != 60000 {
+		t.Fatalf("Athan läuft nicht: %s", kind())
+	}
+	f.done(true)
+	if kind() != "dua" || len(f.files) != 2 {
+		t.Fatalf("nach dem Athan: %s, %v", kind(), f.files)
+	}
+	f.done(true)
+	if kind() != "-" || len(f.files) != 2 {
+		t.Fatalf("nach der Dua: %s", kind())
+	}
+	a.playVoice("v", "isha", at)
+	a.stop()
+	if kind() != "-" || len(f.files) != 3 {
+		t.Fatalf("nach Stoppen: %s, %v", kind(), f.files)
+	}
+	a.playVoice("mit", "fajr", at)
+	f.done(true)
+	if kind() != "-" || len(f.files) != 4 {
+		t.Fatalf("Aufnahme mit eigener Dua: %s, %v", kind(), f.files)
+	}
+	a.s.AthanLength = "short"
+	a.playVoice("mit", "fajr", at) // gekürzt: die Dua am Ende fehlt, also folgt sie einzeln
+	old := f.done
+	f.done(true)
+	if kind() != "dua" {
+		t.Fatalf("gekürzte Aufnahme: %s", kind())
+	}
+	old(false) // verspätete Meldung der vorigen Wiedergabe ändert nichts
+	if kind() != "dua" {
+		t.Fatal("verspätete Meldung beendet die laufende Wiedergabe")
+	}
+	a.stop()
+	a.playVoice("chime", "asr", at)
+	f.done(true)
+	if kind() != "-" {
+		t.Fatalf("nach dem Gong: %s", kind())
+	}
+}
+
+func TestOldSettings(t *testing.T) {
+	a := &App{wake: make(chan struct{}, 1)}
+	if err := a.applySettings([]byte(`{"v":3,"duaAfterAthan":false,"voice":"madinah","volume":0.5}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !a.s.DuaAfter || a.s.V != 4 || a.s.Voice != "madinah" {
+		t.Fatalf("%+v", a.s)
+	}
+	a.applySettings([]byte(`{"v":4,"duaAfterAthan":false}`))
+	if a.s.DuaAfter {
+		t.Fatal("ausgeschaltete Dua bleibt nicht aus")
 	}
 }

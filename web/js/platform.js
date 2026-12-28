@@ -47,6 +47,16 @@ export async function checkForUpdate() {
   try { const reg = await registration(); if (!reg) return null; await reg.update(); return reg; } catch { return null; }
 }
 
+/** Version, die der aktive Service Worker bereithält (null = keine Antwort). */
+export function workerBuild() {
+  return new Promise((res) => {
+    const c = new MessageChannel();
+    c.port1.onmessage = (e) => res(e.data);
+    setTimeout(() => res(null), 3000);
+    try { navigator.serviceWorker.controller.postMessage({ type: 'build' }, [c.port2]); } catch { res(null); }
+  });
+}
+
 // Kleiner Speicher, den App und Service Worker teilen
 const STATE = 'athan-state';
 export async function shared(key, value) {
