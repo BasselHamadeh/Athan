@@ -418,6 +418,8 @@ const tests = {
     const want = ['3 Rak’a Gleich geht es los', '1. Rak’a von 3 Beginn', ...rakat(1, 'al-Kafirun', []), ...rakat(2, 'al-Ikhlas', ['Erstes Sitzen']), ...rakat(3, null, ['Letztes Sitzen', 'Schlussgruß'])];
     ok('Maghrib vollständig in der richtigen Reihenfolge', seen.join('|') === want.join('|'), seen.join('|') === want.join('|') ? `${seen.length} Schritte` : seen.find((x, i) => x !== want[i]));
     ok('Nach dem Schlussgruß ist Schluss: ein Satz, kein Ton', (await state()) === 'done' && (await a.sound()) === '-' && (await a.page.isVisible('#prFinish')) && (await a.page.locator('#prRakat .done').count()) === 3);
+    await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await a.page.keyboard.press('ArrowLeft');
+    ok('… auch, wenn man die App noch einmal hervorholt', (await state()) === 'done' && (await a.text('#prCount')) === 'Gebet beendet' && (await a.sound()) === '-');
     await a.run(6500); ok('… und von selbst zurück zur Startseite', (await state()) === '-' && a.page.url().endsWith('#heute'));
     await a.page.tap('.nav [data-tab="beten"]');
     // anhalten, zurück, abbrechen

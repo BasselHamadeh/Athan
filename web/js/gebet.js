@@ -151,7 +151,7 @@ async function begin(silent = false) {
 
 /** Stelle in der Aufnahme → Anzeige. Läuft bei sichtbarem Bildschirm mit jedem Bild, sonst mit „timeupdate“. */
 function follow() {
-  if (!track) return;
+  if (!track || el().dataset.state !== 'run') return;
   const t = player.time, c = track.cues;
   let i = Math.max(0, at);
   while (i < c.length - 1 && t >= c[i + 1].t) i++;
@@ -190,7 +190,7 @@ function controls() {
   el().classList.toggle('paused', p);
 }
 async function toggle(on = paused()) {
-  if (!track) return;
+  if (!track || el().dataset.state !== 'run') return;
   if (!on) { player.pause(); return; }
   try {
     if (held || player.current?.kind !== 'pray') { held = false; await player.play('pray', { kind: 'pray', volume: app.S.volume }); loop(); }
@@ -200,7 +200,7 @@ async function toggle(on = paused()) {
 }
 /** Schritt vor oder zurück (mitten im Schritt zuerst an seinen Anfang) */
 function jump(dir) {
-  if (!track || at < 0) return;
+  if (!track || at < 0 || el().dataset.state !== 'run') return;
   const { index } = cue(), first = (n) => track.cues.find((c) => c.step === n);
   const start = first(index), to = dir > 0 ? first(index + 1) : player.time - start.t > 2.5 ? start : first(index - 1) || start;
   if (!to) { finished(); return; }
