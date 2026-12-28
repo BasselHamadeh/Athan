@@ -182,8 +182,10 @@ func buildDatabase(ver string, exeSize int) *database {
 		[]any{"UpgradeCode", upgradeCode},
 		[]any{"ARPNOMODIFY", "1"},
 		[]any{"ARPCOMMENTS", desc + " – ohne Werbung"},
-		[]any{"SecureCustomProperties", "OLDERFOUND"},
+		[]any{"SecureCustomProperties", "OLDERFOUND;MSIRESTARTMANAGERCONTROL"},
 		[]any{"DISABLEADVTSHORTCUTS", "1"},
+		[]any{"REBOOT", "ReallySuppress"},
+		[]any{"REINSTALLMODE", "amus"}, // Programmdatei immer ersetzen – auch durch eine ältere Version (zurückwechseln)
 	)
 	d.add("Directory", []column{{"Directory", s(72).K()}, {"Directory_Parent", s(72).N()}, {"DefaultDir", l(255)}},
 		[]any{"TARGETDIR", nil, "SourceDir"},
@@ -227,10 +229,13 @@ func buildDatabase(ver string, exeSize int) *database {
 		[]any{"RegInstallDir", 1, `Software\Athan`, "InstallDir", "[INSTALLDIR]", "Shortcuts"},
 	)
 	d.add("Upgrade", []column{{"UpgradeCode", s(38).K()}, {"VersionMin", s(20).N().K()}, {"VersionMax", s(20).N().K()}, {"Language", s(255).N().K()}, {"Attributes", i4().K()}, {"Remove", s(255).N()}, {"ActionProperty", s(72)}},
-		[]any{upgradeCode, "0.0.0", ver, nil, 256 | 512, nil, "OLDERFOUND"},
+		[]any{upgradeCode, "0.0.0", nil, nil, 256, nil, "OLDERFOUND"}, // jede andere Version
 	)
 	d.add("CustomAction", []column{{"Action", s(72).K()}, {"Type", i2()}, {"Source", s(72).N()}, {"Target", s(255).N()}},
 		[]any{"LaunchAthan", 18 | 192, "AthanExe", "--installed"},
+		// Update, während Athan läuft: keine Rückfrage „Anwendungen schließen“. Die neue Version wird am Ende gestartet
+		// (--installed) und löst die laufende alte selbst ab. Beim Deinstallieren schließt Windows Athan.
+		[]any{"UpdateQuietly", 51, "MSIRESTARTMANAGERCONTROL", "Disable"},
 	)
 	seq := []column{{"Action", s(72).K()}, {"Condition", s(255).N()}, {"Sequence", i2().N()}}
 	d.add("InstallExecuteSequence", seq,
@@ -240,7 +245,6 @@ func buildDatabase(ver string, exeSize int) *database {
 		[]any{"FileCost", nil, 900},
 		[]any{"CostFinalize", nil, 1000},
 		[]any{"InstallValidate", nil, 1400},
-		[]any{"RemoveExistingProducts", nil, 1401},
 		[]any{"InstallInitialize", nil, 1500},
 		[]any{"ProcessComponents", nil, 1600},
 		[]any{"UnpublishFeatures", nil, 1800},
@@ -256,8 +260,12 @@ func buildDatabase(ver string, exeSize int) *database {
 		[]any{"PublishFeatures", nil, 6300},
 		[]any{"PublishProduct", nil, 6400},
 		[]any{"InstallFinalize", nil, 6600},
+		// Erst danach die alte Version abmelden: Programm, Verknüpfungen und Autostart haben dieselben Komponenten-IDs und
+		// bleiben. Vorher entfernt, fragt Windows nach, solange Athan läuft. Die IDs (comp-…) darum nie ändern.
+		[]any{"RemoveExistingProducts", nil, 6700},
 	)
 	d.add("InstallUISequence", seq,
+		[]any{"UpdateQuietly", "NOT REMOVE", 10},
 		[]any{"FindRelatedProducts", nil, 25},
 		[]any{"CostInitialize", nil, 800},
 		[]any{"FileCost", nil, 900},

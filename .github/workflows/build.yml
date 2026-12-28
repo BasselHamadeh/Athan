@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths: ['web/**', 'windows/**', 'widget/**', 'tools/**', 'installer/**', 'build.sh', '.github/workflows/build.yml']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Nur prüfen: update'
+        required: false
 
 permissions:
   contents: write
@@ -45,7 +49,12 @@ jobs:
       - name: Virtuelle Soundkarte (für den Wiedergabetest)
         uses: LABSN/sound-ci-helpers@v1
 
+      - name: Update über die laufende alte Version
+        shell: pwsh
+        run: ./tests/windows-update.ps1 -Version $env:VERSION
+
       - name: Windows-App echt testen (installieren, Gebet, Athan, Benachrichtigung, deinstallieren)
+        if: inputs.only != 'update'
         shell: pwsh
         run: ./tests/windows-smoke.ps1 -Version $env:VERSION
 

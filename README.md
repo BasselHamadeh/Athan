@@ -33,7 +33,7 @@ Die Aufnahmen kommen von islamweb.net (Ministerium für Awqaf, Katar), das sie f
 
 Deinstallieren: Einstellungen → Apps → Athan. Ohne Installation geht es auch: `Athan.exe` einfach starten.
 
-> Gibt es eine neue Version, meldet sich Athan auf der Seite „Heute“. Vor einem Update Athan über das Symbol im Infobereich beenden, dann die neue MSI ausführen – die alte Version wird automatisch ersetzt.
+> Gibt es eine neue Version, meldet sich Athan auf der Seite „Heute“. Einfach die neue MSI doppelklicken: Sie löst die laufende Version ohne Rückfrage ab, Einstellungen bleiben erhalten. Zurück zu einer älteren Version geht genauso.
 
 Im Ramadan (nach dem Kalender von Mekka, Umm al-Qura) wechseln Farben und Symbol von selbst zur Laterne: Fenster, Infobereich, Benachrichtigungen, Desktop- und Startmenü-Verknüpfung. Danach geht alles automatisch zurück.
 

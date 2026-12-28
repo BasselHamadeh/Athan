@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import worker, { Ledger } from '../cloudflare/worker.js';
 import { localEnv, assets } from '../server/local.mjs';
-import { computeDay } from '../web/js/praytimes.js';
+import { computeDay, upcomingEvents } from '../web/js/praytimes.js';
 import { phoneKeys } from './tools.mjs';
 
 const require = createRequire(process.env.PLAYWRIGHT_DIR ? path.join(process.env.PLAYWRIGHT_DIR, 'x.js') : import.meta.url);
@@ -113,6 +113,10 @@ async function open({ phone = 'iphone', at, settings = {}, view = 'heute', perm 
 }
 const day = (y, m, d) => computeDay({ y, m, d }, place, { method: 'MWL' });
 const t = day(2026, 12, 28), MIN = 60000;
+// Uhr für Prüfungen mit dem Server: jetzt, aber nie um eine Gebetszeit herum – sonst liegt der Athan-Bildschirm über den Knöpfen
+const shift = (() => { for (let s = 0; ; s += 5 * MIN) { const x = Date.now() + s; if (!upcomingEvents(place, { method: 'MWL' }, x - 3 * MIN, 1).some((e) => e.at < x + 5 * MIN)) return s; } })();
+const now = () => Date.now() + shift;
+object.clock = now;
 
 // ---------------- Prüfungen ----------------
 const tests = {
@@ -205,7 +209,7 @@ const tests = {
     await a.done('Alte Einstellungen');
   },
   async 'Mitteilungen'() {
-    const a = await open({ at: Date.now(), view: 'einstellungen', perm: 'default' });
+    const a = await open({ at: now(), view: 'einstellungen', perm: 'default' });
     ok('Noch nicht erlaubt: Knopf da', (await a.text('#nsTitle')) === 'Noch nicht erlaubt' && (await a.page.isVisible('#notifyEnable')));
     await a.page.tap('#notifyEnable'); await sleep(500);
     ok('Erlaubt: aktiv, nächste Mitteilung steht da', (await a.text('#nsTitle')).startsWith('Aktiv') && /^Nächste: \S+, (heute|morgen) um \d\d:\d\d/.test(await a.text('#nsText')), await a.text('#nsText'));
@@ -223,7 +227,7 @@ const tests = {
     await a.page.evaluate(async () => { const m = await import('/js/settings.js'); await m.syncNow(); });
     ok('Erloschenes Abo: automatisch erneuert', mine()?.subscription.endpoint.endsWith('-2') && (await a.text('#nsTitle')).startsWith('Aktiv'));
     await a.done('Mitteilungen');
-    const s = await open({ at: Date.now(), view: 'einstellungen', perm: 'default', standalone: false });
+    const s = await open({ at: now(), view: 'einstellungen', perm: 'default', standalone: false });
     ok('Safari ohne Installation: Anleitung', (await s.text('#nsTitle')).includes('Home-Bildschirm'));
     await s.done('Safari');
   },
@@ -266,8 +270,8 @@ const tests = {
     await a.done('Stimme');
   },
   async 'iPhone mit Bark'() {
-    const now = Date.now(), key = 'Ui4Fq9Lm2Zx8Vb4Np6Tr1Y';
-    const a = await open({ at: now, view: 'einstellungen' });
+    const key = 'Ui4Fq9Lm2Zx8Vb4Np6Tr1Y';
+    const a = await open({ at: now(), view: 'einstellungen' });
     await a.page.fill('#barkKey', `https://api.day.app/${key}/Text`);
     await a.page.tap('#barkSave'); await sleep(700);
     ok('Verbunden', (await a.text('#bsTitle')) === 'Bark ist verbunden' && (await a.page.isVisible('#barkActions')) && !(await a.page.isVisible('#barkKey')));
@@ -277,7 +281,7 @@ const tests = {
     await a.page.tap('#barkDua'); await a.run(800); await sleep(300);
     ok('… eingeschaltet, beim Server angekommen', (await a.page.isChecked('#barkDua')) && object.all().find((s) => s.settings.bark?.key === key)?.settings.bark.dua === true);
     // zweites Handy mit demselben Schlüssel
-    const b = await open({ at: now, view: 'einstellungen' });
+    const b = await open({ at: now(), view: 'einstellungen' });
     await b.page.fill('#barkKey', key); await b.page.tap('#barkSave'); await sleep(700);
     ok('Zweites Handy: Nachfrage statt stiller Übernahme', (await b.text('#bsTitle')).includes('gehört schon') && (await b.page.isVisible('#barkTakeover')));
     await b.page.tap('#barkTakeover'); await sleep(700);

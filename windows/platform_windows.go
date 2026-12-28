@@ -45,6 +45,8 @@ var (
 	pAppendMenuW            = user32.NewProc("AppendMenuW")
 	pTrackPopupMenu         = user32.NewProc("TrackPopupMenu")
 	pSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
+	pGetForegroundWindow    = user32.NewProc("GetForegroundWindow")
+	pSetWindowPos           = user32.NewProc("SetWindowPos")
 	pGetCursorPos           = user32.NewProc("GetCursorPos")
 	pDestroyMenu            = user32.NewProc("DestroyMenu")
 	pSetMenuDefaultItem     = user32.NewProc("SetMenuDefaultItem")
@@ -120,6 +122,7 @@ const (
 	lrLoadFromFile  = 0x0010
 	smCxIcon        = 11
 	smCxSmIcon      = 49
+	swpQuiet        = 0x0001 | 0x0002 | 0x0010 | 0x4000 // Größe, Lage und Fokus bleiben; nicht darauf warten
 	swRestore       = 9
 	swShowNormal    = 1
 	idOpen          = 1
@@ -529,16 +532,30 @@ func (p *winPlatform) openWindow(url string) {
 	if p.focusWindow() {
 		return
 	}
-	if !p.launchWindow(url) {
-		p.OpenLink(url) // kein Edge und kein Chrome: Standard-Browser
-		time.Sleep(3 * time.Second)
-		return
-	}
-	log.Print("Fenster geöffnet")
-	for i := 0; i < 60; i++ { // warten, bis es da ist; so lange bleiben weitere Klicks ohne Wirkung
-		time.Sleep(250 * time.Millisecond)
-		if p.focusWindow() {
+	for try := 0; try < 3; try++ {
+		gone := p.launchWindow(url)
+		if gone == nil {
+			p.OpenLink(url) // kein Edge und kein Chrome: Standard-Browser
+			time.Sleep(3 * time.Second)
 			return
+		}
+		log.Print("Fenster geöffnet")
+		// Warten, bis es da ist; so lange bleiben weitere Klicks ohne Wirkung. Beendet sich der Browser, ohne dass eins
+		// erscheint (er gab den Auftrag an einen weiter, der sich gerade schließt – z. B. bei einem Update): noch einmal.
+		idle := 0
+		for i := 0; i < 60 && idle < 10; i++ {
+			time.Sleep(250 * time.Millisecond)
+			if p.focusWindow() {
+				return
+			}
+			select {
+			case <-gone:
+				idle++
+			default:
+			}
+		}
+		if idle < 10 {
+			return // der Browser läuft und braucht nur länger
 		}
 	}
 }
@@ -549,7 +566,8 @@ func (p *winPlatform) OpenLink(url string) {
 
 func (p *winPlatform) windowProfile() string { return filepath.Join(p.app.cacheDir, "window") }
 
-func (p *winPlatform) launchWindow(url string) bool {
+// launchWindow startet den Browser. Der Kanal schließt sich, wenn sich der gestartete Prozess beendet (nil = kein Browser da).
+func (p *winPlatform) launchWindow(url string) <-chan struct{} {
 	for _, rel := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
 		for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LocalAppData"} {
 			browser := filepath.Join(os.Getenv(env), rel)
@@ -562,12 +580,13 @@ func (p *winPlatform) launchWindow(url string) bool {
 				fmt.Sprintf("--window-size=%d,%d", w, h), fmt.Sprintf("--window-position=%d,%d", x, y),
 				"--autoplay-policy=no-user-gesture-required")
 			if cmd.Start() == nil {
-				go cmd.Wait()
-				return true
+				gone := make(chan struct{})
+				go func() { cmd.Wait(); close(gone) }()
+				return gone
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 type rect struct{ Left, Top, Right, Bottom int32 }
@@ -666,6 +685,13 @@ func (p *winPlatform) focusWindow() bool {
 		pShowWindow.Call(w[0], swRestore)
 	}
 	pSetForegroundWindow.Call(w[0])
+	// Zum Athan und nach einem Update öffnet es niemand von Hand – dann gibt Windows ihm den Fokus nicht, und es läge
+	// hinter allem anderen. Nach vorn holen geht auch ohne Fokus (kurz „immer im Vordergrund“ und zurück).
+	if fg, _, _ := pGetForegroundWindow.Call(); fg != w[0] {
+		for _, z := range []uintptr{^uintptr(0), ^uintptr(1)} { // HWND_TOPMOST, HWND_NOTOPMOST
+			pSetWindowPos.Call(w[0], z, 0, 0, 0, 0, swpQuiet)
+		}
+	}
 	return true
 }
 
