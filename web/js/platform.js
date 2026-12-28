@@ -170,9 +170,9 @@ async function doSync(settings, { takeover = false } = {}) {
     if (cur && (cur.length !== key.length || cur.some((v, i) => v !== key[i]))) { await sub.unsubscribe().catch(() => {}); sub = null; }
   }
   sub ||= await subscribe();
-  const { location, calc, modes, pre, clock, hijriAdj, sound, volume } = settings;
+  const { lang, location, calc, modes, pre, clock, hijriAdj, sound, volume } = settings;
   const bark = settings.bark?.key ? settings.bark : null; // iPhone: Athan-Ton über Bark
-  const body = { device: deviceId(), widget: widgetToken(), settings: { location, calc, modes, pre, clock, hijriAdj, sound, volume, bark }, ...(takeover ? { takeover: true } : {}) };
+  const body = { device: deviceId(), widget: widgetToken(), settings: { lang, location, calc, modes, pre, clock, hijriAdj, sound, volume, bark }, ...(takeover ? { takeover: true } : {}) };
   let r = await postJSON('api/subscribe', { subscription: sub.toJSON(), ...body });
   if (r.status === 409) {
     // Der Push-Dienst kennt dieses Abo nicht mehr: ein neues holen – sonst käme nie wieder etwas an

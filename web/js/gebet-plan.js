@@ -68,8 +68,6 @@ export const FATIHA = [
 /** Suren mit einem Vers, bei dem man sich auch im Gebet einmal niederwirft (Sadschdat at-Tilawa): Sure → Vers */
 export const SAJDA = { 84: 21, 96: 19 };
 
-const NAMES = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
-export const NUM = { 2: 'zwei', 3: 'drei', 4: 'vier' };
 const nr = (s, a) => String(s).padStart(3, '0') + String(a).padStart(3, '0');
 /** Koranstelle mit Text und Rezitation: { verse: '112001', ar, no } */
 const verses = (sura) => sura.verse.map((ar, i) => ({ verse: nr(sura.s, sura.a + i), ar, no: sura.a + i }));
@@ -82,25 +80,25 @@ const verses = (sura) => sura.verse.map((ar, i) => ({ verse: nr(sura.s, sura.a +
  */
 export function buildPrayer({ prayer, fatiha, suras, athan = false }) {
   const { rakat } = PRAYER[prayer], out = [];
-  const step = (r, pose, title, ar, items) => out.push({ rakat: r, pose, title, ar, items: items.flat() });
+  const step = (r, pose, title, ar, items, sura = false) => out.push({ rakat: r, pose, title, ar, sura, items: items.flat() });
   const takbir = (move, hint) => ({ ...SAY.takbir, move, hint });
   const times = (x, of) => Array.from({ length: of }, (_, i) => ({ ...x, n: i + 1, of }));
   const sitting = [{ ...takbir(1, 'Aufsetzen. Beim Bekenntnis den rechten Zeigefinger heben.'), pose: 'jalsa' }, ...SAY.tashahhud.map((x, i) => (i < 4 ? { ...x, pose: 'jalsa' } : x))];
 
   if (athan) step(0, 'stand', 'Athan', 'الأذان', [{ athan: true, ar: 'اللَّهُ أَكْبَرُ، اللَّهُ أَكْبَرُ', tr: 'Allahu akbar, Allahu akbar', de: 'Der Ruf zum Gebet' }]);
-  step(0, 'stand', 'Gleich geht es los', '', [{ wait: athan ? 1.5 : 3, ar: '', tr: 'Stell dich in Richtung Qibla.', de: `${NAMES[prayer]}, ${NUM[rakat]} Rak’a, für Allah.` }]);
+  step(0, 'stand', 'Gleich geht es los', '', [{ wait: athan ? 1.5 : 3, ar: '', tr: 'Stell dich in Richtung Qibla.', de: '{name}, {r} Rak’a, für Allah.' }]);
 
   for (let r = 1; r <= rakat; r++) {
     if (r === 1) step(1, 'takbir', 'Beginn', 'تكبيرة الإحرام', [takbir(0.7, 'Hände bis zu den Ohren oder Schultern heben.')]);
     const open = verses(fatiha).map((v, i) => ({ ...v, tr: FATIHA[i][0], de: FATIHA[i][1] }));
-    step(r, 'qiyam', 'al-Fatiha', fatiha.ar, [...(r > 1 ? [takbir(1.5, 'Aufstehen, Hände wieder übereinanderlegen.')] : []), open, SAY.amin]);
+    step(r, 'qiyam', 'al-Fatiha', fatiha.ar, [...(r > 1 ? [takbir(1.5, 'Aufstehen, Hände wieder übereinanderlegen.')] : []), open, SAY.amin], true);
     if (r <= 2) {
       const s = suras[r - 1], basmala = { verse: '001001', ar: fatiha.verse[0], no: 0 };
       const list = [...(s.basmala ? [basmala] : []), ...verses(s)], cut = list.findIndex((v) => v.no && v.no === SAJDA[s.s]) + 1;
-      step(r, 'qiyam', s.name, s.ar, cut ? list.slice(0, cut) : list);
+      step(r, 'qiyam', s.name, s.ar, cut ? list.slice(0, cut) : list, true);
       if (cut) {
         step(r, 'sujud', 'Niederwerfung zum Vers', 'سجدة التلاوة', [takbir(1.3, 'Nach diesem Vers wirft man sich einmal nieder.'), times(SAY.sujud, 3)]);
-        step(r, 'qiyam', cut < list.length ? s.name : 'Wieder stehen', s.ar, [takbir(1.5, 'Wieder aufstehen.'), list.slice(cut)]);
+        step(r, 'qiyam', cut < list.length ? s.name : 'Wieder stehen', s.ar, [takbir(1.5, 'Wieder aufstehen.'), list.slice(cut)], cut < list.length);
       }
     }
     step(r, 'ruku', 'Verbeugung', 'الركوع', [takbir(0.8, 'Verbeugen: Hände auf die Knie, Rücken gerade.'), times(SAY.ruku, 3)]);

@@ -73,10 +73,17 @@ for (const c of cases) {
 {
   const now = berlin(2027, 2, 20, 17, 0);
   const tx = texts((await run(code, { family: 'large', now, cfg })).widget, now);
-  ok('Ramadan: Tag und Iftar-Zeit', tx.some((x) => /^Ramadan · Tag \d+$/.test(x)) && tx.some((x) => x.startsWith('Imsak ') && x.includes('Iftar')), tx.slice(0, 8).join(' | '));
+  ok('Ramadan: Tag und Iftar-Zeit', tx.some((x) => /^Ramadan, Tag \d+$/.test(x)) && tx.some((x) => x.startsWith('Imsak ') && x.includes('Iftar')), tx.slice(0, 8).join(' | '));
   ok('Ramadan: „Iftar“ groß, „Fastenbrechen“ als Hinweis', tx.includes('Iftar') && tx.includes('Fastenbrechen'));
   const tm = texts((await run(code, { family: 'medium', now, cfg })).widget, now);
   ok('Ramadan mittel: „Iftar“ nur einmal', tm.filter((x) => x === 'Iftar').length === 1, tm.slice(0, 6).join(' '));
+}
+// Sprache wie in der App
+{
+  const now = berlin(2027, 2, 20, 17, 0), all = async (lang) => { const out = []; for (const family of ['small', 'medium', 'large', 'accessoryRectangular', 'accessoryInline']) out.push(...texts((await run(code, { family, now, cfg: { ...cfg, lang } })).widget, now)); return out.filter((x) => x !== cfg.name); };
+  const en = await all('en'), ar = await all('ar');
+  ok('Englisch: alles übersetzt', en.includes('Sunrise') && en.includes('Ramadan, day 13') && en.includes('Breaking the fast') && !en.some((x) => /Tag|Fasten|Shuruq|[äöü]/.test(x)), en.filter((x) => /Tag|Fasten|Shuruq|[äöü]/.test(x)).join(' | '));
+  ok('Arabisch: nur arabisch, Namen nicht doppelt', ar.includes('الإفطار') && ar.includes('13 رمضان') && !ar.some((x) => /[A-Za-z]{2}/.test(x)), ar.filter((x) => /[A-Za-z]{2}/.test(x)).join(' | '));
 }
 // Nacht: Sterne und Mond im Bild; Tag: keine Sterne
 {

@@ -1,14 +1,14 @@
 // Ansicht „Beten“ und der Gebets-Bildschirm: Gebet und Suren wählen, beginnen – danach läuft alles von selbst bis zum Schlussgruß.
 // Alles, was auf dem Bildschirm steht, folgt aus der Stelle in der fertigen Aufnahme (gebet-ton.js).
 import { computeDay, zonedParts, PRAYERS } from './praytimes.js';
-import { PRAYER, PRAYERS5, NUM, SAJDA, buildPrayer, duePrayer, estimate, mixSuras } from './gebet-plan.js';
+import { PRAYER, PRAYERS5, SAJDA, buildPrayer, duePrayer, estimate, mixSuras } from './gebet-plan.js';
 import { prepare, compose, verseUrl } from './gebet-ton.js';
 import { Figure } from './figur.js';
 import { windowFrame } from './fenster.js';
 import { player, extra, athanData, stopAll } from './athan.js';
 import { renderQiblaCard } from './qibla.js';
 import * as plat from './platform.js';
-import { $, $$, app, INFO, esc, setHTML, setText, tz, fmtTime, isFriday, isRamadanDay, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
+import { $, $$, app, t as tx, AR, LOCALE, INFO, esc, setHTML, setText, tz, fmtTime, isFriday, isRamadanDay, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
 
 // ---------------- Daten ----------------
 let quran = null;
@@ -32,6 +32,8 @@ function dayTimes(now) {
   for (const k of PRAYERS) if (t[k] <= now) current = k;
   return { t, date, current };
 }
+/** Name der Sure in der gewählten Sprache */
+const nameOf = (s) => (AR ? s.ar : s.name);
 /** Das gewählte Gebet, sonst das gerade fällige (ohne Ort: Dhuhr) */
 const prayerNow = (day) => picked || duePrayer(day ? day.current : 'sunrise');
 const SAMPLE = '103'; // mittlere kurze Sure, zum Schätzen bei „Abwechselnd“
@@ -51,25 +53,25 @@ function athanPart() {
 }
 
 export function renderPray() {
-  if (!quran) { loadQuran().then(renderPray).catch(() => toast('Gerade nicht erreichbar')); return; }
+  if (!quran) { loadQuran().then(renderPray).catch(() => toast(tx('Gerade nicht erreichbar'))); return; }
   const now = Date.now(), day = dayTimes(now), p = prayerNow(day), c = conf(), { rakat } = PRAYER[p], ramadan = isRamadanDay(now);
   setHTML($('#prayPick'), PRAYERS5.map((k) => `<label class="win">${windowFrame(k, 'p', ramadan)}<input type="radio" name="pray" value="${k}"><span class="w-text"><span class="w-name">${INFO[k].name}</span></span></label>`).join(''));
   for (const r of $$('input[name="pray"]')) { r.checked = r.value === p; r.parentElement.classList.toggle('on', r.checked); }
   setText($('#prayName'), INFO[p].name); setText($('#prayAr'), INFO[p].ar);
-  setText($('#prayInfo'), `${NUM[rakat].replace(/^./, (x) => x.toUpperCase())} Rak’a, etwa ${estimate(stepsFor(p, c.suras.map((id) => (id === 'mix' ? SAMPLE : id)), c.athan), c.repeat)} Minuten`);
+  setText($('#prayInfo'), tx('{r} Rak’a, etwa {n} Minuten', { r: rakat, n: estimate(stepsFor(p, c.suras.map((id) => (id === 'mix' ? SAMPLE : id)), c.athan), c.repeat) }));
   let hint = '';
-  if (day && p !== day.current && !(p === 'isha' && !day.current)) hint = day.t[p] > now ? `${INFO[p].name} beginnt erst um ${fmtTime(day.t[p])}.` : `Die Zeit für ${INFO[p].name} ist vorbei – du holst es nach.`;
-  else if (p === 'dhuhr' && day && isFriday(day.date)) hint = 'Freitag: In der Moschee ersetzt das Freitagsgebet das Dhuhr. Allein betest du vier Rak’a.';
+  if (day && p !== day.current && !(p === 'isha' && !day.current)) hint = tx(day.t[p] > now ? '{name} beginnt erst um {time}.' : 'Die Zeit für {name} ist vorbei – du holst es nach.', { name: INFO[p].name, time: fmtTime(day.t[p]) });
+  else if (p === 'dhuhr' && day && isFriday(day.date)) hint = tx('Freitag: In der Moschee ersetzt das Freitagsgebet das Dhuhr. Allein betest du vier Rak’a.');
   $('#prayHint').hidden = !hint; setText($('#prayHint'), hint);
   setHTML($('#suraDuo'), c.suras.map((id, i) => {
-    const s = id === 'mix' ? { name: 'Abwechselnd', de: 'jedes Mal eine andere', ar: 'سُورَة' } : sura(id);
-    return `<button class="sura-tile" type="button" data-rakat="${i}" aria-haspopup="dialog" aria-label="${i + 1}. Rak’a: ${esc(s.name)}, ${esc(s.de)}. Andere Sure wählen"><small>${i + 1}. Rak’a</small><i lang="ar">${s.ar}</i><b>${esc(s.name)}</b><span>${esc(s.de)}</span><em>Ändern</em></button>`;
+    const s = id === 'mix' ? { name: tx('Abwechselnd'), de: 'jedes Mal eine andere', ar: tx('Abwechselnd') } : sura(id), n = tx('{n}. Rak’a', { n: i + 1 });
+    return `<button class="sura-tile" type="button" data-rakat="${i}" aria-haspopup="dialog" aria-label="${esc(tx('{rakat}: {sura}. Andere Sure wählen', { rakat: n, sura: nameOf(s) }))}"><small>${n}</small><i lang="ar">${AR || id !== 'mix' ? s.ar : 'سُورَة'}</i>${AR ? '' : `<b>${esc(s.name)}</b><span>${esc(tx(s.de))}</span>`}<em>${tx('Ändern')}</em></button>`;
   }).join(''));
-  setText($('#prayRest'), rakat > 2 ? `Vor jeder Sure kommt al-Fatiha, in der ${rakat === 3 ? '3.' : '3. und 4.'} Rak’a nur al-Fatiha.` : 'Vor jeder Sure kommt al-Fatiha.');
+  setText($('#prayRest'), tx(rakat === 3 ? 'Vor jeder Sure kommt al-Fatiha, in der 3. Rak’a nur al-Fatiha.' : rakat > 3 ? 'Vor jeder Sure kommt al-Fatiha, in der 3. und 4. Rak’a nur al-Fatiha.' : 'Vor jeder Sure kommt al-Fatiha.'));
   const [a, b] = c.suras.map((id) => (id === 'mix' ? null : sura(id)));
   $('#orderHint').hidden = !(a && b && (a.s > b.s || (a.s === b.s && a.a > b.a)));
-  setText($('#prayStart span'), `${INFO[p].name} beten`);
-  setHTML($('#prayReciter'), quran.reciters.map((r) => `<option value="${r.id}">${esc(r.name)}</option>`).join(''));
+  setText($('#prayStart span'), tx('{name} beten', INFO[p]));
+  setHTML($('#prayReciter'), quran.reciters.map((r) => `<option value="${r.id}">${esc(tx(r.name))}</option>`).join(''));
   $('#prayReciter').value = c.reciter; $('#prayAthan').checked = c.athan; $('#prayRepeat').checked = c.repeat;
   $('#prayError').hidden = true;
   renderQiblaCard(now);
@@ -86,13 +88,13 @@ function warm() {
 // ---------------- Sure wählen ----------------
 const GROUPS = [['short', 'Kurz', (s) => s.s >= 93], ['long', 'Länger', (s) => s.s >= 78 && s.s < 93], ['special', 'Besondere Verse', (s) => /\D/.test(s.id)]];
 let side = 0, group = 'short';
-const length = (sec) => (sec < 58 ? `${Math.round(sec / 5) * 5} s` : `${(Math.round(sec / 30) / 2).toLocaleString('de-DE')} min`);
+const length = (sec) => (sec < 58 ? tx('{n} Sek.', { n: Math.round(sec / 5) * 5 }) : tx('{n} min', { n: (Math.round(sec / 30) / 2).toLocaleString(LOCALE) }));
 function renderSuras() {
   const chosen = conf().suras[side], list = quran.suras.filter((s) => s.id !== '1' && GROUPS.find((g) => g[0] === group)[2](s)), playing = player?.current?.id === 'sura' ? heard.id : '';
-  setHTML($('#suraGroups'), GROUPS.map(([id, name]) => `<button class="chip" type="button" data-group="${id}" aria-pressed="${id === group}">${name}</button>`).join(''));
+  setHTML($('#suraGroups'), GROUPS.map(([id, name]) => `<button class="chip" type="button" data-group="${id}" aria-pressed="${id === group}">${tx(name)}</button>`).join(''));
   const row = (id, name, small, ar, play) => `<div class="voice"><label class="mx"><input type="radio" name="sura" id="s-${id}" value="${id}"${id === chosen ? ' checked' : ''}><i></i></label>
-    <label class="voice-text sura-text" for="s-${id}"><span><b>${esc(name)}</b><small>${esc(small)}</small></span><i lang="ar">${ar}</i></label>${play ? `<button class="icon-btn play${playing === id ? ' playing' : ''}" type="button" data-hear="${id}" aria-label="${esc(name)} ${playing === id ? 'stoppen' : 'anhören'}"><svg><use href="#${playing === id ? 'i-stop' : 'i-play'}"/></svg></button>` : ''}</div>`;
-  setHTML($('#suras'), (group === 'short' ? row('mix', 'Abwechselnd', 'Jedes Mal eine andere kurze Sure', '', false) : '') + list.map((s) => row(s.id, s.name, `${s.de}, ${length(s.sec)}${SAJDA[s.s] ? ', mit Niederwerfung' : ''}`, s.ar, true)).join(''));
+    <label class="voice-text sura-text" for="s-${id}"><span><b>${esc(name)}</b><small>${esc(small)}</small></span>${AR ? '' : `<i lang="ar">${ar}</i>`}</label>${play ? `<button class="icon-btn play${playing === id ? ' playing' : ''}" type="button" data-hear="${id}" aria-label="${esc(tx(playing === id ? '{name} stoppen' : '{name} anhören', { name }))}"><svg><use href="#${playing === id ? 'i-stop' : 'i-play'}"/></svg></button>` : ''}</div>`;
+  setHTML($('#suras'), (group === 'short' ? row('mix', tx('Abwechselnd'), tx('Jedes Mal eine andere kurze Sure'), '', false) : '') + list.map((s) => row(s.id, nameOf(s), [AR ? '' : tx(s.de), length(s.sec), SAJDA[s.s] && tx('mit Niederwerfung')].filter(Boolean).join(AR ? '، ' : ', '), s.ar, true)).join(''));
 }
 // Hörprobe: Vers für Vers
 const heard = { id: '', i: 0 };
@@ -103,7 +105,7 @@ async function hear(id) {
   playHeard();
 }
 async function playHeard() {
-  try { if (!(await player.play('sura', { volume: app.S.volume })) && !player.playing) toast('Gerade nicht erreichbar. Prüfe die Internetverbindung.'); } catch { toast('Tippe noch einmal, um abzuspielen'); }
+  try { if (!(await player.play('sura', { volume: app.S.volume })) && !player.playing) toast(tx('Gerade nicht erreichbar. Prüfe die Internetverbindung.')); } catch { toast(tx('Tippe noch einmal, um abzuspielen')); }
 }
 extra.sura = () => {
   const s = sura(heard.id), id = `${String(s.s).padStart(3, '0')}${String(s.a + heard.i).padStart(3, '0')}`;
@@ -114,6 +116,9 @@ extra.sura = () => {
 let track = null, at = -1, figure = null, raf = 0, prayer = '', lock = null, held = false, doneTimer = 0;
 const el = () => $('#prayer');
 const cue = (i = at) => { const c = track.cues[i], step = track.steps[c.step]; return { ...c, step, index: c.step, item: step.items[c.item] }; };
+
+/** Überschrift eines Schritts: Suren tragen ihren Namen, alles andere wird übersetzt */
+const titleOf = (step) => (step.sura ? (AR ? step.ar : step.title) : tx(step.title));
 
 let turn = 0; // jeder Beginn hat seine Nummer: was zu einem abgebrochenen gehört, wird verworfen
 async function begin(silent = false) {
@@ -169,24 +174,26 @@ function show(i) {
   at = i;
   const { step, item, index } = cue(), R = PRAYER[prayer].rakat, long = (item.ar || '').replace(/[\u064b-\u0652\u0670]/g, '').length;
   figure.go(item.pose || step.pose, jump ? 450 : 900 + (item.move || 0.4) * 900);
-  setText($('#prStep'), step.title); setText($('#prStepAr'), step.ar);
-  setText($('#prAr'), item.ar || ''); setText($('#prTr'), item.tr || ''); setText($('#prDe'), item.hint || item.de || '');
+  setText($('#prStep'), titleOf(step)); setText($('#prStepAr'), AR ? '' : step.ar);
+  // arabisch: der Wortlaut selbst, dazu nur die Hinweise zur Bewegung
+  const about = item.hint || (AR && item.ar ? '' : item.de);
+  setText($('#prAr'), item.ar || ''); setText($('#prTr'), item.wait ? tx(item.tr) : AR ? '' : item.tr || ''); $('#prTr').toggleAttribute('data-own', !!item.wait); setText($('#prDe'), about ? tx(about, { name: INFO[prayer].name, r: R }) : '');
   const box = $('#prText');
   box.dataset.size = !long ? 'text' : long > 150 ? 'xl' : long > 80 ? 'l' : long > 34 ? 'm' : 's';
   // Zählen: „2 von 3“ als Punkte, im Koran die Versnummer
-  setHTML($('#prN'), item.of ? Array.from({ length: item.of }, (_, k) => `<i class="${k < item.n ? 'on' : ''}"></i>`).join('') : item.no ? `Vers ${item.no}` : '');
+  setHTML($('#prN'), item.of ? Array.from({ length: item.of }, (_, k) => `<i class="${k < item.n ? 'on' : ''}"></i>`).join('') : item.no ? tx('Vers {n}', { n: item.no }) : '');
   if (!before || before.item.ar !== item.ar || before.index !== index) { box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); }
-  setText($('#prCount'), step.rakat ? `${step.rakat}. Rak’a von ${R}` : `${R} Rak’a`);
+  setText($('#prCount'), step.rakat ? tx('{n}. Rak’a von {of}', { n: step.rakat, of: R }) : tx('{r} Rak’a', { r: R }));
   setHTML($('#prRakat'), Array.from({ length: R }, (_, k) => `<svg class="${step.rakat === k + 1 ? 'now' : step.rakat > k + 1 ? 'done' : ''}"><use href="#i-arch" width="100%" height="100%"/></svg>`).join(''));
   const next = track.steps[index + 1];
-  setText($('#prSoon'), next ? `Danach: ${next.title}` : '');
+  setText($('#prSoon'), next ? tx('Danach: {title}', { title: titleOf(next) }) : '');
   controls(); media();
 }
 const paused = () => held || player.paused;
 function controls() {
   const p = paused();
   $('#prPause use').setAttribute('href', p ? '#i-play' : '#i-pause');
-  $('#prPause').setAttribute('aria-label', p ? 'Weiter' : 'Pause');
+  $('#prPause').setAttribute('aria-label', tx(p ? 'Weiter' : 'Pause'));
   el().classList.toggle('paused', p);
 }
 async function toggle(on = paused()) {
@@ -212,7 +219,7 @@ function media(on = true) {
   const ms = navigator.mediaSession; if (!ms) return;
   try {
     const c = on && track && at >= 0 ? cue() : null;
-    ms.metadata = c ? new MediaMetadata({ title: c.step.title, artist: `${INFO[prayer].name}${c.step.rakat ? `, ${c.step.rakat}. Rak’a` : ''}`, artwork: [{ src: isRamadanDay(Date.now()) ? 'icons/icon-ramadan-192.png' : 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }) : null;
+    ms.metadata = c ? new MediaMetadata({ title: titleOf(c.step), artist: [INFO[prayer].name, c.step.rakat && tx('{n}. Rak’a', { n: c.step.rakat })].filter(Boolean).join(AR ? '، ' : ', '), artwork: [{ src: isRamadanDay(Date.now()) ? 'icons/icon-ramadan-192.png' : 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }] }) : null;
     const act = { play: () => toggle(true), pause: () => toggle(false), previoustrack: () => jump(-1), nexttrack: () => jump(1), stop: () => toggle(false) };
     for (const [k, f] of Object.entries(act)) ms.setActionHandler(k, c ? f : null);
     ms.playbackState = c ? (paused() ? 'paused' : 'playing') : 'none';
@@ -222,7 +229,7 @@ function media(on = true) {
 async function wake() {
   if (!app.praying || document.hidden || (lock && !lock.released)) return;
   try { lock = await navigator.wakeLock.request('screen'); } // ältere iPhones können das in installierten Web-Apps nicht
-  catch { if (!wake.told && !plat.isComputer) { wake.told = true; toast('Geht der Bildschirm aus, läuft der Ton weiter.', 5000); } }
+  catch { if (!wake.told && !plat.isComputer) { wake.told = true; toast(tx('Geht der Bildschirm aus, läuft der Ton weiter.'), 5000); } }
 }
 
 function ask() {
@@ -252,7 +259,7 @@ function finished() {
   media(false);
   el().dataset.state = 'done'; el().classList.remove('paused');
   figure.go('sitz', 1200);
-  setText($('#prCount'), 'Gebet beendet');
+  setText($('#prCount'), tx('Gebet beendet'));
   for (const s of $$('#prRakat svg')) s.setAttribute('class', 'done');
   clearTimeout(doneTimer); doneTimer = setTimeout(leave, 6000);
 }
@@ -269,7 +276,7 @@ export function bindPray() {
     const id = conf().suras[side];
     group = GROUPS.find((g) => id !== 'mix' && g[2](sura(id)) && (g[0] !== 'long' || !/\D/.test(id)))?.[0] || 'short';
     if (/\D/.test(id) && id !== 'mix') group = 'special';
-    setText($('#suraTitle'), `Sure für die ${side + 1}. Rak’a`);
+    setText($('#suraTitle'), tx('Sure für die {n}. Rak’a', { n: side + 1 }));
     renderSuras(); openSheet($('#suraSheet'));
     $('#suras input:checked')?.closest('.voice').scrollIntoView({ block: 'center' });
   });

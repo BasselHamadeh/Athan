@@ -68,8 +68,8 @@ const launch = async (args = []) => {
 const browser = await launch(['--autoplay-policy=no-user-gesture-required']);
 let users = 0;
 
-async function open({ phone = 'iphone', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '' } = {}) {
-  const ctx = await browser.newContext({ ...PHONES[phone], locale: 'de-DE', timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
+async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '' } = {}) {
+  const ctx = await browser.newContext({ ...PHONES[phone], locale, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
   const page = await ctx.newPage(), errors = [];
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
@@ -78,7 +78,7 @@ async function open({ phone = 'iphone', at, settings = {}, view = 'heute', perm 
   await page.clock.install({ time: at });
   const k = phoneKeys(), id = `ui-${++users}`;
   await page.addInitScript(([loc, extra, perm, standalone, endpoint, keys]) => {
-    if (!localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 5, ...(loc ? { location: loc } : {}), ...extra }));
+    if (extra !== 'neu' && !localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 5, ...(loc ? { location: loc } : {}), ...extra }));
     if (standalone) Object.defineProperty(navigator, 'standalone', { value: true });
     window.__perm = perm; window.__notes = []; window.__sub = 1;
     Object.defineProperty(Notification, 'permission', { get: () => window.__perm });
@@ -97,9 +97,9 @@ async function open({ phone = 'iphone', at, settings = {}, view = 'heute', perm 
       return free.has(this) ? play.call(this) : Promise.reject(new DOMException('Berührung nötig', 'NotAllowedError'));
     };
     window.__sw = (data) => sw.dispatchEvent(Object.assign(new Event('message'), { data }));
-  }, [settings === null ? null : place, settings || {}, perm, standalone && phone !== 'computer', `https://push.test/${id}`, k.keys]);
+  }, [settings === null || settings === 'neu' ? null : place, settings || {}, perm, standalone && phone !== 'computer', `https://push.test/${id}`, k.keys]);
   await page.goto(`${URL0}${query}#${view}`);
-  await page.waitForFunction(() => document.querySelector('#nextName').textContent !== 'Athan', null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#nextName').textContent !== 'Athan' && document.body.classList.contains('ready'), null, { timeout: 10000 });
   await sleep(250);
   const a = {
     page, errors, id,
@@ -322,7 +322,7 @@ const tests = {
         const wide = await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 0 || !(await a.page.isVisible(`[data-view="${v}"]`))) ok(`${phone} ${v}: passt`, false, `${wide}px zu breit`);
       }
-      ok(`${phone}: alle Ansichten passen, Monat mit 31 Tagen`, (await a.page.locator('#monthTable tbody tr').count()) === 31);
+      ok(`${phone}: alle Ansichten passen, Monat mit 31 Tagen`, (await a.page.locator('.cal-day').count()) === 31);
       if (phone === 'computer') {
         await a.page.evaluate(() => { location.hash = '#qibla'; }); await a.run(300);
         ok('Computer: kein Kompass, dafür die Richtung nach der Sonne bei „Beten“', !(await a.page.isVisible('.nav [data-tab="qibla"]')) && (await a.page.isVisible('#qiblaCard')) && (await a.text('#qcDeg')) === '125°, Südost' && /^(Heute|Morgen) um \d\d:\d\d Uhr steht die Sonne genau/.test(await a.text('#qcSun')), await a.text('#qcSun'));
@@ -359,7 +359,10 @@ const tests = {
     const a = await open({ at: t.asr + 5 * MIN, view: 'monat' });
     const card = () => a.page.evaluate(() => `${document.querySelector('.dc-num').textContent} ${document.querySelector('#dayCard strong').textContent}, ${document.querySelector('#dayCard p span').textContent}`);
     ok('Heute steht groß oben, mit seinen Zeiten', (await card()) === '28 Heute, Montag, 19. Radschab 1448' && (await a.text('.dc-times .next')).trim() === 'Maghrib16:40' && !(await a.page.isVisible('#thisMonth')), await card());
-    ok('Kalender beginnt am richtigen Wochentag, heute ist hervorgehoben', (await a.page.evaluate(() => { const g = [...document.querySelector('#calGrid').children]; return g.slice(7).findIndex((x) => x.dataset.day === '1'); })) === 1 && (await a.page.locator('.cal-day').count()) === 31 && (await a.text('.cal-day.today')) === '2819' && (await a.text('#monthTable .today th')).startsWith('Heute 28.'));
+    ok('Kalender beginnt am richtigen Wochentag, heute ist hervorgehoben', (await a.page.evaluate(() => { const g = [...document.querySelector('#calGrid').children]; return g.slice(7).findIndex((x) => x.dataset.day === '1'); })) === 1 && (await a.page.locator('.cal-day').count()) === 31 && (await a.text('.cal-day.today')) === '28');
+    ok('Sonst nur zwei Zeilen: keine Tabelle, keine Knöpfe', !(await a.page.isVisible('#monthTable')) && !(await a.page.isVisible('#pngBtn')) && (await a.page.locator('.month-body summary:visible').count()) === 2);
+    await a.page.tap('#monthAll > summary'); await sleep(100);
+    ok('Auf Wunsch alle Zeiten, heute hervorgehoben', (await a.page.locator('#monthTable tbody tr').count()) === 31 && (await a.text('#monthTable .today th')).startsWith('Mo 28.') && (await a.page.evaluate(() => { const w = document.querySelector('.table-wrap'); return w.scrollWidth <= w.clientWidth; })));
     await a.page.tap('[data-day="11"]');
     ok('Tag antippen zeigt ihn', (await card()) === '11 Freitag, 2. Radschab 1448' && (await a.page.getAttribute('[data-day="11"]', 'aria-pressed')) === 'true' && (await a.text('.dc-times')).includes('Fajr06:20'));
     await a.page.tap('#nextMonth'); ok('Nächster Monat', (await a.text('#month-title')) === 'Januar 2027' && (await card()).startsWith('1 Freitag') && (await a.page.locator('#monthTable .past').count()) === 0);
@@ -367,7 +370,7 @@ const tests = {
     await a.page.clock.fastForward(t.maghrib - t.asr - 4 * MIN); await a.run(1500);
     ok('Nächstes Gebet rückt mit', (await a.text('.dc-times .next')).trim() === 'Isha18:31');
     await a.page.clock.fastForward(Date.parse('2026-12-29T00:01:00+01:00') - t.maghrib); await a.run(1500);
-    ok('Nach Mitternacht steht der neue Tag da', (await card()).startsWith('29 Heute, Dienstag') && (await a.text('.cal-day.today')) === '2920', await card());
+    ok('Nach Mitternacht steht der neue Tag da', (await card()).startsWith('29 Heute, Dienstag') && (await a.text('.cal-day.today')) === '29', await card());
     await a.done('Monat');
     const b = await open({ at: day(2027, 2, 28).asr, view: 'monat', settings: { clock: '12' } });
     ok('Ramadan: Tage markiert, letzte zehn Nächte', (await b.page.locator('.cal-day.ram').count()) === 21 && (await b.text('#dayCard em')) === 'Die letzten zehn Nächte' && (await b.page.evaluate(() => [...document.querySelectorAll('.dc-times li')].every((x) => x.scrollWidth <= x.clientWidth + 1))));
@@ -378,10 +381,10 @@ const tests = {
     ok('Startseite ohne „beten“ – dafür gibt es den Reiter unten', !/\bbeten\b/i.test(await a.text('[data-view="heute"]')) && !(await a.text('#athanOverlay')).includes('beten'));
     await a.page.tap('.nav [data-tab="beten"]'); await a.page.waitForSelector('.sura-tile');
     const pick = (p) => a.page.click(`input[name="pray"][value="${p}"]`, { force: true }), info = async () => `${await a.text('#prayName')}, ${await a.text('#prayInfo')}`;
-    ok('Isha vorgewählt, beide Suren stehen da', (await info()).startsWith('Isha, Vier Rak’a, etwa ') && (await a.page.isChecked('input[value="isha"]')) && (await a.page.locator('.sura-tile').count()) === 2 && !(await a.page.isVisible('#prayHint')) && (await a.text('#prayStart')).trim() === 'Isha beten', await info());
+    ok('Isha vorgewählt, beide Suren stehen da', (await info()).startsWith('Isha, 4 Rak’a, etwa ') && (await a.page.isChecked('input[value="isha"]')) && (await a.page.locator('.sura-tile').count()) === 2 && !(await a.page.isVisible('#prayHint')) && (await a.text('#prayStart')).trim() === 'Isha beten', await info());
     ok('Vorgabe: kein Athan davor, keine zusätzlichen Pausen', !(await a.page.isChecked('#prayAthan')) && !(await a.page.isChecked('#prayRepeat')) && (await a.page.inputValue('#prayReciter')) === 'alafasy');
-    await pick('maghrib'); ok('Maghrib: drei Rak’a, Hinweis aufs Nachholen', (await info()).startsWith('Maghrib, Drei') && (await a.text('#prayHint')).includes('vorbei') && (await a.text('#prayRest')).includes('in der 3. Rak’a nur al-Fatiha'));
-    await pick('fajr'); ok('Fajr: zwei Rak’a', (await info()).startsWith('Fajr, Zwei') && !(await a.text('#prayRest')).includes('nur al-Fatiha'));
+    await pick('maghrib'); ok('Maghrib: drei Rak’a, Hinweis aufs Nachholen', (await info()).startsWith('Maghrib, 3 Rak’a') && (await a.text('#prayHint')).includes('vorbei') && (await a.text('#prayRest')).includes('in der 3. Rak’a nur al-Fatiha'));
+    await pick('fajr'); ok('Fajr: zwei Rak’a', (await info()).startsWith('Fajr, 2 Rak’a') && !(await a.text('#prayRest')).includes('nur al-Fatiha'));
     await a.page.tap('[data-rakat="0"]');
     ok('Suren zur Auswahl, gewählte markiert', (await a.text('#suraTitle')) === 'Sure für die 1. Rak’a' && (await a.page.isChecked('#s-109')) && (await a.page.locator('#suras .voice').count()) === 23);
     await a.page.tap('[data-hear="108"]'); await sleep(300);
@@ -455,10 +458,69 @@ const tests = {
     ok('Eingeschaltet: Athan zuerst, Pausen zum Nachsprechen', gap[0] === 'Athan' && gap[1] > 5, gap.join(', '));
     await c.done('Auf Wunsch');
   },
+  async 'Sprachen'() {
+    // jede Ansicht in Englisch und Arabisch: nichts Deutsches bleibt stehen, alles passt
+    const german = /[äöüß„]|\b(der|die|das|und|oder|nicht|ist|wird|dein|dich|zum|zur|nach|vor|mit|für|Uhr|Tag|Gebet|Rak’a von|Heute|Monat|Minuten|noch|Stunden)\b/i;
+    const names = /\b(Saarbrücken|Saarland|Deutschland|Deutsch|English|Sprache|Language|Athan|Bark|Copy|Custom|Sounds|Scriptable|PDF|MP3|Widget|App|Store|Tanzil|Project|CC|BY|islamweb|net|archive|org|alquran|cloud|hisnmuslim|com|Islamic|Network|EveryAyah|Open|Meteo|OpenStreetMap|SIL|Font|License|Cloudflare|ISNA|JAKIM|UOIF|DUM|UTC|GMT)\b/g;
+    for (const lang of ['en', 'ar']) {
+      const a = await open({ at: t.asr + 5 * MIN, settings: { lang } });
+      // Text und Beschriftungen, die gerade zu sehen sind
+      const rest = () => a.page.evaluate(() => {
+        const out = [], seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) { const n = walk.currentNode, p = n.parentElement; if (n.data.trim() && !p.closest('script, style, noscript, symbol, [lang="ar"], [lang="ar-Latn"], .langs, #manTz, .current-loc') && seen(p)) out.push(n.data.trim()); }
+        for (const el of document.querySelectorAll('[aria-label], [placeholder], [title]')) if (seen(el) && !el.closest('.langs, .lang-card')) out.push(...['aria-label', 'placeholder', 'title'].map((x) => el.getAttribute(x)).filter(Boolean));
+        return out;
+      });
+      const bad = (list) => list.map((x) => x.replace(names, '')).filter((x) => (lang === 'en' ? german.test(x) : /[A-Za-zäöüß]{2}/.test(x.replace(/#\S+/g, ''))));
+      const look = async (where) => { const left = bad(await rest()), wide = await a.page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (left.length || wide > 0) ok(`${lang} ${where}`, false, `${left.slice(0, 5).join(' | ')} ${wide > 0 ? wide + 'px zu breit' : ''}`); };
+      ok(`${lang}: Richtung und Sprache der Seite`, await a.page.evaluate((l) => document.documentElement.lang === l && document.documentElement.dir === (l === 'ar' ? 'rtl' : 'ltr'), lang));
+      await look('Heute');
+      await a.page.tap('#times li:nth-child(5) .t-mode'); await look('Auswahl'); await a.page.tap('#modeSheet [data-close]');
+      for (const v of ['qibla', 'beten', 'monat', 'einstellungen']) {
+        await a.page.tap(`.nav [data-tab="${v}"]`); await a.run(300);
+        await a.page.evaluate(() => document.querySelectorAll('.view:not([hidden]) details').forEach((d) => { d.open = true; })); await a.run(100); await sleep(100);
+        await look(v);
+        if (v === 'beten') { await a.page.waitForSelector('.sura-tile'); await look('beten'); for (const g of ['short', 'long', 'special']) { await a.page.evaluate((g) => { const s = document.querySelector('#suraSheet'); if (!s.open) document.querySelector('.sura-tile').click(); document.querySelector(`#suraGroups [data-group="${g}"]`).click(); }, g); await look(`Suren ${g}`); } await a.page.tap('#suraSheet [data-close]'); }
+      }
+      await a.page.evaluate(() => document.querySelector('#voiceChange').click());
+      for (const g of await a.page.evaluate(() => [...document.querySelectorAll('#voiceGroups [data-group]')].map((x) => x.dataset.group))) { await a.page.evaluate((g) => document.querySelector(`#voiceGroups [data-group="${g}"]`).click(), g); await look(`Stimmen ${g}`); }
+      await a.page.tap('#voiceSheet [data-close]');
+      // ein ganzes Gebet
+      await a.page.evaluate(() => { location.hash = '#beten'; }); await a.run(200); await a.page.tap('#prayStart');
+      await a.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
+      const n = await a.page.evaluate(async () => (await import('/js/gebet.js')).inspect().cues.length);
+      const words = new Set();
+      for (let i = 0; i < n; i++) for (const x of bad(await a.page.evaluate(async (i) => { (await import('/js/gebet.js')).inspect(i); return ['#prName', '#prCount', '#prStep', '#prTr', '#prDe', '#prN', '#prSoon'].map((s) => document.querySelector(s)).filter((e) => e.offsetParent && !(e.id === 'prTr' && !e.dataset.own && e.lang)).map((e) => e.textContent); }, i))) words.add(x);
+      ok(`${lang}: ${n} Teile des Gebets`, words.size === 0, [...words].slice(0, 5).join(' | '));
+      await look('Gebet'); await a.page.tap('#prClose'); await look('Beenden?'); await a.page.tap('#endYes');
+      // Athan-Bildschirm und Dua
+      await a.page.evaluate(() => { location.hash = '#einstellungen'; }); await a.run(100);
+      await a.page.evaluate(() => document.querySelector('#athanTest').click()); await a.until('athan'); await look('Athan'); await a.until('dua'); await look('Dua'); await a.until('-');
+      ok(`${lang}: alle Ansichten übersetzt und passend`, true);
+      // Bilder zum Speichern entstehen
+      const size = await a.page.evaluate(async () => { const e = await import('/js/export.js'); const c = await e.ramadanCanvas({ year: 1448, place: 'X', method: 'Y', range: 'Z', url: 'u', rows: [{ n: 1, day: 'a', date: 'b', fajr: '1', sunrise: '2', dhuhr: '3', asr: '4', maghrib: '5', isha: '6', fast: '7', qadr: true }] }); return c.width; });
+      ok(`${lang}: Ramadan-Kalender als Bild`, size === 1240);
+      await a.done(lang);
+    }
+    // umschalten: alles neu, bleibt gewählt, der Server weiß es
+    const a = await open({ at: now(), view: 'einstellungen' });
+    await a.page.click('#langs input[value="ar"]', { force: true }); await a.page.waitForFunction(() => document.documentElement.lang === 'ar' && document.body.classList.contains('ready'), null, { timeout: 8000 }); await sleep(500); await a.run(500); await sleep(300);
+    ok('Umschalten auf Arabisch: Seite von rechts nach links, bleibt bei den Einstellungen', (await a.text('#settings-title')) === 'الإعدادات' && (await a.page.isChecked('#langs input[value="ar"]')) && a.page.url().endsWith('#einstellungen'));
+    ok('Mitteilungen kommen auf Arabisch', object.all().find((s) => s.subscription.endpoint.includes(a.id))?.settings.lang === 'ar');
+    await a.done('Umschalten');
+    for (const [locale, want] of [['ar-SY', 'ar'], ['en-US', 'en'], ['de-AT', 'de'], ['fr-FR', 'en']]) {
+      const n = await open({ at: t.asr, settings: 'neu', locale });
+      if ((await n.page.evaluate(() => document.documentElement.lang)) !== want || !(await n.page.isVisible('#obLangs'))) ok(`Neu mit ${locale}`, false);
+      await n.done(`Neu, Handy auf ${locale}: ${want}`);
+    }
+    const old = await open({ at: t.asr, settings: { v: 4 }, locale: 'en-US' });
+    ok('Bisherige Nutzer behalten Deutsch', (await old.page.evaluate(() => document.documentElement.lang)) === 'de'); await old.done('Bisher');
+  },
   async 'Neue Version'() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'athan-web-'));
     fs.cpSync(WEB, dir, { recursive: true });
-    fs.writeFileSync(`${dir}/js/state.js`, fs.readFileSync(`${dir}/js/state.js`, 'utf8').replace("name: 'Maghrib'", "name: 'NEU'"));
+    fs.writeFileSync(`${dir}/js/state.js`, fs.readFileSync(`${dir}/js/state.js`, 'utf8').replace("info('Maghrib'", "info('NEU'"));
     execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/build.mjs', import.meta.url)), dir], { stdio: 'ignore' });
     const ctx = await browser.newContext({ ...PHONES.android, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
     const page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));

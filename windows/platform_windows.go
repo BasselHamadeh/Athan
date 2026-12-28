@@ -764,23 +764,26 @@ func (p *winPlatform) showMenu() {
 	p.mu.Lock()
 	tip := strings.TrimPrefix(p.tip, "Athan – ")
 	p.mu.Unlock()
+	p.app.mu.Lock()
+	words := texts[p.app.s.lang()]
+	p.app.mu.Unlock()
 	add(mfString|mfGrayed, 0, tip)
 	add(mfSeparator, 0, "")
-	add(mfString, idOpen, "Athan öffnen")
+	add(mfString, idOpen, words.open)
 	pSetMenuDefaultItem.Call(m, idOpen, 0)
 	stopFlags := uintptr(mfString)
 	if !p.playing {
 		stopFlags |= mfGrayed
 	}
-	add(stopFlags, idStop, "Athan stoppen")
+	add(stopFlags, idStop, words.stop)
 	add(mfSeparator, 0, "")
 	auto := uintptr(mfString)
 	if p.Autostart() {
 		auto |= mfChecked
 	}
-	add(auto, idAutostart, "Mit Windows starten")
+	add(auto, idAutostart, words.autostart)
 	add(mfSeparator, 0, "")
-	add(mfString, idQuit, "Beenden")
+	add(mfString, idQuit, words.quit)
 	var pt point
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	pSetForegroundWindow.Call(p.hwnd)

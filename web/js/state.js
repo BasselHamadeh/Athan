@@ -2,6 +2,8 @@
 import { isValidTimeZone } from './praytimes.js';
 import { hijriParts } from './hijri.js';
 import { loadLocal, saveLocal, sanitize, DEFAULTS } from './store.js';
+import { t, AR, COMMA, LANG, LOCALE } from './i18n.js';
+export { t, AR, COMMA, LANG, LOCALE };
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -10,18 +12,16 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export function setHTML(el, html) { if (el._html !== html) { el._html = html; el.innerHTML = html; } }
 export function setText(el, text) { if (el.textContent !== text) el.textContent = text; }
 
+// name: in der gewählten Sprache, ar: arabisch (steht als Zierde daneben), about: Erklärung
+const info = (name, ar, about) => ({ name: AR ? ar : t(name), ar, about: t(about) });
 export const INFO = {
-  fajr: { name: 'Fajr', ar: 'الفجر', de: 'Morgengebet' },
-  sunrise: { name: 'Shuruq', ar: 'الشروق', de: 'Sonnenaufgang' },
-  dhuhr: { name: 'Dhuhr', ar: 'الظهر', de: 'Mittagsgebet' },
-  asr: { name: 'Asr', ar: 'العصر', de: 'Nachmittagsgebet' },
-  maghrib: { name: 'Maghrib', ar: 'المغرب', de: 'Abendgebet' },
-  isha: { name: 'Isha', ar: 'العشاء', de: 'Nachtgebet' },
+  fajr: info('Fajr', 'الفجر', 'Morgengebet'), sunrise: info('Shuruq', 'الشروق', 'Sonnenaufgang'), dhuhr: info('Dhuhr', 'الظهر', 'Mittagsgebet'),
+  asr: info('Asr', 'العصر', 'Nachmittagsgebet'), maghrib: info('Maghrib', 'المغرب', 'Abendgebet'), isha: info('Isha', 'العشاء', 'Nachtgebet'),
 };
 export const MODES = {
-  athan: { icon: 'i-athan', name: 'Athan', text: 'Mitteilung und Athan' },
-  notify: { icon: 'i-notify', name: 'Nur Hinweis', text: 'Mitteilung ohne Athan' },
-  off: { icon: 'i-off', name: 'Aus', text: 'Keine Mitteilung' },
+  athan: { icon: 'i-athan', name: t('Athan'), text: t('Mitteilung und Athan') },
+  notify: { icon: 'i-notify', name: t('Nur Hinweis'), text: t('Mitteilung ohne Athan') },
+  off: { icon: 'i-off', name: t('Aus'), text: t('Keine Mitteilung') },
 };
 
 export const app = {
@@ -49,12 +49,12 @@ export function fmtTime(epoch) {
   if (!isFinite(epoch)) return '—';
   const key = tz() + app.S.clock;
   let f = fmtCache.get(key);
-  if (!f) { f = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: app.S.clock === '12' ? 'h12' : 'h23' }); fmtCache.set(key, f); }
+  if (!f) { f = new Intl.DateTimeFormat(LOCALE, { timeZone: tz(), hour: '2-digit', minute: '2-digit', hourCycle: app.S.clock === '12' ? 'h12' : 'h23' }); fmtCache.set(key, f); }
   return f.format(epoch);
 }
 export const hijriAdj = () => app.S.hijriAdj;
-export function hijri(epoch, opts, locale = 'de') {
-  try { return new Intl.DateTimeFormat(`${locale}-u-ca-islamic-umalqura-nu-latn`, { timeZone: tz(), ...opts }).format(epoch + hijriAdj() * 86400000); } catch { return ''; }
+export function hijri(epoch, opts, locale = LANG) {
+  try { return new Intl.DateTimeFormat(`${locale === 'en' ? 'en-GB' : locale}-u-ca-islamic-umalqura-nu-latn`, { timeZone: tz(), ...opts }).format(epoch + hijriAdj() * 86400000); } catch { return ''; }
 }
 export const isRamadanDay = (epoch) => !!app.S.location && hijriParts(epoch, tz(), hijriAdj()).m === 9;
 export const isFriday = (date) => new Date(Date.UTC(date.y, date.m - 1, date.d)).getUTCDay() === 5;
@@ -66,8 +66,10 @@ export function hms(ms) {
 }
 
 // ---------------- Stimmen ----------------
-export const BUILTIN = [{ id: 'chime', name: 'Sanfter Gong', ar: '', place: 'Geht immer, auch ohne Internet', region: '' }];
-export const voiceById = (id) => app.voices.find((v) => v.id === id) || BUILTIN.find((v) => v.id === id) || (id === 'custom' ? { id: 'custom', name: 'Eigene Aufnahme', place: 'Von diesem Gerät' } : null);
+/** Katalog aus muezzins.json in der gewählten Sprache (region bleibt: danach wird gruppiert) */
+export const localVoices = (list) => list.map((v) => ({ ...v, name: AR && v.ar ? v.ar : t(v.name), place: t(v.place) }));
+export const BUILTIN = [{ id: 'chime', name: t('Sanfter Gong'), ar: '', place: t('Geht immer, auch ohne Internet'), region: '' }];
+export const voiceById = (id) => app.voices.find((v) => v.id === id) || BUILTIN.find((v) => v.id === id) || (id === 'custom' ? { id: 'custom', name: t('Eigene Aufnahme'), place: t('Von diesem Gerät') } : null);
 export function voiceFor(prayer, at = Date.now(), { ramadan = true } = {}) {
   const S = app.S;
   if (prayer !== 'fajr') return S.voice;

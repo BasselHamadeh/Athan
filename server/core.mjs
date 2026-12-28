@@ -8,6 +8,16 @@ export const INFO = {
   asr: ['Asr', 'العصر'], maghrib: ['Maghrib', 'المغرب'], isha: ['Isha', 'العشاء'],
 };
 
+// Texte der Mitteilungen in der Sprache, die in der App gewählt ist (gleicher Wortlaut wie web/js/text-*.js)
+const TEXTS = {
+  de: { sunrise: (n, ar) => `Sonnenaufgang (${ar})`, time: (n, ar) => `Zeit für ${n} (${ar})`, iftar: (n, ar) => `Iftar: Zeit für ${n} (${ar})`, suhoor: (n, ar) => `Suhoor endet: Zeit für ${n} (${ar})`, pre: (n, m) => `${n} in ${m} Minuten`, at: (t) => `Um ${t}` },
+  en: { sunrise: (n, ar) => `Sunrise (${ar})`, time: (n, ar) => `Time for ${n} (${ar})`, iftar: (n, ar) => `Iftar: time for ${n} (${ar})`, suhoor: (n, ar) => `Suhoor ends: time for ${n} (${ar})`, pre: (n, m) => `${n} in ${m} minutes`, at: (t) => `At ${t}` },
+  ar: { sunrise: (n, ar) => ar, time: (n, ar) => `حان وقت صلاة ${ar}`, iftar: (n, ar) => `الإفطار: حان وقت صلاة ${ar}`, suhoor: (n, ar) => `انتهى السحور: حان وقت صلاة ${ar}`, pre: (n, m) => `${n} بعد ${m} ${m <= 10 ? 'دقائق' : 'دقيقة'}`, at: (t) => `الساعة ${t}` },
+};
+const LOCALES = { de: 'de-DE', en: 'en-GB', ar: 'ar-u-ca-gregory-nu-latn' };
+const textsOf = (settings) => TEXTS[settings.lang] || TEXTS.de;
+const nameIn = (settings, prayer) => (settings.lang === 'ar' ? INFO[prayer][1] : settings.lang === 'en' && prayer === 'sunrise' ? 'Sunrise' : INFO[prayer][0]);
+
 // Nur echte Push-Dienste der Browser-Hersteller – verhindert, dass der Server beliebige Adressen anfragt.
 const PUSH_HOSTS = [
   /(^|\.)push\.apple\.com$/,
@@ -53,7 +63,7 @@ export function cleanSettings(s) {
   const barkKey = typeof s.bark?.key === 'string' && /^[A-Za-z0-9]{8,64}$/.test(s.bark.key) ? s.bark.key : '';
   return {
     location: { name: String(l.name || '').replace(/[\u0000-\u001f<>]/g, '').slice(0, 80), lat, lon, tz },
-    calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24',
+    calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24', lang: Object.hasOwn(TEXTS, s.lang) ? s.lang : 'de',
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
     // ramadanFajr: im Ramadan zum Fajr (Standard: Fajr-Athan mit Dua von Mishary Alafasy); null = wie sonst
     sound: {
@@ -130,10 +140,10 @@ export async function subId(endpoint) {
 }
 
 const fmtCache = new Map();
-export function fmtTime(epoch, tz, clock) {
-  const k = tz + clock;
+export function fmtTime(epoch, tz, clock, lang = 'de') {
+  const k = tz + clock + lang;
   let f = fmtCache.get(k);
-  if (!f) { f = new Intl.DateTimeFormat('de-DE', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: clock === '12' ? 'h12' : 'h23' }); fmtCache.set(k, f); }
+  if (!f) { f = new Intl.DateTimeFormat(LOCALES[lang] || LOCALES.de, { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: clock === '12' ? 'h12' : 'h23' }); fmtCache.set(k, f); }
   return f.format(epoch);
 }
 const hijriCache = new Map();
@@ -148,20 +158,18 @@ function hijriMonth(epoch, tz, adj) {
 
 /** Was das iPhone-Widget braucht (nichts weiter). */
 export function widgetSettings(s) {
-  const { location: l, calc, clock, hijriAdj } = s;
-  return { name: l.name, lat: l.lat, lon: l.lon, tz: l.tz, calc, clock, hijriAdj };
+  const { location: l, calc, clock, hijriAdj, lang } = s;
+  return { name: l.name, lat: l.lat, lon: l.lon, tz: l.tz, calc, clock, hijriAdj, lang: lang || 'de' };
 }
 
 /** Mitteilung zur Gebetszeit – gleiche Form für echte Gebete und den Test. */
 export function prayerData(settings, e, mode = 'athan') {
   const { location, clock } = settings;
-  const [name, ar] = INFO[e.prayer]; // freitags ebenfalls „Dhuhr“
+  const T = textsOf(settings), name = nameIn(settings, e.prayer), ar = INFO[e.prayer][1]; // freitags ebenfalls „Dhuhr“
   const ramadan = hijriMonth(e.at, location.tz, settings.hijriAdj) === 9;
+  const kind = e.prayer === 'sunrise' ? 'sunrise' : ramadan && e.prayer === 'maghrib' ? 'iftar' : ramadan && e.prayer === 'fajr' ? 'suhoor' : 'time';
   return {
-    title: e.prayer === 'sunrise' ? `Sonnenaufgang (${ar})`
-      : ramadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${ar})`
-      : ramadan && e.prayer === 'fajr' ? `Suhoor endet: Zeit für Fajr (${ar})` : `Zeit für ${name} (${ar})`,
-    body: `${fmtTime(e.at, location.tz, clock)} · ${location.name}`, tag: `athan-${e.date ? dayKey(e.date) : e.at}-${e.prayer}`, prayer: e.prayer, at: e.at,
+    title: T[kind](name, ar), body: `${fmtTime(e.at, location.tz, clock, settings.lang)} · ${location.name}`, tag: `athan-${e.date ? dayKey(e.date) : e.at}-${e.prayer}`, prayer: e.prayer, at: e.at,
     athan: mode === 'athan' && e.prayer !== 'sunrise', url: './#heute', ...(ramadan ? { ramadan: true } : {}),
   };
 }
@@ -208,8 +216,8 @@ export function messagesFor(settings, from, to) {
     if (pre > 0) {
       const p = e.at - pre * 60000;
       if (p > from && p <= to) {
-        const name = INFO[e.prayer][0], when = fmtTime(e.at, location.tz, clock);
-        out.push({ key: `pre:${e.prayer}:${day}`, at: p, ttl: pre * 60, data: { title: `${name} in ${pre} Minuten`, body: `Um ${when} · ${location.name}`, tag: `pre-${day}-${e.prayer}`, url: './#heute' } });
+        const T = textsOf(settings), when = fmtTime(e.at, location.tz, clock, settings.lang);
+        out.push({ key: `pre:${e.prayer}:${day}`, at: p, ttl: pre * 60, data: { title: T.pre(nameIn(settings, e.prayer), pre), body: `${T.at(when)} · ${location.name}`, tag: `pre-${day}-${e.prayer}`, url: './#heute' } });
       }
     }
   }

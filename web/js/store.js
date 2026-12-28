@@ -3,7 +3,11 @@ import { DEFAULT_CALC } from './praytimes.js';
 
 const KEY = 'athan.settings.v1';
 
+/** Sprache des Geräts, wenn es eine der drei ist – sonst Englisch */
+const deviceLang = () => { for (const l of globalThis.navigator?.languages || []) { const s = l.slice(0, 2).toLowerCase(); if (['de', 'en', 'ar'].includes(s)) return s; } return 'en'; };
+
 export const DEFAULTS = {
+  lang: '',                  // 'de' | 'en' | 'ar'; leer = noch nicht gewählt (Sprache des Geräts)
   location: null,            // { name, region, country, cc, lat, lon, tz }
   calc: structuredClone(DEFAULT_CALC),
   methodAuto: true,          // Methode passend zum Land vorschlagen
@@ -57,6 +61,7 @@ export function sanitize(s) {
   if (from < 3 && o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr';     // 1.9: Mekka war nur Vorgabe
   if (from < 4) o.duaAfterAthan = true;                                                // bis 1.10 war die Dua versteckt und aus
   if (from < 5) o.pray.athan = false;                                                  // 1.12.0 hatte ihn vorgegeben
+  if (!['de', 'en', 'ar'].includes(o.lang)) o.lang = s && typeof s === 'object' && s.v ? 'de' : deviceLang(); // bis 1.12 gab es nur Deutsch
   o.v = DEFAULTS.v;
   o.volume = Math.min(1, Math.max(0, +o.volume || 0));
   o.pre = [0, 5, 10, 15, 20, 30].includes(+o.pre) ? +o.pre : 0;

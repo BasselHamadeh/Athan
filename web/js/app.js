@@ -2,7 +2,8 @@
 import { initSky } from './sky.js';
 import { loadCustom } from './audio.js';
 import * as plat from './platform.js';
-import { $, $$, app, onCommit, replaceSettings, toast } from './state.js';
+import { $, $$, app, t, LANG, localVoices, onCommit, replaceSettings, toast } from './state.js';
+import { translatePage } from './i18n.js';
 import { player, initPlayer, bindAthan, checkSchedule, resetPlan, onPush, pollDesktop, keepVoices, busy } from './athan.js';
 import { renderToday, resetToday, renderPrompts, bindToday } from './today.js';
 import { renderQibla, bindQibla, Compass } from './qibla.js';
@@ -37,7 +38,7 @@ function refresh() { resetToday(); resetPlan(); tick(); VIEWS[view()]?.(); }
 let saveTimer = null, syncedAt = 0, retryTimer = null;
 async function save() {
   clearTimeout(saveTimer); saveTimer = null;
-  if (plat.isDesktop) { plat.api('/api/settings', { method: 'PUT', body: app.S }).catch(() => toast('Speichern hat nicht geklappt')); return; }
+  if (plat.isDesktop) { plat.api('/api/settings', { method: 'PUT', body: app.S }).catch(() => toast(t('Speichern hat nicht geklappt'))); return; }
   await sync();
   keepVoices();
 }
@@ -48,7 +49,13 @@ async function sync() {
   if (r.ok) syncedAt = Date.now();
   else if (r.reason === 'offline') retryTimer = setTimeout(() => { if (!document.hidden) sync(); }, 30000); // dranbleiben
 }
-onCommit(() => { refresh(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); });
+onCommit(async (change) => {
+  if (change.lang && change.lang !== LANG) { // andere Sprache: speichern und alles neu aufbauen (der Server erfährt es beim Start)
+    if (plat.isDesktop) await plat.api('/api/settings', { method: 'PUT', body: app.S }).catch(() => {});
+    location.reload(); return;
+  }
+  refresh(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 600);
+});
 
 // ---------------- Updates (Web-App) ----------------
 // Der Service Worker holt neue Versionen im Hintergrund. Neu geladen wird erst, wenn es niemanden stört.
@@ -74,12 +81,12 @@ function lookForUpdate() { checkedAt = Date.now(); return plat.checkForUpdate();
 async function onUpdateCheck() {
   if (plat.isDesktop) { await desktopUpdate(true); return; }
   if (fresh) { applyUpdate(true); return; }
-  toast('Suche …');
+  toast(t('Suche …'));
   const reg = await lookForUpdate();
-  if (!reg) { toast('Gerade nicht erreichbar'); return; }
+  if (!reg) { toast(t('Gerade nicht erreichbar')); return; }
   const w = reg.installing || reg.waiting;
-  if (!w) { toast('Du hast die neueste Version'); return; }
-  toast('Neue Version wird geladen …', 8000);
+  if (!w) { toast(t('Du hast die neueste Version')); return; }
+  toast(t('Neue Version wird geladen …'), 8000);
   touchedAt = 0;
   const ready = setInterval(() => { if (fresh) { clearInterval(ready); applyUpdate(true); } }, 300);
   setTimeout(() => clearInterval(ready), 60000);
@@ -90,12 +97,12 @@ async function desktopUpdate(asked = false) {
   let u = null;
   try { u = await plat.api(`/api/update${asked ? '?now=1' : ''}`); } catch { /* offline */ }
   if (u?.newer) {
-    $('#updateText').textContent = `Neue Version ${u.latest} für Windows.`;
-    $('#updateBtn').textContent = 'Herunterladen';
-    $('#updateBtn').onclick = () => plat.api('/api/update', { method: 'POST' }).catch(() => toast('Seite lässt sich nicht öffnen'));
+    $('#updateText').textContent = t('Neue Version {v} für Windows.', { v: u.latest });
+    $('#updateBtn').textContent = t('Herunterladen');
+    $('#updateBtn').onclick = () => plat.api('/api/update', { method: 'POST' }).catch(() => toast(t('Seite lässt sich nicht öffnen')));
     $('#updatePrompt').hidden = false;
-    if (asked) { toast(`Version ${u.latest} ist da`); location.hash = '#heute'; }
-  } else if (asked) toast(u?.latest ? 'Du hast die neueste Version' : 'Gerade nicht erreichbar');
+    if (asked) { toast(t('Version {v} ist da', { v: u.latest })); location.hash = '#heute'; }
+  } else if (asked) toast(t(u?.latest ? 'Du hast die neueste Version' : 'Gerade nicht erreichbar'));
 }
 
 // ---------------- Von einer Mitteilung geöffnet ----------------
@@ -128,6 +135,8 @@ const json = async (path, opts) => (await fetch(path, opts)).json();
 
 async function start() {
   document.documentElement.classList.toggle('computer', plat.isComputer);
+  translatePage();
+  document.body.classList.add('ready');
   initSky();
   initPlayer();
   if (plat.isDesktop) {
@@ -136,6 +145,7 @@ async function start() {
       app.hasCustom = !!st.hasCustom;
       app.desktop = { ...app.desktop, autostart: st.autostart, version: st.version };
       if (st.settings) replaceSettings(st.settings); else if (app.S.location) save();
+      if (app.S.lang !== LANG) { location.reload(); return; } // im Programm steht eine andere Sprache
     } catch { /* der nächste Statusabruf versucht es wieder */ }
   }
   bindToday({ onEnable: async () => { await enableNotifications(); renderPrompts(); } });
@@ -157,7 +167,7 @@ async function start() {
 }
 
 async function background() {
-  try { app.voices = (await json('muezzins.json')).voices; } catch { /* dann bleibt der Gong */ }
+  try { app.voices = localVoices((await json('muezzins.json')).voices); } catch { /* dann bleibt der Gong */ }
   if (!plat.isDesktop) app.hasCustom = !!(await loadCustom());
   VIEWS[view()]?.();
   setInterval(tick, 1000);

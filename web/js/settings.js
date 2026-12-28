@@ -1,15 +1,16 @@
 // Ansicht „Einstellungen“
 import { METHODS, PRAYERS, suggestMethod } from './praytimes.js';
 import { DEFAULTS } from './store.js';
+import { LANGS, LANG } from './i18n.js';
 import { VERSION } from './version.js';
 import { saveCustom } from './audio.js';
 import { player, testAthan, forgetCustom } from './athan.js';
 import { renderIphone, bindIphone } from './iphone.js';
 import * as plat from './platform.js';
-import { $, $$, app, INFO, MODES, BUILTIN, esc, setHTML, setText, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
+import { $, $$, app, t as tx, AR, COMMA, INFO, MODES, BUILTIN, esc, setHTML, setText, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
 
 // ---------------- Mitteilungen ----------------
-const keyName = (key) => (key === 'test' ? 'Die letzte Mitteilung' : key.startsWith('pre:') ? `Erinnerung ${INFO[key.split(':')[1]]?.name || ''}` : INFO[key.split(':')[0]]?.name || '');
+const keyName = (key) => (key === 'test' ? tx('Die letzte Mitteilung') : key.startsWith('pre:') ? tx('Erinnerung {name}', { name: INFO[key.split(':')[1]]?.name || '' }) : INFO[key.split(':')[0]]?.name || '');
 
 /** #einstellungen/<bereich>: dorthin rollen, unter „Mehr“ vorher aufklappen */
 export function openSection(name) {
@@ -21,10 +22,10 @@ export function openSection(name) {
 
 /** Hinweis zu Mitteilungen: erscheint nur, wenn etwas zu tun ist oder nicht klappt. */
 export function renderStatus() {
-  const show = (state, title, text = '', enable = false) => {
+  const show = (state, title, text = '', enable = false, vars) => {
     $('#notifyStatus').hidden = !title;
     $('#notifyStatus').dataset.state = state;
-    setText($('#nsTitle'), title); setText($('#nsText'), text);
+    setText($('#nsTitle'), title && tx(title, vars)); setText($('#nsText'), text && tx(text));
     $('#notifyEnable').hidden = !enable;
   };
   const perm = plat.notifPermission(), last = plat.lastSync();
@@ -37,7 +38,7 @@ export function renderStatus() {
   if (perm === 'default') return show('wait', 'Noch nicht erlaubt', 'Damit du zu jeder Gebetszeit Bescheid bekommst.', true);
   if (!app.S.location) return show('wait', 'Ort fehlt noch', 'Wähle ihn unter „Ort und Zeiten“.');
   if (!last) return show('wait', ''); // meldet sich gerade an
-  if (last.ok) return last.last?.ok === false ? show('bad', `${keyName(last.last.key)} kam nicht an`, 'Tippe auf „Mitteilung testen“.') : show('ok', '');
+  if (last.ok) return last.last?.ok === false ? show('bad', '{name} kam nicht an', 'Tippe auf „Mitteilung testen“.', false, { name: keyName(last.last.key) }) : show('ok', '');
   if (last.reason === 'no-server') return show('wait', 'Nur bei geöffneter App', 'Für Mitteilungen bei geschlossener App öffne Athan über deine Cloudflare-Adresse.');
   return show('wait', 'Gerade keine Verbindung', 'Athan meldet sich an, sobald der Server wieder erreichbar ist.');
 }
@@ -53,38 +54,43 @@ export async function syncNow(opts) {
 export async function enableNotifications() {
   player?.unlock();
   const p = await plat.requestNotifications();
-  if (p === 'granted') { const r = await syncNow(); toast(r.ok ? 'Mitteilungen sind aktiv' : 'Erlaubt'); }
-  else if (p === 'denied') toast('Mitteilungen wurden blockiert');
+  if (p === 'granted') { const r = await syncNow(); toast(tx(r.ok ? 'Mitteilungen sind aktiv' : 'Erlaubt')); }
+  else if (p === 'denied') toast(tx('Mitteilungen wurden blockiert'));
   renderStatus();
   return p === 'granted';
 }
 
 let testing = 0;
 async function testNotification() {
-  if (plat.isDesktop) { plat.api('/api/test', { method: 'POST' }).catch(() => toast('Test fehlgeschlagen')); return; }
+  if (plat.isDesktop) { plat.api('/api/test', { method: 'POST' }).catch(() => toast(tx('Test fehlgeschlagen'))); return; }
   if (testing) return;
   if (plat.notifPermission() !== 'granted' && !(await enableNotifications())) return;
   const btn = $('#notifyTest span'), note = $('#notifyTestNote'), text = note.textContent;
-  const done = (msg) => { clearInterval(testing); testing = 0; setText(btn, 'Mitteilung testen'); setText(note, msg); setTimeout(() => { if (!testing) setText(note, text); }, 20000); };
+  const done = (msg) => { clearInterval(testing); testing = 0; setText(btn, tx('Mitteilung testen')); setText(note, tx(msg)); setTimeout(() => { if (!testing) setText(note, text); }, 20000); };
   testing = -1;
   const s = await syncNow();
   const r = s.ok ? await plat.testPush(10) : { ok: false };
   if (!r.ok) { done(r.wait ? 'Bitte kurz warten und noch einmal tippen.' : 'Der Server ist gerade nicht erreichbar. Versuche es gleich noch einmal.'); return; }
-  setText(note, plat.isIOS || plat.isAndroid ? 'Sperre jetzt dein Handy.' : 'Gleich kommt sie.');
+  setText(note, tx(plat.isIOS || plat.isAndroid ? 'Sperre jetzt dein Handy.' : 'Gleich kommt sie.'));
   testing = setInterval(async () => {
     const left = Math.ceil((r.at - Date.now()) / 1000);
-    if (left > 0) { setText(btn, `Kommt in ${left} s …`); return; }
-    setText(btn, 'Sollte jetzt da sein …');
+    if (left > 0) { setText(btn, tx('Kommt in {n} s …', { n: left })); return; }
+    setText(btn, tx('Sollte jetzt da sein …'));
     if (left > -5) return;
     clearInterval(testing);
     const l = (await syncNow()).last;
-    done(l?.key === 'test' && Math.abs(l.at - r.at) < 2000 ? (l.ok ? `Verschickt${l.via === 'bark' ? ' über Bark' : ''}. Kam nichts an? Prüfe Fokus/Nicht stören und die Mitteilungen in den Handy-Einstellungen.` : 'Der Push-Dienst hat sie abgelehnt. Schließe Athan ganz, öffne es neu und teste noch einmal.') : 'Noch keine Bestätigung vom Server. Versuche es gleich noch einmal.');
+    done(l?.key === 'test' && Math.abs(l.at - r.at) < 2000 ? (l.ok ? 'Verschickt. Kam nichts an? Prüfe Fokus/Nicht stören und die Mitteilungen in den Handy-Einstellungen.' : 'Der Push-Dienst hat sie abgelehnt. Schließe Athan ganz, öffne es neu und teste noch einmal.') : 'Noch keine Bestätigung vom Server. Versuche es gleich noch einmal.');
   }, 500);
 }
 
+/** Deutsch | English | العربية – in den Einstellungen und beim ersten Start */
+function buildLangs(box) {
+  box.innerHTML = LANGS.map(([id, name]) => `<label><input type="radio" name="${box.id}" value="${id}"${id === LANG ? ' checked' : ''}><span lang="${id}">${name}</span></label>`).join('');
+  box.addEventListener('change', (e) => commit({ lang: e.target.value }));
+}
 function buildMatrix() {
   const cols = Object.entries(MODES);
-  $('#modes').innerHTML = `<span class="mx-head"></span>${cols.map(([m, M]) => `<span class="mx-head"><svg><use href="#${M.icon}"/></svg>${m === 'notify' ? 'Hinweis' : M.name}</span>`).join('')}`
+  $('#modes').innerHTML = `<span class="mx-head"></span>${cols.map(([m, M]) => `<span class="mx-head"><svg><use href="#${M.icon}"/></svg>${m === 'notify' ? tx('Hinweis') : M.name}</span>`).join('')}`
     + PRAYERS.map((k) => `<span class="mx-name">${INFO[k].name}</span>${cols.map(([m, M]) => (k === 'sunrise' && m === 'athan' ? '<span></span>'
       : `<label class="mx"><input type="radio" name="mode-${k}" value="${m}" aria-label="${INFO[k].name}: ${M.name}"><i></i></label>`)).join('')}`).join('');
 }
@@ -107,32 +113,32 @@ function renderVoices() {
   const list = voiceList(), chosen = list.find((v) => v.id === app.S.voice), playing = player?.current?.id;
   const groups = VOICE_GROUPS.map(([id, name]) => ({ id, name, items: list.filter((v) => groupOf(v) === id) })).filter((g) => g.items.length);
   if (!groups.some((g) => g.id === group)) group = chosen ? groupOf(chosen) : groups[0].id;
-  setText($('#voiceCount'), `${list.length} zur Auswahl. Mit ▶\uFE0E anhören, antippen zum Wählen.`);
-  setHTML($('#voiceGroups'), groups.map((g) => `<button class="chip${chosen && g.id === groupOf(chosen) ? ' chosen' : ''}" type="button" data-group="${g.id}" aria-pressed="${g.id === group}">${esc(g.name)}</button>`).join(''));
+  setText($('#voiceCount'), tx('{n} zur Auswahl. Mit ▶\uFE0E anhören, antippen zum Wählen.', { n: list.length }));
+  setHTML($('#voiceGroups'), groups.map((g) => `<button class="chip${chosen && g.id === groupOf(chosen) ? ' chosen' : ''}" type="button" data-group="${g.id}" aria-pressed="${g.id === group}">${esc(tx(g.name))}</button>`).join(''));
   setHTML($('#voices'), groups.find((g) => g.id === group).items.map((v) => `
     <div class="voice">
       <label class="mx"><input type="radio" name="voice" id="v-${v.id}" value="${v.id}"${app.S.voice === v.id ? ' checked' : ''}><i></i></label>
-      <label class="voice-text" for="v-${v.id}"><b>${esc(v.name)}</b><small>${esc(v.place)}</small>${v.ar ? `<span lang="ar" dir="rtl">${v.ar}</span>` : ''}</label>
-      <button class="icon-btn play${playing === v.id ? ' playing' : ''}" type="button" data-voice="${v.id}" aria-label="${esc(v.name)} ${playing === v.id ? 'stoppen' : 'anhören'}"><svg><use href="#${playing === v.id ? 'i-stop' : 'i-play'}"/></svg></button>
+      <label class="voice-text" for="v-${v.id}"><b>${esc(v.name)}</b><small>${esc(v.place)}</small>${v.ar && !AR ? `<span lang="ar" dir="rtl">${v.ar}</span>` : ''}</label>
+      <button class="icon-btn play${playing === v.id ? ' playing' : ''}" type="button" data-voice="${v.id}" aria-label="${esc(tx(playing === v.id ? '{name} stoppen' : '{name} anhören', v))}"><svg><use href="#${playing === v.id ? 'i-stop' : 'i-play'}"/></svg></button>
     </div>`).join(''));
   $('#ownBox').hidden = group !== 'more';
-  setText($('#ownLabel'), app.hasCustom ? 'Andere Aufnahme wählen' : 'Eigene Aufnahme hinzufügen');
+  setText($('#ownLabel'), tx(app.hasCustom ? 'Andere Aufnahme wählen' : 'Eigene Aufnahme hinzufügen'));
 }
 /** Hörprobe an/aus */
 async function preview(id) {
   if (player.current?.id === id) { player.stop(); return; }
   player.unlock();
-  try { if (!(await player.play(id, { volume: app.S.volume })) && !player.playing) toast('Gerade nicht erreichbar. Prüfe die Internetverbindung.'); }
-  catch { toast('Tippe noch einmal, um abzuspielen'); }
+  try { if (!(await player.play(id, { volume: app.S.volume })) && !player.playing) toast(tx('Gerade nicht erreichbar. Prüfe die Internetverbindung.')); }
+  catch { toast(tx('Tippe noch einmal, um abzuspielen')); }
 }
 function renderPlaying() {
   const cur = player?.current?.kind === 'preview' ? player.current.id : '';
   const on = (btn, yes) => { btn.classList.toggle('playing', yes); $('use', btn).setAttribute('href', yes ? '#i-stop' : '#i-play'); };
   on($('#voicePlay'), !!cur && cur === app.S.voice);
-  $('#voicePlay').setAttribute('aria-label', cur && cur === app.S.voice ? 'Stoppen' : 'Gewählte Stimme anhören');
+  $('#voicePlay').setAttribute('aria-label', tx(cur && cur === app.S.voice ? 'Stoppen' : 'Gewählte Stimme anhören'));
   on($('#duaPlay'), cur === 'dua');
   $('#duaPlay').classList.remove('playing');
-  setText($('#duaPlay span'), cur === 'dua' ? 'Stoppen' : 'Dua anhören');
+  setText($('#duaPlay span'), tx(cur === 'dua' ? 'Stoppen' : 'Dua anhören'));
   if ($('#voiceSheet').open) renderVoices();
 }
 
@@ -154,19 +160,19 @@ export function renderSettings() {
   $('#volumeRow').hidden = plat.isIOS;
   val('#volume', S.volume); setText($('#volumeOut'), `${Math.round(S.volume * 100)} %`);
   const fajr = app.voices.filter((x) => x.fajrOnly), auto = voiceById(v?.fajr);
-  const short = (name) => name.replace(/^Fajr-Athan /, '').replace(/^(\S+).* – Fajr mit Dua$/, '$1, mit Dua');
-  setHTML($('#fajrVoice'), options([['auto', auto ? `Passend (${short(auto.name)})` : 'Wie die Stimme oben']], S.fajrVoice)
-    + `<optgroup label="Fajr-Aufnahmen">${options(fajr.map((x) => [x.id, short(x.name)]), S.fajrVoice)}</optgroup><optgroup label="Andere">${options(voiceList().map((x) => [x.id, x.name]), S.fajrVoice)}</optgroup>`);
+  const short = (name) => name.replace(AR ? /^أذان الفجر (?:والدعاء )?– / : /^Fajr athan,? |^Fajr-Athan /i, '').replace(/^(\S+).* – (?:Fajr mit|Fajr with) Dua$/i, (_, n) => tx('{name}, mit Dua', { name: n }));
+  setHTML($('#fajrVoice'), options([['auto', auto ? tx('Passend ({name})', { name: short(auto.name) }) : tx('Wie die Stimme oben')]], S.fajrVoice)
+    + `<optgroup label="${esc(tx('Fajr-Aufnahmen'))}">${options(fajr.map((x) => [x.id, short(x.name)]), S.fajrVoice)}</optgroup><optgroup label="${esc(tx('Andere'))}">${options(voiceList().map((x) => [x.id, x.name]), S.fajrVoice)}</optgroup>`);
   // Fajr im Ramadan: Vorgabe (Mishary Alafasy mit Dua) zuerst, dann die übrigen Fajr-Athane
-  setHTML($('#ramadanFajr'), options([...fajr.sort((a, b) => (b.id === DEFAULTS.ramadanFajr) - (a.id === DEFAULTS.ramadanFajr)).map((x) => [x.id, short(x.name)]), ['off', 'Wie sonst']], voiceById(S.ramadanFajr) || S.ramadanFajr === 'off' ? S.ramadanFajr : DEFAULTS.ramadanFajr));
+  setHTML($('#ramadanFajr'), options([...fajr.sort((a, b) => (b.id === DEFAULTS.ramadanFajr) - (a.id === DEFAULTS.ramadanFajr)).map((x) => [x.id, short(x.name)]), ['off', tx('Wie sonst')]], voiceById(S.ramadanFajr) || S.ramadanFajr === 'off' ? S.ramadanFajr : DEFAULTS.ramadanFajr));
   $('#duaAfterAthan').checked = S.duaAfterAthan;
 
-  setHTML($('#currentLoc'), l ? `<b>${esc(l.name)}</b><small>${esc([l.region, l.country].filter(Boolean).join(', ') || `${l.lat.toFixed(3)}, ${l.lon.toFixed(3)}`)}</small>` : '<small>Noch kein Ort gewählt.</small>');
-  $('#manLat').placeholder = l ? l.lat.toFixed(4) : 'z. B. 52.5200';
-  $('#manLon').placeholder = l ? l.lon.toFixed(4) : 'z. B. 13.4050';
+  setHTML($('#currentLoc'), l ? `<b>${esc(l.name)}</b><small>${esc([l.region, l.country].filter(Boolean).join(COMMA) || `${l.lat.toFixed(3)}, ${l.lon.toFixed(3)}`)}</small>` : `<small>${tx('Noch kein Ort gewählt.')}</small>`);
+  $('#manLat').placeholder = l ? l.lat.toFixed(4) : '52.5200';
+  $('#manLon').placeholder = l ? l.lon.toFixed(4) : '13.4050';
 
   const sug = l ? suggestMethod(l.cc).method : null;
-  setHTML($('#method'), options(Object.entries(METHODS).map(([id, m]) => [id, `${m.name}${id === sug ? ' (empfohlen)' : ''}`]), S.calc.method));
+  setHTML($('#method'), options(Object.entries(METHODS).map(([id, m]) => [id, id === sug ? tx('{name} (empfohlen)', { name: tx(m.name) }) : tx(m.name)]), S.calc.method));
   $('#customAngles').hidden = S.calc.method !== 'Custom';
   val('#cFajr', S.calc.custom.fajr); val('#cIsha', S.calc.custom.isha); val('#cIshaMin', S.calc.custom.ishaMin);
   check('asr', S.calc.asr);
@@ -178,14 +184,14 @@ export function renderSettings() {
   $('#autostart').checked = !!app.desktop.autostart;
   $('#openOnAthan').checked = S.openOnAthan;
   const build = $('meta[name="athan-build"]')?.content || '';
-  setText($('#versionLine'), `Version ${VERSION}${plat.isDesktop ? ' für Windows' : ''}${/^[0-9a-f]{6,}$/.test(build) ? ` (${build.slice(0, 6)})` : ''}`);
+  setText($('#versionLine'), `${tx(plat.isDesktop ? 'Version {v} für Windows' : 'Version {v}', { v: VERSION })}${/^[0-9a-f]{6,}$/.test(build) ? ` (${build.slice(0, 6)})` : ''}`);
   // Kurzfassung unter „Mehr“
   const moved = PRAYERS.filter((k) => S.calc.adjust[k]).map((k) => `${INFO[k].name} ${S.calc.adjust[k] > 0 ? '+' : '−'}${Math.abs(S.calc.adjust[k])}`);
-  setText($('#sumAdjust'), moved.join(', ') || 'Minuten, helle Nächte, Koordinaten');
+  setText($('#sumAdjust'), moved.join(COMMA) || tx('Minuten, helle Nächte, Koordinaten'));
   const dawn = voiceById(S.fajrVoice) || auto || v;
-  setText($('#sumFajr'), dawn ? `Zum Fajr: ${short(dawn.name)}` : '');
-  setText($('#sumShow'), `${S.clock} Stunden, Hidschri ${['1 Tag zurück', 'wie in Mekka', '1 Tag weiter'][S.hijriAdj + 1]}`);
-  setText($('#sumIphone'), S.bark.key ? 'Bark ist eingerichtet' : 'Mit der kostenlosen App Bark');
+  setText($('#sumFajr'), dawn ? tx('Zum Fajr: {name}', { name: short(dawn.name) }) : '');
+  setText($('#sumShow'), tx(['{n} Stunden, Hidschri 1 Tag zurück', '{n} Stunden, Hidschri wie in Mekka', '{n} Stunden, Hidschri 1 Tag weiter'][S.hijriAdj + 1], { n: S.clock }));
+  setText($('#sumIphone'), tx(S.bark.key ? 'Bark ist eingerichtet' : 'Mit der kostenlosen App Bark'));
   renderPlaying();
   renderIphone();
 }
@@ -197,39 +203,39 @@ async function searchCity(q) {
   if (q.trim().length < 2) { ul.innerHTML = ''; return; }
   const info = (t) => { ul.innerHTML = `<li class="empty-row">${t}</li>`; };
   try {
-    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=8&language=de&format=json`);
+    const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q.trim())}&count=8&language=${app.S.lang}&format=json`);
     const res = (await r.json()).results || [];
     if (seq !== searchSeq) return;
-    if (!res.length) { info('Kein Ort gefunden. Prüfe die Schreibweise.'); return; }
-    ul.innerHTML = res.map((c, i) => `<li><button type="button" data-i="${i}"><b>${esc(c.name)}</b> <small>${esc([c.admin1, c.country].filter(Boolean).join(', '))}</small></button></li>`).join('');
+    if (!res.length) { info(tx('Kein Ort gefunden. Prüfe die Schreibweise.')); return; }
+    ul.innerHTML = res.map((c, i) => `<li><button type="button" data-i="${i}"><b>${esc(c.name)}</b> <small>${esc([c.admin1, c.country].filter(Boolean).join(COMMA))}</small></button></li>`).join('');
     ul.onclick = (e) => {
       const c = res[+e.target.closest('[data-i]')?.dataset.i]; if (!c) return;
       ul.innerHTML = ''; $('#citySearch').value = '';
       setLocation({ name: c.name, region: c.admin1 || '', country: c.country || '', cc: c.country_code || '', lat: c.latitude, lon: c.longitude, tz: c.timezone || 'UTC' });
     };
-  } catch { if (seq === searchSeq) info('Ortssuche nicht erreichbar. Prüfe die Internetverbindung.'); }
+  } catch { if (seq === searchSeq) info(tx('Ortssuche nicht erreichbar. Prüfe die Internetverbindung.')); }
 }
 function setLocation(loc) {
   const change = { location: loc };
   if (app.S.methodAuto) { const s = suggestMethod(loc.cc); change.calc = { ...app.S.calc, method: s.method, asr: s.asr }; }
   commit(change);
-  toast(`Ort gespeichert: ${loc.name}`);
+  toast(tx('Ort gespeichert: {name}', loc));
   location.hash = '#heute';
 }
 export function useGPS() {
-  if (!navigator.geolocation) { toast('Dieses Gerät gibt keinen Standort weiter'); return; }
-  toast('Standort wird ermittelt …', 15000);
+  if (!navigator.geolocation) { toast(tx('Dieses Gerät gibt keinen Standort weiter')); return; }
+  toast(tx('Standort wird ermittelt …'), 15000);
   navigator.geolocation.getCurrentPosition(async (pos) => {
     const lat = +pos.coords.latitude.toFixed(5), lon = +pos.coords.longitude.toFixed(5);
-    let name = 'Mein Standort', region = '', country = '', cc = '';
+    let name = tx('Mein Standort'), region = '', country = '', cc = '';
     try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=de`, { signal: AbortSignal.timeout?.(8000) });
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=${app.S.lang}`, { signal: AbortSignal.timeout?.(8000) });
       const a = (await r.json()).address || {};
       name = a.city || a.town || a.village || a.municipality || a.county || name;
       region = a.state || ''; country = a.country || ''; cc = (a.country_code || '').toUpperCase();
     } catch { /* ohne Namen */ }
     setLocation({ name, region, country, cc, lat, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
-  }, (err) => toast(err.code === 1 ? 'Standort nicht erlaubt. Suche stattdessen deine Stadt.' : 'Standort nicht gefunden. Suche stattdessen deine Stadt.', 4500), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
+  }, (err) => toast(tx(err.code === 1 ? 'Standort nicht erlaubt. Suche stattdessen deine Stadt.' : 'Standort nicht gefunden. Suche stattdessen deine Stadt.'), 4500), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 export function pickPlace() {
   const go = () => { openSection('zeiten'); $('#citySearch').focus({ preventScroll: true }); };
@@ -242,7 +248,8 @@ export function pickPlace() {
 export function bindSettings({ onUpdateCheck }) {
   const { S } = app;
   buildMatrix();
-  if (!plat.isIOS && !plat.isAndroid) setText($('#notifyTestNote'), 'Kommt nach 10 Sekunden, auch bei geschlossenem Fenster.');
+  buildLangs($('#langs')); buildLangs($('#obLangs'));
+  if (!plat.isIOS && !plat.isAndroid) setText($('#notifyTestNote'), tx('Kommt nach 10 Sekunden, auch bei geschlossenem Fenster.'));
   $('#adjustGrid').innerHTML = PRAYERS.map((k) => `<label>${INFO[k].name}<input type="number" id="adj-${k}" data-adj="${k}" min="-60" max="60" step="1" inputmode="text"></label>`).join('');
   $$('.desktop-only').forEach((e) => (e.hidden = !plat.isDesktop));
 
@@ -251,7 +258,7 @@ export function bindSettings({ onUpdateCheck }) {
   $('#notifyTest').onclick = testNotification;
   $('#modes').addEventListener('change', (e) => { const k = e.target.name.replace('mode-', ''); commit({ modes: { ...app.S.modes, [k]: e.target.value } }); });
   $('#preReminder').onchange = (e) => commit({ pre: +e.target.value });
-  $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { app.desktop.autostart = r.autostart; }).catch(() => { e.target.checked = !e.target.checked; toast('Autostart konnte nicht geändert werden'); });
+  $('#autostart').onchange = (e) => plat.api('/api/autostart', { method: 'POST', body: { enabled: e.target.checked } }).then((r) => { app.desktop.autostart = r.autostart; }).catch(() => { e.target.checked = !e.target.checked; toast(tx('Autostart konnte nicht geändert werden')); });
   $('#openOnAthan').onchange = (e) => commit({ openOnAthan: e.target.checked });
 
   // Verweis innerhalb der Einstellungen: auch, wenn die Adresse schon dort steht
@@ -268,12 +275,12 @@ export function bindSettings({ onUpdateCheck }) {
   $('#voices').addEventListener('click', (e) => { const b = e.target.closest('[data-voice]'); if (b) preview(b.dataset.voice); });
   $('#customFile').onchange = async (e) => {
     const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-    if (f.size > 25 * 1024 * 1024) { toast('Die Datei ist größer als 25 MB'); return; }
+    if (f.size > 25 * 1024 * 1024) { toast(tx('Die Datei ist größer als 25 MB')); return; }
     try {
       if (plat.isDesktop) await plat.api('/api/custom-audio', { method: 'POST', body: f, raw: true });
       else await saveCustom(f);
-      forgetCustom(); app.hasCustom = true; commit({ voice: 'custom' }); renderVoices(); toast('Eigene Aufnahme gespeichert');
-    } catch { toast('Diese Datei lässt sich nicht verwenden (MP3, M4A, OGG oder WAV)'); }
+      forgetCustom(); app.hasCustom = true; commit({ voice: 'custom' }); renderVoices(); toast(tx('Eigene Aufnahme gespeichert'));
+    } catch { toast(tx('Diese Datei lässt sich nicht verwenden (MP3, M4A, OGG oder WAV)')); }
   };
   $$('input[name="athanLength"]').forEach((r) => (r.onchange = () => commit({ athanLength: r.value })));
   // Lautstärke: sofort hörbar (läuft etwas, wird es lauter/leiser; sonst kurze Hörprobe)
@@ -302,7 +309,7 @@ export function bindSettings({ onUpdateCheck }) {
   $('#manTz').value = S.location?.tz || Intl.DateTimeFormat().resolvedOptions().timeZone;
   $('#manSave').onclick = () => {
     const num = (id) => parseFloat($(id).value.replace(',', '.')), lat = num('#manLat'), lon = num('#manLon');
-    if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) { toast('Breitengrad −90 bis 90, Längengrad −180 bis 180'); return; }
+    if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) { toast(tx('Breitengrad −90 bis 90, Längengrad −180 bis 180')); return; }
     setLocation({ name: $('#manName').value.trim() || `${lat.toFixed(3)}, ${lon.toFixed(3)}`, region: '', country: '', cc: '', lat, lon, tz: $('#manTz').value });
   };
 

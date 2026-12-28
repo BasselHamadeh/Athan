@@ -13,13 +13,13 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Athan">
-  <meta name="athan-build" content="8fcdd2653d">
+  <meta name="athan-build" content="96be680872">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/app.css?v=8fcdd2653d">
-  <script src="js/boot.js?v=8fcdd2653d" defer></script>
+  <link rel="stylesheet" href="css/app.css?v=96be680872">
+  <script src="js/boot.js?v=96be680872" defer></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -58,6 +58,7 @@
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6.2v11.6L9 12z" fill="currentColor"/><path d="M6.6 6v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-skip" viewBox="0 0 24 24"><path d="M6 6.2v11.6l9-5.8z" fill="currentColor"/><path d="M17.4 6v12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.8" y="2.8" width="10.4" height="18.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.6 18.4h2.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.400 12h17.200M12 3.400c2.600 2.300 3.900 5.200 3.900 8.600s-1.300 6.300-3.900 8.600c-2.600-2.300-3.900-5.200-3.900-8.600s1.300-6.300 3.900-8.600z" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.2V12l3.4 2.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.4C9.8 4.9 7 4.6 3.8 5v13c3.2-.4 6-.1 8.2 1.4 2.2-1.5 5-1.8 8.2-1.4V5c-3.2-.4-6-.1-8.2 1.4zM12 6.4v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-widget" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7.4" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="14.6" width="5.4" height="5.4" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="14.6" y="14.6" width="5.4" height="5.4" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
@@ -125,18 +126,19 @@
             <img class="brand-logo welcome-logo" src="icons/icon.svg" alt="" width="84" height="84">
             <p class="day-chip" id="dayChip" hidden><svg><use href="#i-crescent"/></svg><span id="dayChipText"></span><span class="chip-ar" id="dayChipAr" lang="ar"></span></p>
             <div class="dome">
-              <svg class="arc" id="arc" viewBox="0 0 360 194" role="img" aria-label="Lauf der Sonne heute mit den Gebetszeiten">
+              <svg class="arc" id="arc" viewBox="0 0 360 232" role="img" aria-label="Lauf der Sonne heute mit den Gebetszeiten">
                 <defs>
                   <radialGradient id="sunGlow"><stop offset="0" stop-color="#FFE7A8" stop-opacity=".95"/><stop offset=".35" stop-color="#E9C277" stop-opacity=".55"/><stop offset="1" stop-color="#E9C277" stop-opacity="0"/></radialGradient>
                   <radialGradient id="moonHalo"><stop offset="0" stop-color="#F3EBD3" stop-opacity=".55"/><stop offset=".45" stop-color="#D8D2C0" stop-opacity=".16"/><stop offset="1" stop-color="#D8D2C0" stop-opacity="0"/></radialGradient>
                 </defs>
-                <path class="night-path" d="M338 150A158 34 0 0 1 22 150"/>
-                <path class="horizon" d="M8 150H352"/>
-                <path class="day-path" d="M22 150A158 128 0 0 1 338 150"/>
+                <path class="night-path" d="M346 192A166 34 0 0 1 14 192"/>
+                <path class="horizon" d="M2 192H358"/>
+                <path class="day-path" d="M14 192A166 174 0 0 1 346 192"/>
                 <path class="day-done" id="dayDone" d=""/>
                 <g id="arcMarks"></g>
                 <g id="moonG"></g>
                 <g id="orb"></g>
+                <g class="arc-ends" direction="ltr"><text id="arcRise" x="27" y="186"></text><text id="arcSet" x="333" y="186" text-anchor="end"></text></g>
               </svg>
               <div class="up-next" aria-live="polite">
                 <p class="next-label" id="nextLabel">Nächstes Gebet</p>
@@ -150,6 +152,7 @@
               <div><span>Iftar</span><b id="iftarT"></b></div>
             </div>
 
+            <div class="seg langs" id="obLangs" role="radiogroup" aria-label="Sprache / Language / اللغة" hidden></div>
             <div class="onboard" id="onboard" hidden>
               <button class="btn btn-gold btn-lg" id="obGps" type="button"><svg><use href="#i-locate"/></svg>Standort verwenden</button>
               <button class="btn btn-ghost btn-lg" id="obSearch" type="button"><svg><use href="#i-search"/></svg>Stadt suchen</button>
@@ -162,8 +165,8 @@
             <div class="prompt" id="iosPrompt" hidden>
               <p><b>Mitteilungen auf dem iPhone</b></p>
               <ol class="steps">
-                <li>Tippe in Safari auf <svg class="inline-ic"><use href="#i-share"/></svg> <b>Teilen</b> (neuere iPhones: zuerst auf <b>•••</b>).</li>
-                <li>Wähle <b>Zum Home-Bildschirm</b>.</li>
+                <li data-t>Tippe in Safari auf <svg class="inline-ic"><use href="#i-share"/></svg> <b>Teilen</b> (neuere iPhones: zuerst auf <b>•••</b>).</li>
+                <li data-t>Wähle <b>Zum Home-Bildschirm</b>.</li>
                 <li>Öffne Athan ab jetzt über das neue Symbol.</li>
               </ol>
               <button class="btn btn-ghost" id="iosDismiss" type="button">Verstanden</button>
@@ -233,10 +236,10 @@
               <circle cx="160" cy="160" r="150" class="dial-rim"/>
               <g id="ticks"></g>
               <g class="cardinals">
-                <text x="160" y="44" text-anchor="middle">N</text>
-                <text x="282" y="166" text-anchor="middle">O</text>
-                <text x="160" y="288" text-anchor="middle">S</text>
-                <text x="38" y="166" text-anchor="middle">W</text>
+                <text x="160" y="44" text-anchor="middle" data-t>N</text>
+                <text x="282" y="166" text-anchor="middle" data-t>O</text>
+                <text x="160" y="288" text-anchor="middle" data-t>S</text>
+                <text x="38" y="166" text-anchor="middle" data-t>W</text>
               </g>
               <g id="qiblaPointer"></g>
             </svg>
@@ -254,40 +257,43 @@
         </div>
       </section>
 
-      <!-- MONAT: der gewählte Tag, der Kalender dazu und alle Zeiten des Monats -->
+      <!-- MONAT: der gewählte Tag und ein schlichter Kalender; alle Zeiten erst auf Wunsch -->
       <section class="view view-month" data-view="monat" aria-labelledby="month-title" hidden>
         <header class="view-head month-head">
-          <button class="icon-btn" id="prevMonth" type="button" aria-label="Vorheriger Monat"><svg><use href="#i-chev-l"/></svg></button>
-          <div><h2 id="month-title" aria-live="polite"></h2><p class="sub" id="monthHijri"></p></div>
-          <button class="icon-btn" id="nextMonth" type="button" aria-label="Nächster Monat"><svg><use href="#i-chev-r"/></svg></button>
+          <button class="icon-btn" id="prevMonth" type="button" aria-label="Vorheriger Monat"><svg class="flip"><use href="#i-chev-l"/></svg></button>
+          <h2 id="month-title" aria-live="polite"></h2>
+          <button class="icon-btn" id="nextMonth" type="button" aria-label="Nächster Monat"><svg class="flip"><use href="#i-chev-r"/></svg></button>
         </header>
         <div class="empty" id="monthEmpty" hidden><p>Wähle zuerst deinen Ort, dann steht hier der ganze Monat.</p><button class="btn btn-gold" data-pick type="button">Ort wählen</button></div>
         <div class="month-body" id="monthBody">
-          <div class="month-left">
-            <section class="day-card" aria-label="Gewählter Tag">
-              <div id="dayCard" aria-live="polite"></div>
-              <button class="btn btn-ghost btn-sm" id="thisMonth" type="button" hidden>Heute</button>
-            </section>
-            <section class="panel cal-grid" id="calGrid" aria-label="Kalender"></section>
-            <div class="ramadan-card" id="ramadanCard" hidden>
-              <svg class="rc-ic" viewBox="0 0 40 118" aria-hidden="true"><use href="#i-lantern"/></svg>
-              <div class="rc-text"><b id="rcTitle">Ramadan</b><small id="rcSub"></small></div>
-              <div class="rc-actions">
-                <button class="btn btn-gold btn-sm" id="rcPng" type="button">Als Bild</button>
-                <button class="btn btn-ghost btn-sm" id="rcPdf" type="button">Als PDF</button>
+          <section class="day-card" aria-label="Gewählter Tag">
+            <div id="dayCard" aria-live="polite"></div>
+            <button class="btn btn-ghost btn-sm" id="thisMonth" type="button" hidden>Heute</button>
+          </section>
+          <section class="panel cal-grid" id="calGrid" aria-label="Kalender"></section>
+          <section class="panel more" aria-label="Mehr zum Monat">
+            <details id="monthAll">
+              <summary><svg class="badge"><use href="#i-clock"/></svg><span><b>Alle Zeiten des Monats</b><small>Tabelle, Bild und PDF</small></span></summary>
+              <div class="more-in month-table">
+                <p class="sub" id="monthPlace"></p>
+                <div class="table-wrap"><table class="month" id="monthTable"></table></div>
+                <div class="btn-row" role="group" aria-label="Diesen Monat speichern">
+                  <button class="btn btn-ghost btn-sm" id="pngBtn" type="button">Bild</button>
+                  <button class="btn btn-ghost btn-sm" id="pdfBtn" type="button">PDF</button>
+                  <button class="btn btn-ghost btn-sm" id="printBtn" type="button">Drucken</button>
+                </div>
               </div>
-            </div>
-          </div>
-          <section class="panel month-table" aria-labelledby="monthAll">
-            <header class="mt-head">
-              <div><h3 id="monthAll">Alle Zeiten</h3><p class="sub" id="monthPlace"></p></div>
-              <div class="month-actions" role="group" aria-label="Diesen Monat speichern">
-                <button class="btn btn-ghost btn-sm" id="pngBtn" type="button">Bild</button>
-                <button class="btn btn-ghost btn-sm" id="pdfBtn" type="button">PDF</button>
-                <button class="btn btn-ghost btn-sm" id="printBtn" type="button">Drucken</button>
+            </details>
+            <details id="ramadanCard" hidden>
+              <summary><svg class="badge"><use href="#i-crescent"/></svg><span><b id="rcTitle">Ramadan</b><small id="rcSub"></small></span></summary>
+              <div class="more-in">
+                <p class="sub">Suhoor und Iftar für jeden Tag zum Speichern oder Teilen.</p>
+                <div class="btn-row">
+                  <button class="btn btn-gold btn-sm" id="rcPng" type="button">Als Bild</button>
+                  <button class="btn btn-ghost btn-sm" id="rcPdf" type="button">Als PDF</button>
+                </div>
               </div>
-            </header>
-            <div class="table-wrap" id="monthWrap"><table class="month" id="monthTable"></table></div>
+            </details>
           </section>
         </div>
       </section>
@@ -296,6 +302,10 @@
       <section class="view view-settings" data-view="einstellungen" aria-labelledby="settings-title" hidden>
         <header class="view-head"><h2 id="settings-title">Einstellungen</h2></header>
         <div class="settings">
+          <section class="card lang-card" data-set="sprache" aria-label="Sprache / Language / اللغة">
+            <svg class="badge"><use href="#i-globe"/></svg>
+            <div class="seg langs" id="langs" role="radiogroup" aria-label="Sprache / Language / اللغة"></div>
+          </section>
           <div class="set-col">
             <section class="card" data-set="mitteilungen" aria-labelledby="h-notify">
               <header class="card-head"><svg class="badge"><use href="#i-notify"/></svg><h3 id="h-notify">Mitteilungen</h3></header>
@@ -417,7 +427,8 @@
                   <button class="btn btn-ghost btn-wide" id="duaPlay" type="button"><svg><use href="#i-play"/></svg><span>Dua anhören</span></button>
                   <p class="dua-tr" lang="ar-Latn">Allahumma rabba hadhihi d-da’wati t-tamma, wa s-salati l-qa’ima, ati Muhammadan al-wasilata wa l-fadila, wa b’athhu maqaman mahmudan alladhi wa’adtah.</p>
                   <p class="dua-de">O Allah, Herr dieses vollkommenen Rufes und des Gebets, das nun verrichtet wird: Gewähre Muhammad die Wasila und den Vorzug, und erhebe ihn zu dem gepriesenen Rang, den Du ihm verheißen hast.</p>
-                  <p class="note">Überliefert bei al-Buchari. Folgt von selbst auf den Athan, solange die App offen ist<span class="desktop-only" hidden> – auf diesem Computer immer</span>.<span id="duaPhone" hidden> Bei gesperrtem iPhone: unter <a href="#einstellungen/iphone">Athan bei gesperrtem iPhone</a> einschalten.</span></p>
+                  <p class="note">Überliefert bei al-Buchari. Folgt von selbst auf den Athan, solange die App offen ist.</p>
+                  <p class="note" id="duaPhone" data-t hidden>Bei gesperrtem iPhone: unter <a href="#einstellungen/iphone">Athan bei gesperrtem iPhone</a> einschalten.</p>
                 </div>
               </details>
 
@@ -445,10 +456,10 @@
               <details data-set="iphone" id="cardIphone" hidden>
                 <summary><svg class="badge"><use href="#i-phone"/></svg><span><b>Athan bei gesperrtem iPhone</b><small id="sumIphone"></small></span></summary>
                 <div class="more-in">
-                  <p class="note" id="barkIntro">Apple erlaubt Web-Apps keinen eigenen Ton. Die kostenlose App <b>Bark</b> spielt ihn:</p>
+                  <p class="note" id="barkIntro" data-t>Apple erlaubt Web-Apps keinen eigenen Ton. Die kostenlose App <b>Bark</b> spielt ihn:</p>
                   <ol class="steps" id="barkSteps">
                     <li>Bark aus dem App Store laden, öffnen und Mitteilungen erlauben.</li>
-                    <li>In Bark auf <b>Copy</b> tippen und hier einfügen:</li>
+                    <li data-t>In Bark auf <b>Copy</b> tippen und hier einfügen:</li>
                   </ol>
                   <div class="inline-form">
                     <label class="visually-hidden" for="barkKey">Aus Bark kopierter Text</label>
@@ -467,8 +478,8 @@
                     <details>
                       <summary>Probleme mit dem Ton?</summary>
                       <ul class="tips">
-                        <li><b>Bricht ab:</b> Bei entsperrtem iPhone spielt der Ton nur, solange die Mitteilung oben zu sehen ist. iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil <b>Dauerhaft</b>. Länger als 30 Sekunden erlaubt Apple nicht.</li>
-                        <li><b>Nur ein Glockenton:</b> <a id="barkSound" href="athan.caf" download="athan.caf">Athan-Ton laden</a>, teilen und in Bark unter <b>Custom Sounds</b> hinzufügen.</li>
+                        <li data-t><b>Bricht ab:</b> Bei entsperrtem iPhone spielt der Ton nur, solange die Mitteilung oben zu sehen ist. iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil <b>Dauerhaft</b>. Länger als 30 Sekunden erlaubt Apple nicht.</li>
+                        <li data-t><b>Nur ein Glockenton:</b> <a id="barkSound" href="athan.caf" download="athan.caf">Athan-Ton laden</a>, teilen und in Bark unter <b>Custom Sounds</b> hinzufügen.</li>
                       </ul>
                     </details>
                     <div class="btn-row">
@@ -483,9 +494,9 @@
                 <summary><svg class="badge"><use href="#i-widget"/></svg><span><b>Widget</b><small>Für den Home-Bildschirm</small></span></summary>
                 <div class="more-in">
                   <ol class="steps">
-                    <li>Die kostenlose App <b>Scriptable</b> laden.</li>
-                    <li>Hier kopieren, in Scriptable auf <b>+</b> tippen und einfügen.</li>
-                    <li>Scriptable-Widget auf den Home-Bildschirm legen, lange drücken → <b>Widget bearbeiten</b> → das Skript wählen.</li>
+                    <li data-t>Die kostenlose App <b>Scriptable</b> laden.</li>
+                    <li data-t>Hier kopieren, in Scriptable auf <b>+</b> tippen und einfügen.</li>
+                    <li data-t>Scriptable-Widget auf den Home-Bildschirm legen, lange drücken → <b>Widget bearbeiten</b> → das Skript wählen.</li>
                   </ol>
                   <button class="btn btn-ghost btn-wide" id="widgetCopy" type="button">Widget-Code kopieren</button>
                   <p class="note">Ort, Einstellungen und Updates übernimmt es danach selbst.</p>
@@ -502,7 +513,7 @@
                   <ul class="sources">
                     <li>Athan: islamweb.net und archive.org. Dua nach dem Athan: archive.org (gemeinfrei).</li>
                     <li>Rezitation im Gebet: Islamic Network (alquran.cloud) und EveryAyah.</li>
-                    <li>Korantext: <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil Project</a>, CC BY 3.0, Wortlaut unverändert.</li>
+                    <li data-t>Korantext: <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil Project</a>, CC BY 3.0, Wortlaut unverändert.</li>
                     <li>Worte im Gebet: Hisn al-Muslim (hisnmuslim.com).</li>
                     <li>Ortssuche: Open-Meteo und OpenStreetMap. Arabische Schrift: Amiri, SIL Open Font License.</li>
                   </ul>
@@ -625,7 +636,7 @@
       <div class="own" id="ownBox">
         <label class="btn btn-ghost btn-wide" for="customFile"><svg><use href="#i-upload"/></svg><span id="ownLabel">Eigene Aufnahme hinzufügen</span></label>
         <input class="visually-hidden" id="customFile" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg">
-        <p class="note">Bleibt auf diesem Gerät.<span id="ownBark" hidden> Bark spielt stattdessen die Standardstimme.</span></p>
+        <p class="note">Bleibt auf diesem Gerät.</p><p class="note" id="ownBark" hidden>Bark spielt stattdessen die Standardstimme.</p>
       </div>
     </div>
   </dialog>

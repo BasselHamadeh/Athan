@@ -64,6 +64,7 @@ type Settings struct {
 	AthanLength string            `json:"athanLength"` // "short" = 1 Vers, "medium" = 2 Verse, sonst ganz
 	V           int               `json:"v"`           // Stand der Einstellungen
 	HijriAdj    int               `json:"hijriAdj"`    // Hidschri-Datum ±1 Tag
+	Lang        string            `json:"lang"`        // Sprache: "de" (Standard), "en", "ar"
 }
 
 type Voice struct {
@@ -539,15 +540,28 @@ func (a *App) scheduler() {
 
 func (a *App) displayName(prayer string, at time.Time) (string, string) {
 	n := prayerNames[prayer] // freitags ebenfalls „Dhuhr“
+	a.mu.Lock()
+	lang := a.s.lang()
+	a.mu.Unlock()
+	switch {
+	case lang == "ar":
+		return n[1], n[1]
+	case lang == "en" && prayer == "sunrise":
+		return "Sunrise", n[1]
+	}
 	return n[0], n[1]
 }
 
 func (a *App) fmtTime(t time.Time) string {
 	a.mu.Lock()
-	twelve := a.s.Clock == "12"
+	twelve, words := a.s.Clock == "12", texts[a.s.lang()]
 	a.mu.Unlock()
 	if twelve {
-		return t.Format("3:04 PM")
+		half := words.am
+		if t.Hour() >= 12 {
+			half = words.pm
+		}
+		return t.Format("3:04 ") + half
 	}
 	return t.Format("15:04")
 }
@@ -558,7 +572,7 @@ func (a *App) checkSchedule(now time.Time) (wake time.Time) {
 	s, loc := a.s, a.loc
 	a.mu.Unlock()
 	if s.Location == nil || loc == nil {
-		a.plat.SetTooltip("Athan – Ort wählen")
+		a.plat.SetTooltip("Athan – " + texts[s.lang()].choose)
 		return
 	}
 	soon := func(t time.Time) {
@@ -595,7 +609,7 @@ func (a *App) checkSchedule(now time.Time) (wake time.Time) {
 			soon(preAt)
 			if !preAt.After(now) && now.Sub(preAt) < 3*time.Minute && at.After(now) && !a.wasFired(pk) {
 				a.markFired(pk)
-				a.plat.Notify(fmt.Sprintf("%s in %d Minuten", name, s.Pre), fmt.Sprintf("Um %s · %s", a.fmtTime(at), s.Location.Name), false)
+				a.plat.Notify(preTitle(s.lang(), name, s.Pre), fmt.Sprintf(texts[s.lang()].at+" · %s", a.fmtTime(at), s.Location.Name), false)
 			}
 		}
 	}
@@ -604,9 +618,9 @@ func (a *App) checkSchedule(now time.Time) (wake time.Time) {
 	a.plat.SetRamadan(ramadan > 0)
 	if next != nil {
 		name, _ := a.displayName(next.Prayer, next.At.In(loc))
-		tip := fmt.Sprintf("Athan – %s um %s (%s)", name, a.fmtTime(next.At.In(loc)), s.Location.Name)
+		tip := fmt.Sprintf(texts[s.lang()].tip, name, a.fmtTime(next.At.In(loc)), s.Location.Name)
 		if ramadan > 0 {
-			tip = fmt.Sprintf("Ramadan, Tag %d – %s um %s", ramadan, name, a.fmtTime(next.At.In(loc)))
+			tip = fmt.Sprintf(texts[s.lang()].ramadanTip, ramadan, name, a.fmtTime(next.At.In(loc)))
 		}
 		a.plat.SetTooltip(tip)
 	}
@@ -657,15 +671,7 @@ func (a *App) loadFired() {
 
 func (a *App) fire(prayer string, at time.Time, mode, name, ar string, s Settings) {
 	athan := mode == "athan" && prayer != "sunrise"
-	title := fmt.Sprintf("Zeit für %s (%s)", name, ar)
-	switch ramadan := ramadanDay(at, s.HijriAdj) > 0; {
-	case prayer == "sunrise":
-		title = fmt.Sprintf("Sonnenaufgang (%s)", ar)
-	case ramadan && prayer == "maghrib":
-		title = "Iftar: " + title
-	case ramadan && prayer == "fajr":
-		title = "Suhoor endet: " + title
-	}
+	title := prayerTitle(s.lang(), prayer, name, ar, ramadanDay(at, s.HijriAdj) > 0)
 	a.plat.Notify(title, fmt.Sprintf("%s · %s", a.fmtTime(at), s.Location.Name), athan)
 	log.Printf("%s um %s (%s)", name, a.fmtTime(at), mode)
 	if !athan {
@@ -876,7 +882,10 @@ func (a *App) routes() http.Handler {
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/test", a.auth(func(w http.ResponseWriter, r *http.Request) {
-		a.plat.Notify("Athan – Test", "So sieht eine Gebetszeit-Benachrichtigung aus.", false)
+		a.mu.Lock()
+		t := texts[a.s.lang()]
+		a.mu.Unlock()
+		a.plat.Notify("Athan – Test", t.test, false)
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/test-athan", a.auth(func(w http.ResponseWriter, r *http.Request) {

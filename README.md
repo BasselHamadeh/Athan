@@ -5,7 +5,8 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | | Windows | iPhone / Android (Web-App) |
 |---|---|---|
 | Installation | `Athan-Setup-….msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
-| Gebetszeiten, Monatsplan | ✓ | ✓ |
+| Sprachen | Deutsch, English, العربية (Einstellungen ganz oben), auch in Mitteilungen und im Infobereich | Deutsch, English, العربية, auch in Mitteilungen, Widget und Bildern |
+| Gebetszeiten, Kalender | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF |
 | Gebet mit Begleitung | ✓ Stimme, Text und Haltung, Schritt für Schritt | ✓ auch bei gesperrtem Bildschirm |
 | Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
@@ -160,6 +161,7 @@ Tests:
 
 ```bash
 node tests/engine.test.mjs         # Gebetszeiten an Referenzorten, Sonnenstand
+node tests/lang.test.mjs           # Deutsch, Englisch und Arabisch vollständig
 node tests/gebet.test.mjs          # Ablauf der fünf Gebete, Suren, Korantext
 cd windows && go test ./...        # Go-Engine = JS-Engine (7.140 Fälle)
 node tests/worker.test.mjs         # Push mit künstlicher Uhr: Familie am selben Ort, Störungen, Bark, weltweit, Sicherheit
@@ -177,6 +179,7 @@ web/        Web-App (PWA) – auch die Oberfläche der Windows-App
   js/app.js         Start, Speichern, Updates        js/athan.js      Athan zur Gebetszeit, Dua, Athan-Bildschirm
   js/today.js       „Heute“ mit Sonnenbogen          js/settings.js   Einstellungen, Mitteilungen
   js/iphone.js      Bark und Widget                  js/praytimes.js  Gebetszeiten, Qibla, Zeitzonen
+  js/i18n.js        Sprache; Texte: text-en.js, text-ar.js (Deutsch steht im Code)
   sw.js             Offline, Push, Versionen
 cloudflare/ Worker und Versand-Zentrale (ledger.js, deliver.js)
 server/     gemeinsamer Kern (core.mjs) und derselbe Worker für den eigenen Server

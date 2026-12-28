@@ -4,7 +4,7 @@
 import nodeCrypto from 'node:crypto';
 import { encryptPayload, vapidHeader, generateVapidKeys, b64u } from '../cloudflare/webpush.js';
 import worker, { tick } from '../cloudflare/worker.js';
-import { cleanSettings, nextMessage, subId } from '../server/core.mjs';
+import { cleanSettings, messagesFor, nextMessage, subId, widgetSettings } from '../server/core.mjs';
 import { computeDay } from '../web/js/praytimes.js';
 import { decryptPayload, phoneKeys, world } from './tools.mjs';
 
@@ -452,6 +452,12 @@ await quiet(async () => {
   await w.until(Date.UTC(2027, 2, 31));
   const bad = list.filter((p) => { const g = p.got(); return g.length !== 25 || new Set(g.map((x) => x.msg.tag)).size !== 25 || g.some((x) => Math.abs(x.at - x.msg.at) > 1000); });
   ok('Fünf Orte weltweit, über die Zeitumstellung: je 5 Gebete am Tag, pünktlich', !bad.length, list.map((p) => `${p.name} ${p.got().length}`).join(', '));
+  // Mitteilungen in der Sprache der App; ältere Apps ohne Angabe: Deutsch
+  const day = Date.parse('2027-02-20T00:00:00+01:00'), said = (lang) => messagesFor(cleanSettings({ ...plain, location: { name: 'Köln', lat: 50.94, lon: 6.96, tz: 'Europe/Berlin' }, modes: { fajr: 'athan', sunrise: 'notify', maghrib: 'athan', isha: 'athan' }, pre: 10, lang }), day, day + DAY).sort((a, b) => a.at - b.at).map((m) => m.data.title);
+  ok('Texte auf Deutsch, Englisch und Arabisch', said().join('|') === 'Fajr in 10 Minuten|Suhoor endet: Zeit für Fajr (الفجر)|Shuruq in 10 Minuten|Sonnenaufgang (الشروق)|Maghrib in 10 Minuten|Iftar: Zeit für Maghrib (المغرب)|Isha in 10 Minuten|Zeit für Isha (العشاء)'
+    && said('en').join('|') === 'Fajr in 10 minutes|Suhoor ends: time for Fajr (الفجر)|Sunrise in 10 minutes|Sunrise (الشروق)|Maghrib in 10 minutes|Iftar: time for Maghrib (المغرب)|Isha in 10 minutes|Time for Isha (العشاء)'
+    && said('ar').join('|') === 'الفجر بعد 10 دقائق|انتهى السحور: حان وقت صلاة الفجر|الشروق بعد 10 دقائق|الشروق|المغرب بعد 10 دقائق|الإفطار: حان وقت صلاة المغرب|العشاء بعد 10 دقائق|حان وقت صلاة العشاء', said('ar').join('|'));
+  ok('Sprache: unbekannte wird Deutsch, das Widget bekommt sie mit', cleanSettings({ ...plain, lang: 'constructor' }).lang === 'de' && widgetSettings(cleanSettings({ ...plain, lang: 'ar' })).lang === 'ar');
   ok('Alles aus: kein nächster Termin', nextMessage(cleanSettings({ ...plain, modes: {} }), w.now) === null);
   w.close();
 }

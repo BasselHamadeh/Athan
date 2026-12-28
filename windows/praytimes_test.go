@@ -176,3 +176,18 @@ func TestVerseSources(t *testing.T) {
 		}
 	}
 }
+
+func TestTexte(t *testing.T) {
+	for _, c := range [][3]string{{"de", "maghrib", "Iftar: Zeit für Maghrib (المغرب)"}, {"en", "asr", "Time for Asr (العصر)"}, {"ar", "fajr", "انتهى السحور: حان وقت صلاة الفجر"}, {"en", "sunrise", "Sunrise (الشروق)"}} {
+		n := prayerNames[c[1]]
+		if got := prayerTitle(c[0], c[1], n[0], n[1], c[1] != "asr"); got != c[2] {
+			t.Errorf("%v: %q", c, got)
+		}
+	}
+	if got := preTitle("ar", "العصر", 10); got != "العصر بعد 10 دقائق" {
+		t.Error(got)
+	}
+	if (Settings{}).lang() != "de" || (Settings{Lang: "ar"}).lang() != "ar" {
+		t.Error("Sprache")
+	}
+}

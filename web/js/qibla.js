@@ -2,7 +2,7 @@
 import { qiblaBearing, distanceToKaabaKm } from './praytimes.js';
 import * as plat from './platform.js';
 import { sunPosition, sunGuide } from './sonne.js';
-import { $, app, setHTML, setText, tz, fmtTime } from './state.js';
+import { $, t as tx, LOCALE, app, setHTML, setText, tz, fmtTime } from './state.js';
 
 const visible = () => !document.querySelector('[data-view="qibla"]').hidden && !document.hidden;
 const WINDS = ['Nord', 'Nordnordost', 'Nordost', 'Ostnordost', 'Ost', 'Ostsüdost', 'Südost', 'Südsüdost', 'Süd', 'Südsüdwest', 'Südwest', 'Westsüdwest', 'West', 'Westnordwest', 'Nordwest', 'Nordnordwest'];
@@ -22,11 +22,12 @@ let guide = { key: '', text: '' };
 export function sunText(now) {
   const l = app.S.location, key = `${Math.floor(now / 900000)}|${l.lat}|${l.lon}|${app.S.clock}`;
   if (guide.key === key) return guide.text;
-  const g = sunGuide(now, l.lat, l.lon, qiblaBearing(l.lat, l.lon)), day = (t) => new Intl.DateTimeFormat('de-DE', { timeZone: tz(), day: 'numeric' }).format(t);
-  const when = g && `${day(g.at) === day(now) ? 'Heute' : 'Morgen'} um ${fmtTime(g.at)} Uhr`;
-  guide = { key, text: !g ? '' : g.turn === 0 ? `${when} steht die Sonne genau in Richtung Qibla: Dreh dich zu ihr hin.`
-    : g.turn === 180 ? `${when} steht die Sonne genau hinter dir, wenn du zur Qibla schaust: Dein Schatten zeigt hin.`
-      : `${when} steht die Sonne genau ${g.turn > 0 ? 'rechts' : 'links'} von dir, wenn du zur Qibla schaust.` };
+  const g = sunGuide(now, l.lat, l.lon, qiblaBearing(l.lat, l.lon)), day = (t) => new Intl.DateTimeFormat(LOCALE, { timeZone: tz(), day: 'numeric' }).format(t);
+  const today = g && day(g.at) === day(now);
+  guide = { key, text: !g ? '' : tx(g.turn === 0 ? (today ? 'Heute um {time} Uhr steht die Sonne genau in Richtung Qibla: Dreh dich zu ihr hin.' : 'Morgen um {time} Uhr steht die Sonne genau in Richtung Qibla: Dreh dich zu ihr hin.')
+    : g.turn === 180 ? (today ? 'Heute um {time} Uhr steht die Sonne genau hinter dir, wenn du zur Qibla schaust: Dein Schatten zeigt hin.' : 'Morgen um {time} Uhr steht die Sonne genau hinter dir, wenn du zur Qibla schaust: Dein Schatten zeigt hin.')
+      : g.turn > 0 ? (today ? 'Heute um {time} Uhr steht die Sonne genau rechts von dir, wenn du zur Qibla schaust.' : 'Morgen um {time} Uhr steht die Sonne genau rechts von dir, wenn du zur Qibla schaust.')
+        : (today ? 'Heute um {time} Uhr steht die Sonne genau links von dir, wenn du zur Qibla schaust.' : 'Morgen um {time} Uhr steht die Sonne genau links von dir, wenn du zur Qibla schaust.'), { time: fmtTime(g.at) }) };
   return guide.text;
 }
 /** Computer: Norden oben, Qibla als goldener Zeiger, dazu die Sonne, wo sie gerade steht */
@@ -39,11 +40,11 @@ export function renderQiblaCard(now) {
   const [x, y] = at(b, 40), [sx, sy] = at(sun.azimuth, 40);
   setHTML($('#rose'), `<circle class="dial-face" cx="60" cy="60" r="52"/><circle class="dial-rim" cx="60" cy="60" r="52"/>
     ${[0, 45, 90, 135, 180, 225, 270, 315].map((a) => { const [p, q] = at(a, 52), [u, v] = at(a, a % 90 ? 48 : 45); return `<path class="tick${a % 90 ? '' : ' major'}" d="M${p} ${q}L${u} ${v}"/>`; }).join('')}
-    <text class="rose-n" x="60" y="25" text-anchor="middle">N</text>
+    <text class="rose-n" x="60" y="25" text-anchor="middle">${tx('N')}</text>
     ${sun.altitude > 0 ? `<circle class="rose-sun" cx="${sx}" cy="${sy}" r="6"/>` : ''}
     <path class="qp-line" d="M60 60L${x} ${y}"/><circle class="qp-hub" cx="60" cy="60" r="3.4"/>
     <g transform="translate(${x} ${y}) rotate(${b.toFixed(1)}) scale(.62)"><rect class="qp-kaaba" x="-12" y="-12" width="24" height="24" rx="2"/><path class="qp-band" d="M-12 -4.500H12"/></g>`);
-  setText($('#qcDeg'), `${Math.round(b)}°, ${WINDS[Math.round(b / 22.5) % 16]}`);
+  setText($('#qcDeg'), `${Math.round(b)}°, ${tx(WINDS[Math.round(b / 22.5) % 16])}`);
   setText($('#qcSun'), sunText(now));
 }
 
@@ -52,11 +53,11 @@ export function renderQibla() {
   $('#qiblaBody').hidden = !l; $('#qiblaEmpty').hidden = !!l;
   if (!l) { setText($('#qiblaPlace'), ''); return; }
   const b = qiblaBearing(l.lat, l.lon);
-  setText($('#qiblaPlace'), `Von ${l.name} zur Kaaba in Mekka`);
-  setText($('#qiblaDeg'), b.toLocaleString('de-DE', { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
-  setText($('#qiblaDist'), `${Math.round(distanceToKaabaKm(l.lat, l.lon)).toLocaleString('de-DE')} km Luftlinie`);
+  setText($('#qiblaPlace'), tx('Von {place} zur Kaaba in Mekka', { place: l.name }));
+  setText($('#qiblaDeg'), b.toLocaleString(LOCALE, { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
+  setText($('#qiblaDist'), tx('{n} km Luftlinie', { n: Math.round(distanceToKaabaKm(l.lat, l.lon)).toLocaleString(LOCALE) }));
   setText($('#qiblaSun'), sunText(Date.now()));
-  setText($('#qiblaSub'), `${WINDS[Math.round(b / 22.5) % 16]}, von Norden im Uhrzeigersinn`);
+  setText($('#qiblaSub'), tx('{wind}, von Norden im Uhrzeigersinn', { wind: tx(WINDS[Math.round(b / 22.5) % 16]) }));
   const rad = (b * Math.PI) / 180, x = 160 + 104 * Math.sin(rad), y = 160 - 104 * Math.cos(rad);
   $('#qiblaPointer').innerHTML = `
     <line class="qp-line" x1="160" y1="160" x2="${x}" y2="${y}"/>
@@ -145,9 +146,9 @@ export const Compass = {
     // Hysterese: erst bei < 3° „ausgerichtet“, erst ab > 5° wieder nicht
     const aligned = Math.abs(diff) < (this.buzz ? 5 : 3);
     box.classList.toggle('aligned', aligned);
-    setText($('#qiblaStatus'), aligned ? 'Du schaust in Richtung Qibla' : diff > 0 ? `Dreh dich ${Math.round(diff)}° nach rechts` : `Dreh dich ${Math.round(-diff)}° nach links`);
-    setText($('#compassHint'), this.acc != null && (this.acc < 0 || this.acc > 25)
-      ? 'Der Kompass ist gerade ungenau: Bewege das Handy einmal in Form einer Acht.' : 'Halte das Handy flach vor dich.');
+    setText($('#qiblaStatus'), tx(aligned ? 'Du schaust in Richtung Qibla' : diff > 0 ? 'Dreh dich {n}° nach rechts' : 'Dreh dich {n}° nach links', { n: Math.round(Math.abs(diff)) }));
+    setText($('#compassHint'), tx(this.acc != null && (this.acc < 0 || this.acc > 25)
+      ? 'Der Kompass ist gerade ungenau: Bewege das Handy einmal in Form einer Acht.' : 'Halte das Handy flach vor dich.'));
     if (aligned && !this.buzz) { navigator.vibrate?.(60); this.buzz = true; }
     if (!aligned) this.buzz = false;
   },
@@ -157,13 +158,13 @@ export const Compass = {
     if (this.got) return;
     setText($('#compassHint'), '');
     if (this.noSensor) { setText(st, ''); return; }
-    if (initial && !this.denied) { setText(st, 'Kompass wird gesucht …'); return; }
+    if (initial && !this.denied) { setText(st, tx('Kompass wird gesucht …')); return; }
     if (this.needsPerm) {
       btn.hidden = false;
-      setText(st, this.denied ? 'Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.' : 'Damit sich die Scheibe mit dir dreht:');
+      setText(st, tx(this.denied ? 'Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.' : 'Damit sich die Scheibe mit dir dreht:'));
       return;
     }
-    setText(st, 'Kein Kompass gefunden. Richte dich nach der Gradzahl.');
+    setText(st, tx('Kein Kompass gefunden. Richte dich nach der Gradzahl.'));
   },
 };
 

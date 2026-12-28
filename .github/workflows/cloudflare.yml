@@ -28,6 +28,7 @@ jobs:
       - name: Gebetszeiten, Ablauf der Gebete, Push, Widget
         run: |
           node tests/engine.test.mjs
+          node tests/lang.test.mjs
           node tests/gebet.test.mjs
           node --no-warnings tests/worker.test.mjs
           node tests/widget.test.mjs

@@ -6,6 +6,17 @@
 // und aktualisiert sich selbst (zweimal am Tag) – aber nie im Moment des Gebets: dann zählt nur das Umschalten.
 
 let C = CONFIG;
+// Sprache wie in der App. Schlüssel = deutscher Text; {n} wird ersetzt.
+const WORDS = {
+  en: { Shuruq: 'Sunrise', 'seit {n}': 'since {n}', 'Die Gebetszeit hat begonnen': 'Prayer time has begun', 'Fajr-Zeit endet': 'Fajr time ends', Fastenbrechen: 'Breaking the fast', 'Suhoor endet': 'Suhoor ends', 'Nächstes Gebet, morgen': 'Next prayer, tomorrow', 'Nächstes Gebet': 'Next prayer', 'Fajr endet': 'Fajr ends', morgen: 'tomorrow',
+    'Ramadan, Tag {n}': 'Ramadan, day {n}', 'Ramadan, Tag {n}. Die letzten zehn Nächte': 'Ramadan, day {n}. The last ten nights', 'Tag von Arafah': 'Day of Arafah', 'Neues Hidschri-Jahr {n}': 'New Hijri year {n}', Aschura: 'Ashura', 'Morgen beginnt Ramadan': 'Ramadan starts tomorrow', 'Noch {n} Tage bis Ramadan': '{n} days until Ramadan' },
+  ar: { Imsak: 'الإمساك', Iftar: 'الإفطار', 'seit {n}': 'منذ {n}', 'Die Gebetszeit hat begonnen': 'دخل وقت الصلاة', 'Fajr-Zeit endet': 'ينتهي وقت الفجر', Fastenbrechen: 'الإفطار', 'Suhoor endet': 'ينتهي السحور', 'Nächstes Gebet, morgen': 'الصلاة القادمة، غدًا', 'Nächstes Gebet': 'الصلاة القادمة', 'Fajr endet': 'ينتهي الفجر', morgen: 'غدًا',
+    'Ramadan, Tag {n}': '{n} رمضان', 'Ramadan, Tag {n}. Die letzten zehn Nächte': '{n} رمضان. العشر الأواخر', 'Eid al-Fitr. Eid Mubarak': 'عيد الفطر. عيد مبارك', 'Tag von Arafah': 'يوم عرفة', 'Eid al-Adha. Eid Mubarak': 'عيد الأضحى. عيد مبارك', 'Neues Hidschri-Jahr {n}': 'رأس السنة الهجرية {n}', Aschura: 'عاشوراء', 'Morgen beginnt Ramadan': 'يبدأ رمضان غدًا', 'Noch {n} Tage bis Ramadan': 'بقي على رمضان: {n}' },
+};
+const LOCALES = { de: 'de-DE', en: 'en-GB', ar: 'ar-u-ca-gregory-nu-latn' };
+const say = (key, n) => (WORDS[C.lang]?.[key] || key).replace('{n}', n);
+const locale = () => LOCALES[C.lang] || LOCALES.de;
+const nameOf = (k) => (C.lang === 'ar' ? NAMES[k][1] : say(NAMES[k][0]));
 const DAY = 86400000, MIN = 60000;
 const NOW_WINDOW = 10 * MIN; // so lange steht nach Beginn noch dieses Gebet groß da („seit 16:40“), dann das nächste
 const NAMES = {
@@ -23,7 +34,7 @@ const INK = new Color('#F1E9D6');
 const INK2 = new Color('#F1E9D6', 0.74);
 const INK3 = new Color('#F1E9D6', 0.52);
 const PILL = new Color('#D8B26E', 0.17);
-const serif = (size, bold) => new Font(bold ? 'IowanOldStyle-Bold' : 'IowanOldStyle-Roman', size);
+const serif = (size, bold) => (C.lang === 'ar' ? new Font(bold ? 'GeezaPro-Bold' : 'GeezaPro', size) : new Font(bold ? 'IowanOldStyle-Bold' : 'IowanOldStyle-Roman', size));
 const arabic = (size) => new Font('GeezaPro', size);
 const digits = (size, weight = 'semibold') => (weight === 'bold' ? Font.boldRoundedSystemFont(size) : weight === 'medium' ? Font.mediumRoundedSystemFont(size) : Font.semiboldRoundedSystemFont(size));
 
@@ -53,7 +64,7 @@ async function fetchConfig(state, now, force) {
     r.timeoutInterval = 5;
     const j = await r.loadJSON();
     if (j && Number.isFinite(j.lat) && Number.isFinite(j.lon) && typeof j.tz === 'string' && j.calc && typeof j.calc === 'object') {
-      state.cfg = { name: String(j.name || ''), lat: j.lat, lon: j.lon, tz: j.tz, calc: j.calc, clock: j.clock === '12' ? '12' : '24', hijriAdj: [-1, 0, 1].includes(j.hijriAdj) ? j.hijriAdj : 0 };
+      state.cfg = { name: String(j.name || ''), lat: j.lat, lon: j.lon, tz: j.tz, calc: j.calc, clock: j.clock === '12' ? '12' : '24', hijriAdj: [-1, 0, 1].includes(j.hijriAdj) ? j.hijriAdj : 0, lang: LOCALES[j.lang] ? j.lang : 'de' };
       state.cfgFor = CONFIG.id;
     }
   } catch (e) { console.log('Einstellungen nicht geladen: ' + e); }
@@ -95,7 +106,7 @@ async function selfUpdate(state, now, force) {
 // ---------- Daten ----------
 function fmt(ms) {
   if (!Number.isFinite(ms)) return '–';
-  if (!timeFmt) timeFmt = new Intl.DateTimeFormat('de-DE', { timeZone: C.tz || 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: C.clock === '12' ? 'h12' : 'h23' });
+  if (!timeFmt) timeFmt = new Intl.DateTimeFormat(locale(), { timeZone: C.tz || 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: C.clock === '12' ? 'h12' : 'h23' });
   return timeFmt.format(ms);
 }
 const sameDay = (a, b) => a.y === b.y && a.m === b.m && a.d === b.d;
@@ -122,40 +133,40 @@ function dayData(now) {
 }
 
 // „seit 16:40“ statt „jetzt“: stimmt auch dann noch, wenn iOS das Widget erst später neu zeichnet
-const focusTime = (d) => (d.isNow ? `seit ${fmt(d.next.at)}` : fmt(d.next.at));
+const focusTime = (d) => (d.isNow ? say('seit {n}', fmt(d.next.at)) : fmt(d.next.at));
 
 // Name für eine Zeile – im Ramadan heißt Maghrib „Iftar“
-const shownName = (d, e) => (d.ramadanNext && e === d.next && e.prayer === 'maghrib' ? 'Iftar' : NAMES[e.prayer][0]);
+const shownName = (d, e) => (d.ramadanNext && e === d.next && e.prayer === 'maghrib' ? say('Iftar') : nameOf(e.prayer));
 
 function nextLabel(d) {
   if (!d.next) return '';
-  if (d.isNow) return 'Die Gebetszeit hat begonnen';
+  if (d.isNow) return say('Die Gebetszeit hat begonnen');
   const p = d.next.prayer;
-  if (p === 'sunrise') return 'Fajr-Zeit endet';
-  if (d.ramadanNext && p === 'maghrib') return 'Fastenbrechen';
-  if (d.ramadanNext && p === 'fajr') return 'Suhoor endet';
-  return d.tomorrow ? 'Nächstes Gebet, morgen' : 'Nächstes Gebet';
+  if (p === 'sunrise') return say('Fajr-Zeit endet');
+  if (d.ramadanNext && p === 'maghrib') return say('Fastenbrechen');
+  if (d.ramadanNext && p === 'fajr') return say('Suhoor endet');
+  return say(d.tomorrow ? 'Nächstes Gebet, morgen' : 'Nächstes Gebet');
 }
 // kurzer Hinweis neben der Uhrzeit (nur wenn er etwas sagt)
 function sideLabel(d) {
   if (d.isNow) return '';
   const p = d.next?.prayer;
-  if (p === 'sunrise') return 'Fajr endet';
-  if (d.ramadanNext && p === 'fajr') return 'Suhoor endet';
-  return d.tomorrow ? 'morgen' : ''; // im Ramadan steht „Iftar“ schon als Name
+  if (p === 'sunrise') return say('Fajr endet');
+  if (d.ramadanNext && p === 'fajr') return say('Suhoor endet');
+  return d.tomorrow ? say('morgen') : ''; // im Ramadan steht „Iftar“ schon als Name
 }
 
-function hijriText(now, locale) {
+function hijriText(now, lang) {
   const adj = (C.hijriAdj || 0) * DAY;
   try {
-    return new Intl.DateTimeFormat(`${locale}-u-ca-islamic-umalqura-nu-latn`, { timeZone: C.tz, day: 'numeric', month: 'long', year: 'numeric' })
+    return new Intl.DateTimeFormat(`${lang === 'en' ? 'en-GB' : lang}-u-ca-islamic-umalqura-nu-latn`, { timeZone: C.tz, day: 'numeric', month: 'long', year: 'numeric' })
       .format(now + adj).replace(/\s*(AH|هـ)$/u, '');
   } catch {
     const h = hijriParts(now, C.tz, C.hijriAdj || 0);
     return `${h.d}.${h.m}.${h.y}`;
   }
 }
-const gregText = (now, opts) => new Intl.DateTimeFormat('de-DE', { timeZone: C.tz, ...opts }).format(now);
+const gregText = (now, opts) => new Intl.DateTimeFormat(locale(), { timeZone: C.tz, ...opts }).format(now);
 
 // ---------- Himmel als Hintergrundbild (Farben wie in der App, Sterne, echter Mond) ----------
 function widgetSize(family) {
@@ -396,7 +407,7 @@ function small(d) {
     const row = hstack(w);
     row.setPadding(0.8, 5, 0.8, 5);
     if (st.isNext) { row.backgroundColor = PILL; row.cornerRadius = 6; }
-    text(row, NAMES[k][0], serif(11.5, st.isNext), st.isNext ? GOLD : INK, { opacity: st.passed ? 0.5 : 1 });
+    text(row, nameOf(k), serif(11.5, st.isNext), st.isNext ? GOLD : INK, { opacity: st.passed ? 0.5 : 1 });
     row.addSpacer();
     text(row, fmt(st.at), digits(11.5, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, { opacity: st.passed ? 0.5 : 1 });
   }
@@ -421,7 +432,7 @@ function glance(d) {
   if (n) {
     w.addSpacer(2);
     const b = hstack(w, 5);
-    text(b, NAMES[n.prayer][0], Font.mediumSystemFont(12), INK2, { scale: 0.7 });
+    text(b, nameOf(n.prayer), Font.mediumSystemFont(12), INK2, { scale: 0.7 });
     b.addSpacer();
     text(b, fmt(n.at), digits(12, 'medium'), INK2, { scale: 0.7 });
   }
@@ -435,14 +446,14 @@ function medium(d) {
   logo(head, d, 16);
   text(head, C.name || 'Athan', Font.semiboldSystemFont(12), INK2);
   const rd = hijriParts(d.now, C.tz, C.hijriAdj || 0);
-  text(head, rd.m === 9 ? `Ramadan · Tag ${rd.d}` : gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(12), rd.m === 9 ? GOLD : INK3);
+  text(head, rd.m === 9 ? say('Ramadan, Tag {n}', rd.d) : gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(12), rd.m === 9 ? GOLD : INK3);
   head.addSpacer(26); // Platz für den Mond
   w.addSpacer(4);
   if (d.next) {
     const nx = hstack(w, 8);
     if (d.isNow) kaaba(nx, 17, INK);
     text(nx, shownName(d, d.next), serif(20, true), INK, { scale: 0.6 });
-    text(nx, NAMES[d.next.prayer][1], arabic(13), GOLD);
+    if (C.lang !== 'ar') text(nx, NAMES[d.next.prayer][1], arabic(13), GOLD); // auf Arabisch steht der Name schon da
     nx.addSpacer();
     const side = sideLabel(d);
     if (side) text(nx, side, Font.regularSystemFont(10.5), INK3);
@@ -456,8 +467,8 @@ function medium(d) {
     col.setPadding(5, 1, 5, 1);
     if (st.isNext) { col.backgroundColor = PILL; col.cornerRadius = 9; }
     const op = { opacity: st.passed ? 0.48 : 1, scale: 0.55 };
-    const a = hstack(col); a.addSpacer(); text(a, NAMES[k][0], serif(10.5, st.isNext), st.isNext ? GOLD : INK2, op); a.addSpacer();
-    const b = hstack(col); b.addSpacer(); text(b, NAMES[k][1], arabic(9.5), GOLD, { ...op, opacity: st.passed ? 0.4 : 0.85 }); b.addSpacer();
+    const a = hstack(col); a.addSpacer(); text(a, nameOf(k), serif(10.5, st.isNext), st.isNext ? GOLD : INK2, op); a.addSpacer();
+    if (C.lang !== 'ar') { const b = hstack(col); b.addSpacer(); text(b, NAMES[k][1], arabic(9.5), GOLD, { ...op, opacity: st.passed ? 0.4 : 0.85 }); b.addSpacer(); }
     const c = hstack(col); c.addSpacer(); text(c, fmt(st.at), digits(12.5, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, op); c.addSpacer();
     if (k !== 'qiyam') cols.addSpacer(2);
   }
@@ -477,18 +488,18 @@ function large(d) {
   w.addSpacer(3);
   text(w, gregText(d.now, { weekday: 'long', day: 'numeric', month: 'long' }), serif(16, false), INK);
   const hj = hstack(w, 8);
-  text(hj, hijriText(d.now, 'de'), Font.regularSystemFont(12), INK3, { scale: 0.75 });
-  text(hj, hijriText(d.now, 'ar'), arabic(13), GOLD, { opacity: 0.9, scale: 0.75 });
+  text(hj, hijriText(d.now, C.lang || 'de'), Font.regularSystemFont(12), INK3, { scale: 0.75 });
+  if (C.lang !== 'ar') text(hj, hijriText(d.now, 'ar'), arabic(13), GOLD, { opacity: 0.9, scale: 0.75 });
   if (sp) {
     w.addSpacer(5);
     const chip = hstack(w, 6);
     chip.setPadding(3, 9, 3, 9); chip.cornerRadius = 10; chip.backgroundColor = PILL;
     if (sp.kind === 'ramadan') {
-      text(chip, `Ramadan · Tag ${sp.day}`, Font.mediumSystemFont(11), INK);
-      text(chip, `Imsak ${fmt(d.times.imsak)} · Iftar ${fmt(d.times.maghrib)}`, digits(11, 'medium'), GOLD);
+      text(chip, say('Ramadan, Tag {n}', sp.day), Font.mediumSystemFont(11), INK);
+      text(chip, `${say('Imsak')} ${fmt(d.times.imsak)} · ${say('Iftar')} ${fmt(d.times.maghrib)}`, digits(11, 'medium'), GOLD);
     } else {
-      text(chip, sp.de, Font.mediumSystemFont(11), INK);
-      text(chip, sp.ar, arabic(11), GOLD);
+      text(chip, say(sp.text, sp.n), Font.mediumSystemFont(11), INK);
+      if (C.lang !== 'ar') text(chip, sp.ar, arabic(11), GOLD);
     }
   }
   w.addSpacer();
@@ -497,7 +508,7 @@ function large(d) {
     const nx = hstack(w, 8);
     if (d.isNow) kaaba(nx, tight ? 18 : 20, INK);
     text(nx, shownName(d, d.next), serif(tight ? 20 : 23, true), INK, { scale: 0.6 });
-    text(nx, NAMES[d.next.prayer][1], arabic(tight ? 13 : 15), GOLD);
+    if (C.lang !== 'ar') text(nx, NAMES[d.next.prayer][1], arabic(tight ? 13 : 15), GOLD);
     nx.addSpacer();
     text(nx, focusTime(d), digits(tight ? 18 : 21, 'semibold'), GOLD);
   }
@@ -510,8 +521,8 @@ function large(d) {
     if (st.isNext) { row.backgroundColor = PILL; row.cornerRadius = 8; }
     const op = { opacity: st.passed ? 0.48 : 1 };
     const nm = hstack(row); nm.size = new Size(92, 0);
-    text(nm, NAMES[k][0], serif(rowFont, st.isNext), st.isNext ? GOLD : INK, op); nm.addSpacer();
-    text(row, NAMES[k][1], arabic(rowFont - 2), GOLD, { opacity: st.passed ? 0.4 : 0.85 });
+    text(nm, nameOf(k), serif(rowFont, st.isNext), st.isNext ? GOLD : INK, op); nm.addSpacer();
+    if (C.lang !== 'ar') text(row, NAMES[k][1], arabic(rowFont - 2), GOLD, { opacity: st.passed ? 0.4 : 0.85 });
     row.addSpacer();
     text(row, fmt(st.at), digits(rowFont, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, op);
   }
@@ -535,7 +546,7 @@ function lockRect(d) {
     w.addSpacer(3);
     const b = hstack(w, 5);
     symbol(b, n.prayer, 9, new Color('#FFFFFF', 0.62));
-    text(b, NAMES[n.prayer][0], Font.mediumSystemFont(12), Color.white(), { opacity: 0.62 });
+    text(b, nameOf(n.prayer), Font.mediumSystemFont(12), Color.white(), { opacity: 0.62 });
     b.addSpacer();
     text(b, fmt(n.at), Font.mediumRoundedSystemFont(12), Color.white(), { opacity: 0.62 });
   }
@@ -618,7 +629,7 @@ function safeBuild(family, now) {
     w.backgroundColor = new Color('#0A1A36');
     try {
       const e1 = upcomingEvents({ lat: C.lat, lon: C.lon, tz: C.tz }, C.calc, now, 2).slice(0, 4);
-      for (const x of e1) w.addText(`${NAMES[x.prayer][0]} ${fmt(x.at)}`).textColor = INK;
+      for (const x of e1) w.addText(`${nameOf(x.prayer)} ${fmt(x.at)}`).textColor = INK;
       w.refreshAfterDate = new Date(e1[0].at + 1500);
     } catch { w.addText('Athan').textColor = INK; }
     return w;

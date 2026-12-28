@@ -37,23 +37,19 @@ export function daysUntilRamadan(epoch, tz, adj = 0, max = 60) {
   return null;
 }
 
-/** Besonderer Tag (oder null): { de, ar, kind } – kind steuert die Gestaltung. */
+/** Besonderer Tag (oder null): { kind, text, n, ar } – kind steuert die Gestaltung, text wird übersetzt ({n} = Zahl darin). */
 export function specialDay(epoch, tz, adj = 0) {
   const h = hijriParts(epoch, tz, adj);
-  if (h.m === 9) {
-    return h.d >= 21
-      ? { kind: 'ramadan', de: `Ramadan, Tag ${h.d}. Die letzten zehn Nächte`, ar: 'رمضان كريم', day: h.d }
-      : { kind: 'ramadan', de: `Ramadan, Tag ${h.d}`, ar: 'رمضان كريم', day: h.d };
-  }
-  if (h.m === 10 && h.d <= 3) return { kind: 'eid', de: 'Eid al-Fitr. Eid Mubarak', ar: 'عيد مبارك' };
-  if (h.m === 12 && h.d === 9) return { kind: 'holy', de: 'Tag von Arafah', ar: 'يوم عرفة' };
-  if (h.m === 12 && h.d >= 10 && h.d <= 13) return { kind: 'eid', de: 'Eid al-Adha. Eid Mubarak', ar: 'عيد مبارك' };
-  if (h.m === 1 && h.d === 1) return { kind: 'holy', de: `Neues Hidschri-Jahr ${h.y}`, ar: 'سنة هجرية مباركة' };
-  if (h.m === 1 && h.d === 10) return { kind: 'holy', de: 'Aschura', ar: 'عاشوراء' };
+  if (h.m === 9) return { kind: 'ramadan', text: h.d >= 21 ? 'Ramadan, Tag {n}. Die letzten zehn Nächte' : 'Ramadan, Tag {n}', n: h.d, ar: 'رمضان كريم', day: h.d };
+  if (h.m === 10 && h.d <= 3) return { kind: 'eid', text: 'Eid al-Fitr. Eid Mubarak', ar: 'عيد مبارك' };
+  if (h.m === 12 && h.d === 9) return { kind: 'holy', text: 'Tag von Arafah', ar: 'يوم عرفة' };
+  if (h.m === 12 && h.d >= 10 && h.d <= 13) return { kind: 'eid', text: 'Eid al-Adha. Eid Mubarak', ar: 'عيد مبارك' };
+  if (h.m === 1 && h.d === 1) return { kind: 'holy', text: 'Neues Hidschri-Jahr {n}', n: h.y, ar: 'سنة هجرية مباركة' };
+  if (h.m === 1 && h.d === 10) return { kind: 'holy', text: 'Aschura', ar: 'عاشوراء' };
   if (h.m === 8 || (h.m === 7 && h.d >= 20)) {
     const n = daysUntilRamadan(epoch, tz, adj, 45);
-    if (n === 1) return { kind: 'soon', de: 'Morgen beginnt Ramadan', ar: 'رمضان', days: 1 };
-    if (n && n <= 40) return { kind: 'soon', de: `Noch ${n} Tage bis Ramadan`, ar: 'رمضان', days: n };
+    if (n === 1) return { kind: 'soon', text: 'Morgen beginnt Ramadan', ar: 'رمضان', days: 1 };
+    if (n && n <= 40) return { kind: 'soon', text: 'Noch {n} Tage bis Ramadan', n, ar: 'رمضان', days: n };
   }
   return null;
 }

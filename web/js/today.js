@@ -5,7 +5,7 @@ import { specialDay, hijriParts, moonPhaseName } from './hijri.js';
 import { skyAt } from './palette.js';
 import { windowFrame } from './fenster.js';
 import * as plat from './platform.js';
-import { $, app, INFO, MODES, esc, setHTML, setText, tz, fmtTime, hijri, hijriAdj, isRamadanDay, hms, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
+import { $, app, t as tx, LOCALE, INFO, MODES, esc, setHTML, setText, tz, fmtTime, hijri, hijriAdj, isRamadanDay, hms, commit, toast, openSheet, closeSheet, bindSheet } from './state.js';
 
 // ---------------- Himmel ----------------
 const rgb = (c) => `rgb(${c.join(',')})`;
@@ -47,7 +47,7 @@ function dayContext(now) {
 }
 
 // Sonnenbahn: Halbellipse über dem Horizont, darunter der flache Weg durch die Nacht (Maße wie im SVG)
-const ARC = { x: 180, y: 150, rx: 158, up: 128, down: 34 };
+const ARC = { x: 180, y: 192, rx: 166, up: 174, down: 34 };
 const dayPoint = (f) => ({ x: ARC.x - ARC.rx * Math.cos(Math.PI * f), y: ARC.y - ARC.up * Math.sin(Math.PI * f), day: true });
 function arcPos(e, ctx) {
   const { t, yest, tomo } = ctx;
@@ -63,12 +63,13 @@ function renderArc(now, ctx) {
   const nextKey = ctx.next && ctx.next.date.d === ctx.date.d ? ctx.next.prayer : null;
   setHTML($('#arcMarks'), PRAYERS.filter((k) => isFinite(ctx.t[k])).map((k) => {
     const p = arcPos(ctx.t[k], ctx);
-    return `<circle class="mark ${k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 5.4 : 3.6}"><title>${esc(INFO[k].name)} ${esc(fmtTime(ctx.t[k]))}</title></circle>`;
+    return `<circle class="mark ${k === nextKey ? 'next' : ctx.t[k] <= now ? 'passed' : ''}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${k === nextKey ? 6 : 4}"><title>${esc(INFO[k].name)} ${esc(fmtTime(ctx.t[k]))}</title></circle>`;
   }).join(''));
   const o = arcPos(now, ctx), at = `cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}"`;
-  $('#orb').innerHTML = o.day ? `<circle ${at} r="26" fill="url(#sunGlow)"/><circle ${at} r="8" fill="#FFE3A0"/>`
-    : `<circle ${at} r="4.5" class="sun-below"><title>Sonne unter dem Horizont</title></circle>`;
+  $('#orb').innerHTML = o.day ? `<circle ${at} r="34" fill="url(#sunGlow)"/><circle ${at} r="10.5" fill="#FFE3A0"/>`
+    : `<circle ${at} r="5.5" class="sun-below"><title>${esc(tx('Sonne unter dem Horizont'))}</title></circle>`;
   renderMoon(now, o.day ? o : null);
+  setText($('#arcRise'), fmtTime(ctx.t.sunrise)); setText($('#arcSet'), fmtTime(ctx.t.sunset));
   const done = $('#dayDone');
   if (isFinite(ctx.t.sunrise) && now > ctx.t.sunrise) {
     const p = now >= ctx.t.sunset ? { x: ARC.x + ARC.rx, y: ARC.y } : o;
@@ -81,7 +82,7 @@ let clockFmt = null, clockKey = '';
 function renderClock(now) {
   if (!plat.isComputer) return;
   const key = `${tz()}|${app.S.clock}`;
-  if (key !== clockKey) { clockKey = key; clockFmt = new Intl.DateTimeFormat('de-DE', { timeZone: tz(), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: app.S.clock === '12' ? 'h12' : 'h23' }); }
+  if (key !== clockKey) { clockKey = key; clockFmt = new Intl.DateTimeFormat(LOCALE, { timeZone: tz(), hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: app.S.clock === '12' ? 'h12' : 'h23' }); }
   const p = Object.fromEntries(clockFmt.formatToParts(now).map((x) => [x.type, x.value]));
   setHTML($('#clock'), `${p.hour}:${p.minute}<small>${p.second}</small>`);
 }
@@ -91,12 +92,12 @@ function renderMoon(now, sun) {
   const g = $('#moonG');
   const { lat, lon } = app.S.location;
   const pos = moonPosition(now, lat, lon);
-  const { x, y } = dayPoint(Math.min(1, Math.max(0, (pos.azimuth + 110) / 220)));
-  if (pos.altitude < -1 || (sun && Math.hypot(sun.x - x, sun.y - y) < 26)) { g.innerHTML = ''; return; }
-  const ill = moonIllumination(now), r = 9.5, rot = moonRotation(now, lat, lon);
+  const { x, y } = dayPoint(Math.min(0.94, Math.max(0.06, (pos.azimuth + 110) / 220)));
+  if (pos.altitude < -1 || (sun && Math.hypot(sun.x - x, sun.y - y) < 32)) { g.innerHTML = ''; return; }
+  const ill = moonIllumination(now), r = 11.5, rot = moonRotation(now, lat, lon);
   g.style.opacity = sun ? '0.6' : '1';
-  g.innerHTML = `<title>Mond: ${moonPhaseName(ill.phase)}, ${Math.round(ill.fraction * 100)} % beleuchtet</title>
-    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(17 + 14 * ill.fraction).toFixed(1)}" fill="url(#moonHalo)" opacity="${(0.35 + 0.65 * ill.fraction).toFixed(2)}"/>
+  g.innerHTML = `<title>${esc(tx('Mond: {phase}, {n} % beleuchtet', { phase: tx(moonPhaseName(ill.phase)), n: Math.round(ill.fraction * 100) }))}</title>
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(20 + 16 * ill.fraction).toFixed(1)}" fill="url(#moonHalo)" opacity="${(0.35 + 0.65 * ill.fraction).toFixed(2)}"/>
     <g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot.toFixed(1)})"><circle r="${r}" class="moon-dark"/><path d="${moonLitPath(ill.fraction, r)}" class="moon-lit"/></g>`;
 }
 
@@ -108,26 +109,26 @@ function renderList(now, ctx) {
     const soon = next?.prayer === k, at = soon ? next.at : t[k]; // nach Isha steht hier schon das Fajr von morgen
     const cls = soon ? 'next' : current === k ? 'current' : t[k] <= now ? 'passed' : '';
     return `<li class="win ${cls}">${windowFrame(k, 'w', ramadan)}
-      <button class="t-mode" type="button" data-prayer="${k}" data-mode="${mode}" aria-haspopup="dialog" aria-label="${L.name}, ${L.de}, ${fmtTime(at)}. ${M.name}, ändern">
+      <button class="t-mode" type="button" data-prayer="${k}" data-mode="${mode}" aria-haspopup="dialog" aria-label="${esc(tx('{name}, {about}, {time}. {mode}, ändern', { ...L, time: fmtTime(at), mode: M.name }))}">
         <span class="w-name">${L.name}</span><span class="w-ar" lang="ar">${L.ar}</span><span class="w-time">${fmtTime(at)}</span><svg class="w-mode"><use href="#${M.icon}"/></svg>
       </button></li>`;
   }).join(''));
   $('#times').classList.toggle('h12', app.S.clock === '12');
   const ill = moonIllumination(now);
-  setHTML($('#extras'), [['Imsak', fmtTime(t.imsak), 'Beginn der Enthaltung vor Fajr'], ['Mitternacht', fmtTime(t.midnight), 'Mitte der islamischen Nacht'], ['Qiyam', fmtTime(t.lastThird), 'Qiyam al-Layl: Beginn des letzten Drittels der Nacht'], ['Mond', `${Math.round(ill.fraction * 100)} %`, moonPhaseName(ill.phase)]]
+  setHTML($('#extras'), [[tx('Imsak'), fmtTime(t.imsak), tx('Beginn der Enthaltung vor Fajr')], [tx('Mitternacht'), fmtTime(t.midnight), tx('Mitte der islamischen Nacht')], [tx('Qiyam'), fmtTime(t.lastThird), tx('Qiyam al-Layl: Beginn des letzten Drittels der Nacht')], [tx('Mond'), `${Math.round(ill.fraction * 100)}${LOCALE === 'de-DE' ? ' ' : ''}%`, tx(moonPhaseName(ill.phase))]]
     .map(([n, v, title]) => `<div title="${esc(title)}"><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join(''));
 }
 
 function renderHeader(now) {
-  setText($('#placeName'), app.S.location ? app.S.location.name : 'Ort wählen');
+  setText($('#placeName'), app.S.location ? app.S.location.name : tx('Ort wählen'));
   // lang (Computer) und kurz (Handy: neben dem Ort, ohne eigene Zeile)
   setText($('#hijriLong'), hijri(now, { day: 'numeric', month: 'long', year: 'numeric' }, 'ar'));
   setText($('#hijriShort'), hijri(now, { day: 'numeric', month: 'long' }, 'ar'));
   $('#hijriAr').title = hijri(now, { day: 'numeric', month: 'long', year: 'numeric' });
-  const de = (o) => new Intl.DateTimeFormat('de-DE', { timeZone: tz(), ...o }).format(now);
-  setText($('#gregDate'), de({ weekday: 'long', day: 'numeric', month: 'long' }));
-  setText($('#gregYear'), ' ' + de({ year: 'numeric' }));
-  setText($('#gregShort'), de({ weekday: 'short', day: 'numeric', month: 'short' }));
+  const date = (o) => new Intl.DateTimeFormat(LOCALE, { timeZone: tz(), ...o }).format(now);
+  setText($('#gregDate'), date({ weekday: 'long', day: 'numeric', month: 'long' }));
+  setText($('#gregYear'), ' ' + date({ year: 'numeric' }));
+  setText($('#gregShort'), date({ weekday: 'short', day: 'numeric', month: 'short' }));
 }
 
 let ctx = null, minute = -1;
@@ -141,12 +142,12 @@ export function renderToday(now) {
     minute = Math.floor(now / 60000);
     renderHeader(now);
     document.documentElement.classList.add('no-place');
-    $('#onboard').hidden = false;
+    $('#onboard').hidden = $('#obLangs').hidden = false;
     $('#arc').toggleAttribute('hidden', true);
-    setText($('#nextLabel'), 'Willkommen');
-    setText($('#nextName'), 'Wo betest du?');
+    setText($('#nextLabel'), tx('Willkommen'));
+    setText($('#nextName'), tx('Wo betest du?'));
     setText($('#nextAr'), '');
-    setText($('#nextAt'), 'Wähle deinen Ort, dann berechnet Athan die Gebetszeiten.');
+    setText($('#nextAt'), tx('Wähle deinen Ort, dann berechnet Athan die Gebetszeiten.'));
     for (const id of ['#countdownRow', '#dayChip', '#ramadanBar', '#lanterns', '#timesPanel']) $(id).hidden = true;
     paintSky(now, null);
     renderPrompts();
@@ -156,15 +157,16 @@ export function renderToday(now) {
     minute = Math.floor(now / 60000);
     ctx = dayContext(now);
     document.documentElement.classList.remove('no-place');
-    $('#onboard').hidden = true; $('#timesPanel').hidden = false;
+    $('#onboard').hidden = $('#obLangs').hidden = true; $('#timesPanel').hidden = false;
     $('#arc').toggleAttribute('hidden', false);
     renderHeader(now); renderArc(now, ctx); renderList(now, ctx); paintSky(now, ctx); renderSeason(now, ctx); renderPrompts();
     const n = ctx.next;
     $('#countdownRow').hidden = !n;
     if (n) {
       const L = INFO[n.prayer], ram = hijriParts(n.at, tz(), hijriAdj()).m === 9, tomorrow = n.date.d !== ctx.date.d;
-      setText($('#nextLabel'), (n.prayer === 'sunrise' ? 'Die Fajr-Zeit endet mit'
-        : ram && n.prayer === 'maghrib' ? 'Iftar mit' : ram && n.prayer === 'fajr' ? 'Suhoor endet mit' : 'Nächstes Gebet') + (tomorrow ? ', morgen' : ''));
+      const label = tx(n.prayer === 'sunrise' ? 'Die Fajr-Zeit endet mit'
+        : ram && n.prayer === 'maghrib' ? 'Iftar mit' : ram && n.prayer === 'fajr' ? 'Suhoor endet mit' : 'Nächstes Gebet');
+      setText($('#nextLabel'), tomorrow ? tx('{label}, morgen', { label }) : label);
       setText($('#nextName'), L.name);
       setText($('#nextAr'), L.ar);
       setText($('#nextAt'), fmtTime(n.at));
@@ -174,7 +176,7 @@ export function renderToday(now) {
   if (ctx.next) {
     const left = ctx.next.at - now, name = INFO[ctx.next.prayer].name;
     setText($('#countdown'), left < 3600000 ? hms(left).slice(2) : hms(left)); // unter einer Stunde: 16:58
-    const title = `${name} in ${hms(left).slice(0, -3)}`;
+    const title = tx('{name} in {time}', { name, time: hms(left).slice(0, -3) });
     // Windows sucht das Fenster an „Athan – …“ wieder (platform_windows.go)
     document.title = plat.isDesktop ? `Athan – ${title}` : `${title} – Athan`;
   }
@@ -199,7 +201,7 @@ function renderSeason(now, c) {
   const sp = specialDay(now, tz(), hijriAdj()), root = document.documentElement.classList;
   $('#dayChip').hidden = !sp;
   $('#dayChip').classList.toggle('eid', sp?.kind === 'eid');
-  if (sp) { setText($('#dayChipText'), sp.day >= 21 && phoneMQ.matches ? `Tag ${sp.day}, letzte zehn Nächte` : sp.de); setText($('#dayChipAr'), sp.day >= 21 && phoneMQ.matches ? '' : sp.ar); }
+  if (sp) { setText($('#dayChipText'), sp.day >= 21 && phoneMQ.matches ? tx('Tag {n}, letzte zehn Nächte', { n: sp.day }) : tx(sp.text, { n: sp.n })); setText($('#dayChipAr'), sp.day >= 21 && phoneMQ.matches ? '' : sp.ar); }
   const ramadan = sp?.kind === 'ramadan', deco = ramadan || sp?.kind === 'eid';
   root.toggle('ramadan', ramadan);
   root.toggle('eid', sp?.kind === 'eid');
@@ -211,7 +213,7 @@ function renderSeason(now, c) {
   $('#lanterns').hidden = !deco;
   if (ramadan) {
     const today = now < c.t.fajr;
-    setText($('#suhoorL'), today ? 'Suhoor bis' : 'Suhoor morgen bis');
+    setText($('#suhoorL'), tx(today ? 'Suhoor bis' : 'Suhoor morgen bis'));
     setText($('#suhoorT'), fmtTime(today ? c.t.fajr : c.tomo.fajr));
     setText($('#iftarT'), fmtTime(c.t.maghrib));
   }
@@ -249,7 +251,7 @@ export function bindToday({ onEnable }) {
     const k = b.dataset.prayer;
     $('#modeTitle').textContent = INFO[k].name;
     const soon = ctx?.next?.prayer === k ? ctx.next : null; // nach Isha gehört das Fajr-Fenster schon zu morgen
-    $('#modeSub').textContent = !ctx ? INFO[k].de : `${INFO[k].de}, ${soon && soon.date.d !== ctx.date.d ? 'morgen' : 'heute'} um ${fmtTime(soon ? soon.at : ctx.t[k])}`;
+    $('#modeSub').textContent = !ctx ? INFO[k].about : tx(soon && soon.date.d !== ctx.date.d ? '{about}, morgen um {time}' : '{about}, heute um {time}', { about: INFO[k].about, time: fmtTime(soon ? soon.at : ctx.t[k]) });
     $('#modeList').innerHTML = Object.entries(MODES).filter(([m]) => k !== 'sunrise' || m !== 'athan').map(([m, M]) => `
       <button class="choice" type="button" data-mode="${m}" aria-pressed="${app.S.modes[k] === m}">
         <svg class="c-ic"><use href="#${M.icon}"/></svg><span><b>${M.name}</b><small>${M.text}</small></span><svg class="c-check"><use href="#i-check"/></svg>

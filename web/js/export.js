@@ -1,7 +1,15 @@
 // Monatskalender als Bild (PNG) oder PDF – A4 hochkant, druckfreundlich, ohne fremde Bibliotheken.
 
+import { t as tx, AR } from './i18n.js';
+
+const iso = (s) => (AR ? `\u2068${s}\u2069` : s); // Ort in lateinischer Schrift: Zahlen dahinter bleiben an ihrem Platz
+
 const W = 1240, H = 1754; // A4 bei 150 dpi
 const NAVY = '#10244C', INK = '#1B2A44', MUTED = '#6B7486', GOLD = '#B8914A', GOLD_SOFT = 'rgba(216,178,110,.16)', LINE = '#E6DFD0';
+
+// Arabisch: gespiegelt, von rechts nach links
+const X = (x) => (AR ? W - x : x);
+const begin = (g) => { g.direction = AR ? 'rtl' : 'ltr'; g.textAlign = 'start'; };
 
 function loadImage(src) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
@@ -19,22 +27,23 @@ export async function monthCanvas(data) {
   const css = getComputedStyle(document.documentElement);
   const serif = css.getPropertyValue('--serif').trim() || 'Georgia, serif';
   const sans = css.getPropertyValue('--sans').trim() || 'Arial, sans-serif';
+  begin(g);
   g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
 
   // Kopf: Logo, Monat, Ort
   const M = 80;
   const logo = await loadImage(data.ramadan ? 'icons/icon-ramadan.svg' : 'icons/icon.svg');
-  if (logo) g.drawImage(logo, M, 70, 110, 110);
+  if (logo) g.drawImage(logo, AR ? W - M - 110 : M, 70, 110, 110);
   g.fillStyle = NAVY; g.textBaseline = 'alphabetic';
   g.font = `600 64px ${serif}`;
-  g.fillText(data.title, M + 140, 128);
+  g.fillText(data.title, X(M + 140), 128);
   g.fillStyle = MUTED; g.font = `400 26px ${sans}`;
-  g.fillText(`Gebetszeiten · ${data.place}`, M + 142, 170);
-  g.textAlign = 'right'; g.fillStyle = GOLD; g.font = `500 26px ${sans}`;
-  g.fillText(data.hijri, W - M, 128);
+  g.fillText(`${tx('Gebetszeiten')} · ${iso(data.place)}`, X(M + 142), 170);
+  g.textAlign = 'end'; g.fillStyle = GOLD; g.font = `500 26px ${sans}`;
+  g.fillText(data.hijri, X(W - M), 128);
   g.fillStyle = MUTED; g.font = `400 22px ${sans}`;
-  g.fillText(data.method, W - M, 170);
-  g.textAlign = 'left';
+  g.fillText(data.method, X(W - M), 170);
+  g.textAlign = 'start';
   g.strokeStyle = GOLD; g.lineWidth = 2;
   g.beginPath(); g.moveTo(M, 215); g.lineTo(W - M, 215); g.stroke();
 
@@ -42,13 +51,13 @@ export async function monthCanvas(data) {
   const top = 250, foot = 90, n = data.rows.length;
   const headH = 54, rowH = Math.min(46, (H - top - foot - headH) / n);
   const dayW = 150, hijW = 170, colW = (W - 2 * M - dayW - hijW) / data.cols.length;
-  const colX = (i) => M + dayW + hijW + colW * i + colW / 2;
+  const colX = (i) => X(M + dayW + hijW + colW * i + colW / 2);
   g.font = `600 22px ${sans}`; g.fillStyle = NAVY;
-  g.fillText('Tag', M + 14, top + 34);
-  g.fillStyle = MUTED; g.fillText('Hidschri', M + dayW, top + 34);
+  g.fillText(tx('Tag'), X(M + 14), top + 34);
+  g.fillStyle = MUTED; g.fillText(tx('Hidschri'), X(M + dayW), top + 34);
   g.textAlign = 'center'; g.fillStyle = NAVY;
   data.cols.forEach((name, i) => g.fillText(name, colX(i), top + 34));
-  g.textAlign = 'left';
+  g.textAlign = 'start';
   data.rows.forEach((r, i) => {
     const y = top + headH + i * rowH;
     if (r.today) { g.fillStyle = GOLD_SOFT; g.fillRect(M, y, W - 2 * M, rowH); g.strokeStyle = GOLD; g.lineWidth = 2; g.strokeRect(M + 1, y + 1, W - 2 * M - 2, rowH - 2); }
@@ -57,16 +66,16 @@ export async function monthCanvas(data) {
     g.beginPath(); g.moveTo(M, y + rowH); g.lineTo(W - M, y + rowH); g.stroke();
     const base = y + rowH / 2 + 8;
     g.fillStyle = r.fri ? NAVY : INK; g.font = `${r.fri || r.today ? 700 : 500} 23px ${sans}`;
-    g.fillText(r.day, M + 14, base);
+    g.fillText(r.day, X(M + 14), base);
     g.fillStyle = r.ramadan ? GOLD : MUTED; g.font = `400 20px ${sans}`;
-    g.fillText(r.hijri, M + dayW, base);
+    g.fillText(r.hijri, X(M + dayW), base);
     g.textAlign = 'center'; g.fillStyle = INK; g.font = `${r.today ? 700 : 500} 23px ${sans}`;
     r.times.forEach((t, k) => g.fillText(t, colX(k), base));
-    g.textAlign = 'left';
+    g.textAlign = 'start';
   });
   g.fillStyle = MUTED; g.font = `400 18px ${sans}`;
-  g.fillText(`Freitage hinterlegt${data.ramadan ? ' · Ramadan-Tage in Gold' : ''}`, M, H - 46);
-  g.textAlign = 'right'; g.fillText(data.url, W - M, H - 46); g.textAlign = 'left';
+  g.fillText(tx(data.ramadan ? 'Freitage hinterlegt · Ramadan-Tage in Gold' : 'Freitage hinterlegt'), X(M), H - 46);
+  g.textAlign = 'end'; g.fillText(data.url, X(W - M), H - 46); g.textAlign = 'start';
   return c;
 }
 
@@ -152,26 +161,26 @@ export async function ramadanCanvas(data, { print = false } = {}) {
   lantern(g, 150, 0, 40, 1.35, t);
   lantern(g, 245, 0, 92, 1.0, t);
   lantern(g, W - 330, 0, 64, 0.9, t);
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  begin(g); g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.fillStyle = t.gold; g.font = `500 54px ${arabic}`;
   g.fillText('رمضان كريم', W / 2, 150);
   g.fillStyle = t.ink; g.font = `600 70px ${serif}`;
-  g.fillText(`Ramadan ${data.year}`, W / 2, 236);
+  g.fillText(tx('Ramadan {y}', { y: data.year }), W / 2, 236);
   g.fillStyle = t.muted; g.font = `400 27px ${sans}`;
-  g.fillText(`${data.place} · ${data.range}`, W / 2, 284);
+  g.fillText(`${iso(data.place)} · ${iso(data.range)}`, W / 2, 284);
   g.font = `400 21px ${sans}`;
-  g.fillText(`Suhoor bis Fajr · Iftar zu Maghrib · ${data.method}`, W / 2, 320);
+  g.fillText(`${tx('Suhoor bis Fajr · Iftar zu Maghrib')} · ${data.method}`, W / 2, 320);
 
   // Tabelle
   const cols = [
-    ['Tag', 'n', 70], ['Datum', 'date', 150], ['Suhoor bis', 'fajr', 150, true], ['Shuruq', 'sunrise', 120], ['Dhuhr', 'dhuhr', 120],
-    ['Asr', 'asr', 120], ['Iftar', 'maghrib', 150, true], ['Isha', 'isha', 120], ['Fasten', 'fast', 110],
+    [tx('Tag'), 'n', 70], [tx('Datum'), 'date', 150], [tx('Suhoor bis'), 'fajr', 150, true], [tx('Shuruq'), 'sunrise', 120], [tx('Dhuhr'), 'dhuhr', 120],
+    [tx('Asr'), 'asr', 120], [tx('Iftar'), 'maghrib', 150, true], [tx('Isha'), 'isha', 120], [tx('Fasten'), 'fast', 110],
   ];
   const tw = cols.reduce((a, x) => a + x[2], 0), x0 = (W - tw) / 2;
   const top = 360, headH = 58, foot = 96, n = data.rows.length;
   const rowH = Math.min(42, (H - top - headH - foot) / n);
   let cx = x0;
-  const colX = cols.map((col) => { const m = cx + col[2] / 2; cx += col[2]; return m; });
+  const colX = cols.map((col) => { const m = X(cx + col[2] / 2); cx += col[2]; return m; });
   // Spalten Suhoor und Iftar hervorheben
   cols.forEach((col, i) => { if (col[3]) { g.fillStyle = t.goldSoft; g.fillRect(colX[i] - col[2] / 2 + 6, top + 6, col[2] - 12, headH - 6 + n * rowH); } });
   g.textAlign = 'center';
@@ -190,14 +199,14 @@ export async function ramadanCanvas(data, { print = false } = {}) {
       g.font = `${col[3] || r.today ? 700 : k === 0 ? 600 : 500} ${col[3] ? 24 : 22}px ${sans}`;
       g.fillText(v, colX[k], base);
     });
-    if (r.qadr) { g.fillStyle = t.gold; g.font = `400 18px ${sans}`; g.fillText('✦', x0 + 16, base - 1); }
+    if (r.qadr) { g.fillStyle = t.gold; g.font = `400 18px ${sans}`; g.fillText('✦', X(x0 + 16), base - 1); }
   });
 
   // Fuß
-  g.textAlign = 'left'; g.fillStyle = t.muted; g.font = `400 18px ${sans}`;
-  g.fillText('✦ in der Nacht davor: eine der ungeraden letzten zehn Nächte (Laylat al-Qadr) · Fasten = Fajr bis Maghrib', x0, H - 56);
-  g.textAlign = 'right'; g.fillText(data.url, x0 + tw, H - 56);
-  g.textAlign = 'left';
+  g.textAlign = 'start'; g.fillStyle = t.muted; g.font = `400 18px ${sans}`;
+  g.fillText(tx('✦ in der Nacht davor: eine der ungeraden letzten zehn Nächte (Laylat al-Qadr) · Fasten = Fajr bis Maghrib'), X(x0), H - 56);
+  g.textAlign = 'end'; g.fillText(data.url, X(x0 + tw), H - 56);
+  g.textAlign = 'start';
   return c;
 }
 

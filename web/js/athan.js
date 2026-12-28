@@ -4,7 +4,7 @@ import { upcomingEvents, zonedParts } from './praytimes.js';
 import { hijriParts } from './hijri.js';
 import { Player, duaUrl, storedFile, storedUrl, storeAudio, pruneAudio, loadCustom } from './audio.js';
 import * as plat from './platform.js';
-import { $, app, INFO, tz, fmtTime, hijriAdj, isRamadanDay, dayStr, voiceById, voiceFor, setText, toast } from './state.js';
+import { $, app, t as tx, COMMA, INFO, tz, fmtTime, hijriAdj, isRamadanDay, dayStr, voiceById, voiceFor, setText, toast } from './state.js';
 
 const MIN = 60000;
 const TAP_MAX = 20 * MIN;    // so lange nach der Gebetszeit öffnet eine Mitteilung noch den Athan, danach nur die Übersicht
@@ -111,7 +111,7 @@ function mediaInfo(on) {
   const ms = navigator.mediaSession; if (!ms) return;
   try {
     ms.metadata = on ? new MediaMetadata({
-      title: now.phase === 'dua' ? 'Dua nach dem Athan' : `Athan – ${INFO[now.prayer]?.name || ''}`, artist: voiceById(now.voice)?.name || 'Athan',
+      title: now.phase === 'dua' ? tx('Dua nach dem Athan') : `${tx('Athan')} – ${INFO[now.prayer]?.name || ''}`, artist: voiceById(now.voice)?.name || 'Athan',
       artwork: [{ src: isRamadanDay(Date.now()) ? 'icons/icon-ramadan-192.png' : 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }],
     }) : null;
     for (const a of ['pause', 'stop']) ms.setActionHandler(a, on ? stopAll : null);
@@ -124,7 +124,7 @@ let doneAt = 0;    // Gebetszeit des Athans, der zuletzt hier gelaufen ist
 let stoppedAt = 0; // Windows: vom Nutzer gestoppt – bis das Programm es bestätigt, nicht wieder anzeigen
 function stopRemote() {
   stoppedAt = now.at;
-  plat.api('/api/stop', { method: 'POST' }).catch(() => toast('Stoppen hat nicht geklappt'));
+  plat.api('/api/stop', { method: 'POST' }).catch(() => toast(tx('Stoppen hat nicht geklappt')));
 }
 function open(e, phase) {
   now = { phase, prayer: e.prayer, at: e.at, opened: Date.now(), test: !!e.test, voice: voiceFor(e.prayer, e.at), remote: false };
@@ -157,7 +157,7 @@ function toOverview() {
 
 /** Test: genau das, was zur Gebetszeit passiert – mit Athan-Bildschirm und Dua. */
 export function testAthan() {
-  if (plat.isDesktop) { plat.api('/api/test-athan', { method: 'POST' }).then(pollDesktop).catch(() => toast('Test fehlgeschlagen')); return; }
+  if (plat.isDesktop) { plat.api('/api/test-athan', { method: 'POST' }).then(pollDesktop).catch(() => toast(tx('Test fehlgeschlagen'))); return; }
   player.unlock();
   const e = upcomingEvents(app.S.location || { lat: 21.42, lon: 39.83, tz: 'Asia/Riyadh' }, app.S.calc, Date.now(), 2).find((x) => x.prayer !== 'sunrise');
   open({ prayer: e?.prayer || 'maghrib', at: Date.now(), test: true }, 'athan');
@@ -186,8 +186,7 @@ const barkRings = () => !!app.S.bark.key && plat.pushOn() && plat.lastSync()?.ba
 
 function titleOf(e) {
   const L = INFO[e.prayer], ramadan = isRamadanDay(e.at);
-  if (e.prayer === 'sunrise') return `Sonnenaufgang (${L.ar})`;
-  return `${ramadan && e.prayer === 'maghrib' ? 'Iftar: ' : ramadan && e.prayer === 'fajr' ? 'Suhoor endet: ' : ''}Zeit für ${L.name} (${L.ar})`;
+  return tx(e.prayer === 'sunrise' ? 'Sonnenaufgang ({ar})' : ramadan && e.prayer === 'maghrib' ? 'Iftar: Zeit für {name} ({ar})' : ramadan && e.prayer === 'fajr' ? 'Suhoor endet: Zeit für {name} ({ar})' : 'Zeit für {name} ({ar})', L);
 }
 
 let plan = { minute: 0, events: [] };
@@ -207,7 +206,7 @@ export function checkSchedule(t) {
     }
     const pre = e.at - app.S.pre * MIN;
     if (app.S.pre > 0 && mayNotify() && pre <= t && t - pre < 90000 && claim(`pre:${keyOf(e.prayer, e.at)}`)) {
-      plat.showNotification(`${INFO[e.prayer].name} in ${app.S.pre} Minuten`, { body: `Um ${fmtTime(e.at)} · ${app.S.location.name}`, tag: `pre-${dayStr(e.date)}-${e.prayer}` });
+      plat.showNotification(tx('{name} in {n} Minuten', { name: INFO[e.prayer].name, n: app.S.pre }), { body: tx('Um {time} · {place}', { time: fmtTime(e.at), place: app.S.location.name }), tag: `pre-${dayStr(e.date)}-${e.prayer}` });
     }
   }
 }
@@ -264,7 +263,7 @@ export async function pollDesktop() {
 
 // ---------------- Anzeige ----------------
 const ACTION = {
-  athan: ['i-stop', 'Stoppen'], dua: ['i-stop', 'Stoppen'], ready: ['i-play', 'Athan abspielen'], bark: ['i-play', 'Ganzen Athan abspielen'],
+  athan: ['i-stop', tx('Stoppen')], dua: ['i-stop', tx('Stoppen')], ready: ['i-play', tx('Athan abspielen')], bark: ['i-play', tx('Ganzen Athan abspielen')],
 };
 function render() {
   const ov = $('#athanOverlay'), mini = $('#athanMini'), was = !ov.hidden;
@@ -277,14 +276,14 @@ function render() {
   if (shown && (p === 'athan' || p === 'dua')) progressTimer = setInterval(renderProgress, 250); // nur solange etwas läuft
   const L = INFO[now.prayer], v = voiceById(now.voice);
   ov.dataset.phase = p;
-  setText($('#ovLabel'), p === 'dua' ? 'Dua nach dem Athan' : now.test ? 'Test – so klingt es zur Gebetszeit' : 'Es ist Zeit für');
+  setText($('#ovLabel'), tx(p === 'dua' ? 'Dua nach dem Athan' : now.test ? 'Test – so klingt es zur Gebetszeit' : 'Es ist Zeit für'));
   setText($('#ovName'), L.name);
   setText($('#ovAr'), L.ar);
-  setText($('#ovVoice'), p === 'bark' ? 'Dein iPhone spielt den Athan gerade über Bark.' : v ? [v.name, v.place].filter(Boolean).join(', ') : '');
+  setText($('#ovVoice'), p === 'bark' ? tx('Dein iPhone spielt den Athan gerade über Bark.') : v ? [v.name, v.place].filter(Boolean).join(COMMA) : '');
   // Ramadan: welcher Tag, Beginn bzw. Ende des Fastens – und zum Iftar das Bittgebet beim Fastenbrechen
   const h = app.S.location ? hijriParts(now.at, tz(), hijriAdj()) : null, ram = h?.m === 9;
   $('#ovRamadan').hidden = !ram;
-  if (ram) setText($('#ovRamadan'), `Ramadan, Tag ${h.d}${now.prayer === 'fajr' ? ' – das Fasten beginnt' : now.prayer === 'maghrib' ? ' – Zeit für das Iftar' : ''}`);
+  if (ram) setText($('#ovRamadan'), tx(now.prayer === 'fajr' ? 'Ramadan, Tag {n} – das Fasten beginnt' : now.prayer === 'maghrib' ? 'Ramadan, Tag {n} – Zeit für das Iftar' : 'Ramadan, Tag {n}', { n: h.d }));
   // Bittgebete: zum Iftar das beim Fastenbrechen; das nach dem Athan groß, sobald es läuft – sonst nur, wenn es nicht noch folgt
   const iftar = ram && now.prayer === 'maghrib' && p !== 'dua', dua = p === 'dua' || (!iftar && !duaFollows(now.voice));
   $('#ovIftar').hidden = !iftar;
@@ -293,9 +292,9 @@ function render() {
   const [icon, text] = ACTION[p];
   $('#ovMain use').setAttribute('href', `#${icon}`);
   setText($('#ovMain span'), text);
-  setText($('#miniLabel'), p === 'dua' ? 'Dua läuft' : p === 'athan' ? `Athan läuft – ${L.name}` : `Zeit für ${L.name}`);
+  setText($('#miniLabel'), tx(p === 'dua' ? 'Dua läuft' : p === 'athan' ? 'Athan läuft – {name}' : 'Zeit für {name}', L));
   $('#miniMain use').setAttribute('href', `#${icon}`);
-  setText($('#miniMain span'), p === 'ready' || p === 'bark' ? 'Abspielen' : 'Stoppen');
+  setText($('#miniMain span'), tx(p === 'ready' || p === 'bark' ? 'Abspielen' : 'Stoppen'));
   renderProgress();
   if (!ov.hidden && !was) ov.focus({ preventScroll: true });
 }
