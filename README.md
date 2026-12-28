@@ -4,15 +4,17 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 
 | | Windows | iPhone / Android (Web-App) |
 |---|---|---|
-| Installation | `Athan-Setup-1.0.0.msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
+| Installation | `Athan-Setup-….msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
 | Gebetszeiten, Monatsplan, Qibla | ✓ | ✓ (Live-Kompass mit Handy-Sensor) |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
+| Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar) |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
 | Fajr im Ramadan | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar) | Fajr-Athan mit Dua von Mishary Alafasy (einstellbar; als Bark-Ton die ersten Verse, die Dua in der App) |
 | Widget | – | ✓ iPhone (Home- und Sperrbildschirm, CarPlay) über **Scriptable** |
 | Benachrichtigung | ✓ Windows-Benachrichtigung | ✓ bei geschlossener App **mit Push-Server** (siehe unten) |
 | Autostart | ✓ (abschaltbar) | – |
+| Updates | meldet neue Versionen | holt sich neue Versionen beim Öffnen selbst |
 
 ## Muezzins
 
@@ -24,14 +26,16 @@ Die Aufnahmen kommen von islamweb.net (Ministerium für Awqaf, Katar), das sie f
 
 ## Windows
 
-1. `Athan-Setup-1.0.0.msi` herunterladen und doppelklicken.
+1. `Athan-Setup-….msi` von der [neuesten Version](https://github.com/BasselHamadeh/Athan/releases/latest) herunterladen und doppelklicken.
 2. Windows zeigt bei neuen, nicht signierten Programmen „Der Computer wurde durch Windows geschützt“ → **Weitere Informationen → Trotzdem ausführen**.
 3. Athan installiert sich **ohne Admin-Rechte** nach `%LOCALAPPDATA%\Programs\Athan`, legt Startmenü- und Desktop-Verknüpfung an, startet mit Windows und öffnet sich direkt.
-4. Ort wählen – fertig. Das Fenster darf geschlossen werden: Athan bleibt im Infobereich (Symbol unten rechts), spielt den Athan und zeigt Benachrichtigungen. Rechtsklick aufs Symbol: Öffnen, Athan stoppen, Autostart, Beenden.
+4. Ort wählen – fertig. Das Fenster darf geschlossen werden: Athan bleibt im Infobereich (Symbol unten rechts, hinter dem Pfeil nach oben), spielt den Athan und danach die Dua und zeigt Benachrichtigungen. Klick oder Doppelklick aufs Symbol: Fenster zeigen (immer nur eins). Rechtsklick: Öffnen, Athan stoppen, Autostart, Beenden.
 
 Deinstallieren: Einstellungen → Apps → Athan. Ohne Installation geht es auch: `Athan.exe` einfach starten.
 
-> Vor einem Update Athan über das Symbol im Infobereich beenden, dann die neue MSI ausführen – die alte Version wird automatisch ersetzt.
+> Gibt es eine neue Version, meldet sich Athan auf der Seite „Heute“. Vor einem Update Athan über das Symbol im Infobereich beenden, dann die neue MSI ausführen – die alte Version wird automatisch ersetzt.
+
+Im Ramadan (nach dem Kalender von Mekka, Umm al-Qura) wechseln Farben und Symbol von selbst zur Laterne: Fenster, Infobereich, Benachrichtigungen, Desktop- und Startmenü-Verknüpfung. Danach geht alles automatisch zurück.
 
 ## iPhone & Android (Web-App)
 
@@ -48,7 +52,7 @@ Gebetszeiten, Qibla, Monatsplan und Athan funktionieren – Athan und Hinweise a
 
 ### B) Kostenlos mit Mitteilungen bei geschlossener App: Cloudflare (empfohlen)
 
-Cloudflare Workers ist kostenlos und prüft **jede Minute**, ob ein Gebet fällig ist – auch wenn das Handy gesperrt ist. Keine Datenbank, kein eigener Server. (Vercel kann das im Gratis-Tarif nicht: dort laufen zeitgesteuerte Aufgaben nur einmal am Tag.)
+Cloudflare Workers ist kostenlos und schickt die Mitteilung **auf die Sekunde zur Gebetszeit** – auch wenn das Handy gesperrt ist. Keine Datenbank, kein eigener Server. (Vercel kann das im Gratis-Tarif nicht: dort laufen zeitgesteuerte Aufgaben nur einmal am Tag.)
 
 1. Kostenloses Konto auf **dash.cloudflare.com** anlegen.
 2. Links **Workers & Pages** öffnen (legt deine Adresse `…workers.dev` an).
@@ -57,35 +61,55 @@ Cloudflare Workers ist kostenlos und prüft **jede Minute**, ob ein Gebet fälli
 5. Im GitHub-Repo unter **Settings → Secrets and variables → Actions** zwei Secrets anlegen: `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`.
 6. **Actions → „Athan auf Cloudflare“ → Run workflow.** In der Zusammenfassung steht danach deine Adresse.
 
-Ab dann veröffentlicht jeder Push auf `main` automatisch neu.
+Ab dann veröffentlicht jeder Push auf `main` automatisch neu – vorher laufen alle Prüfungen (Push, Widget, die App im echten Browser). Schlägt eine fehl, bleibt die bisherige Version online.
 
 ### C) Eigener Server (Alternative)
 
-Der Node-Server (`server/`, keine Pakete) kann dasselbe auf einem VPS oder Raspberry Pi: `cd deploy && ATHAN_DOMAIN=athan.deine-domain.de ATHAN_EMAIL=du@example.org docker compose up -d`.
+Der Node-Server (`server/`, keine Pakete, Node 22.13 oder neuer) führt denselben Code auf einem VPS oder Raspberry Pi aus: `cd deploy && ATHAN_DOMAIN=athan.deine-domain.de ATHAN_EMAIL=du@example.org docker compose up -d`.
 
 ### Auf dem iPhone einrichten
 
 1. Adresse in **Safari** öffnen.
-2. **Teilen** → **Zum Home-Bildschirm** → Hinzufügen.
-3. Athan **vom Home-Bildschirm** öffnen, Ort wählen, **Athan aktivieren** tippen und Benachrichtigungen erlauben.
+2. **Teilen** (neuere iPhones: zuerst **•••**) → **Zum Home-Bildschirm** → Hinzufügen.
+3. Athan **vom Home-Bildschirm** öffnen, Ort wählen, **Mitteilungen erlauben** tippen.
 
-**Was iOS erlaubt – und was nicht:** Web-Apps dürfen auf dem iPhone keinen eigenen Mitteilungston spielen; ohne Hilfe kommt die Mitteilung mit dem Standardton. Ist die App geöffnet, erklingt der Athan automatisch.
+Android (Chrome): Adresse öffnen → **App installieren** → Mitteilungen erlauben.
 
-Optional lässt sich unter „Mehr Einstellungen“ aktivieren, dass nach dem Athan eine arabische Aufnahme des Dua abgespielt wird. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
+Beliebig viele Handys: Jedes Familienmitglied öffnet einfach dieselbe Adresse. Jedes Gerät zählt für sich, auch in derselben Wohnung. Unter Einstellungen → Mitteilungen steht, wann die nächste kommt und ob die letzte zugestellt wurde; **Mitteilung testen** schickt nach zehn Sekunden eine echte.
+
+**Neue Versionen** holt sich die App beim Öffnen von selbst (Einstellungen → Über Athan → „Nach Update suchen“ geht auch).
+
+### Athan-Ton bei gesperrtem iPhone (Bark)
+
+Apple erlaubt Web-Apps keinen eigenen Mitteilungston. Die kostenlose App [Bark](https://apps.apple.com/app/id1403753865) spielt ihn:
+
+1. Bark laden, öffnen, Mitteilungen erlauben.
+2. In Bark auf **Copy** tippen, in Athan unter Einstellungen → iPhone einfügen, **Speichern**.
+
+- **Ton bricht ab?** Bei entsperrtem iPhone spielt iOS den Ton nur, solange die Mitteilung oben zu sehen ist: iPhone-Einstellungen → Mitteilungen → Bark → Bannerstil **Dauerhaft**. Länger als 30 Sekunden erlaubt Apple nicht – darum spielt Bark die ersten Verse, die Dua kommt in der geöffneten App.
+- **Nur ein Glockenton?** Athan-Ton in den Einstellungen laden, teilen und in Bark unter **Custom Sounds** hinzufügen.
+- Ein Bark-Schlüssel gehört zu genau einem iPhone. Tragen zwei Handys denselben ein, fragt die App nach.
+
+### Dua nach dem Athan
+
+Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mitlesen. Ausschalten: Einstellungen → Dua nach dem Athan. Die Aufnahme „Dua after Adhan“ stammt aus dem Internet-Archive-Beitrag [Adhan Notifications](https://archive.org/details/adhan.notifications) und ist dort mit dem Public Domain Mark 1.0 gekennzeichnet.
 
 ### Widget (Scriptable)
 
-Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Rechnet ohne Internet. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst, wenn eine neue Version erscheint.
+Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Zehn Minuten lang nach Beginn steht dort „Maghrib seit 16:40“ (`NOW_WINDOW` in `widget/widget.js`). Rechnet ohne Internet und zeichnet nur neu, wenn sich etwas ändert (rund 20-mal am Tag) – so bleibt iOS-Budget, um pünktlich zum Gebet umzuschalten. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst; sofort geht das durch Antippen.
 
-Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → Mehr Einstellungen → iPhone-Widget → Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build-widget.mjs` aus derselben Engine wie die App.
+Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → iPhone → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
 
 CarPlay (iOS 26): iPhone-Einstellungen → Allgemein → CarPlay → Auto → Widgets → Scriptable (klein) hinzufügen → Skript „Athan“, Parameter `carplay`. Dann zeigt das Widget nur das nächste Gebet, groß und auf einen Blick lesbar.
 
-### Nur eine Mitteilung pro Gebet
+### Genau eine Mitteilung pro Gebet – für jedes Handy
 
-Der Server schickt jedes Gebet pro Tag und Empfänger genau einmal – abgesichert durch einen Versand-Merker (Durable Object mit SQLite, im kostenlosen Tarif enthalten), der „schon raus?“ und „jetzt gemerkt“ in einem Schritt erledigt, auch wenn Cloudflare den Minutentakt doppelt auslöst. Außerdem: pro Gerät und pro Bark-Schlüssel gilt nur das neueste Abo (ältere Installationen werden automatisch entfernt), die App selbst zeigt auf dem iPhone nie eine zusätzliche Mitteilung, und Wiederholungen tragen dieselbe Kennung (`athan-JJJJ-MM-TT-gebet`) und ersetzen sich still. Der Planer schreibt nur in den KV-Speicher, wenn wirklich etwas verschickt wird (kostenloser Tarif: 1000 Schreibvorgänge pro Tag).
+Eine **Versand-Zentrale** (`cloudflare/ledger.js`, ein Durable Object mit SQLite, im kostenlosen Tarif enthalten) kennt alle angemeldeten Handys:
 
-Android (Chrome): genauso, „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.
+- **Pünktlich:** Ihr Wecker klingelt zum nächsten Gebet. Der Minutentakt von Cloudflare ist nur die Absicherung.
+- **Genau einmal:** Jede Mitteilung wird vor dem Versand abgehakt (Empfänger + Gebet + Tag).
+- **Keins geht verloren:** Antwortet Apple oder Google nicht, wird wiederholt und bis zu zehn Minuten nachgeholt. Ein erloschenes Abo erneuert die App beim nächsten Öffnen selbst.
+- **Kein Handy stört ein anderes:** Nur eine Neuinstallation desselben Geräts ersetzt die alte. Fällt die Zentrale aus, verschickt der Worker aus einer Kopie im KV-Speicher.
 
 ---
 
@@ -104,10 +128,11 @@ Astronomische Berechnung (Verfahren von PrayTimes.org), geprüft gegen veröffen
 
 ## Selbst bauen
 
-Voraussetzung: Go ≥ 1.22 (für die Tests zusätzlich Node.js ≥ 18).
+Voraussetzung: Go ≥ 1.24 und Node.js ≥ 22.13. Die Versionsnummer steht in `web/js/version.js`.
 
 ```bash
-VERSION=1.0.0 ./build.sh      # → dist/Athan.exe, dist/Athan-Setup-1.0.0.msi
+node scripts/build.mjs        # nach Änderungen in web/ oder widget/: Widget-Code und Prüfsumme (GitHub macht das selbst)
+./build.sh                    # → dist/Athan.exe, dist/Athan-Setup-….msi
 ```
 
 Die MSI entsteht ohne WiX mit `tools/mkmsi` (eigener MSI-Erzeuger in Go). Wer lieber das offizielle WiX-Toolset nutzt: `installer/athan.wxs`. Der Workflow `.github/workflows/build.yml` baut bei jedem Push auf `main` die MSI auf Windows, **installiert und deinstalliert sie testweise** und stellt sie als Release bereit.
@@ -117,24 +142,26 @@ Tests:
 ```bash
 node tests/engine.test.mjs         # Gebetszeiten an Referenzorten
 cd windows && go test ./...        # Go-Engine = JS-Engine (7.140 Fälle)
-node tests/webpush.test.mjs        # Verschlüsselung = RFC-8291-Testvektor
-node tests/e2e-push.mjs            # Server → Push-Dienst → Entschlüsselung
-node tests/worker.test.mjs         # Cloudflare Worker: Planer, Sicherheit, Audio, Bark
-node tests/widget.test.mjs         # iPhone-Widget mit nachgebauter Scriptable-API
+node tests/worker.test.mjs         # Push mit künstlicher Uhr: Familie am selben Ort, Störungen, Bark, weltweit, Sicherheit
+node tests/e2e-push.mjs            # Server → Push-Dienst → Entschlüsselung, in Echtzeit
+node tests/ui.test.mjs             # App im echten Browser (vorher: npm install --no-save playwright-core@1.63.0)
+node tests/widget.test.mjs         # iPhone-Widget mit nachgebauter Scriptable-API, iOS-Budget
 node tests/widget-preview.mjs w.html   # Widget-Vorschau zum Ansehen
-python3 tests/msicheck.py dist/Athan-Setup-1.0.0.msi dist/Athan.exe   # MSI zurücklesen
+python3 tests/msicheck.py dist/Athan-Setup-….msi dist/Athan.exe   # MSI zurücklesen
 ```
 
 ## Aufbau
 
 ```
 web/        Web-App (PWA) – auch die Oberfläche der Windows-App
-  js/praytimes.js   Gebetszeiten, Qibla, Zeitzonen
-  js/app.js         Oberfläche, Planer, Kompass
-  sw.js             Offline + Push
-server/     Push-Server (Node, ohne Abhängigkeiten) + gemeinsamer Kern
-cloudflare/ Cloudflare Worker (Web-App + Push jede Minute)
-windows/    Windows-App (Go): Tray, Athan, Benachrichtigungen, Autostart
+  js/app.js         Start, Speichern, Updates        js/athan.js      Athan zur Gebetszeit, Dua, Athan-Bildschirm
+  js/today.js       „Heute“ mit Sonnenbogen          js/settings.js   Einstellungen, Mitteilungen
+  js/iphone.js      Bark und Widget                  js/praytimes.js  Gebetszeiten, Qibla, Zeitzonen
+  sw.js             Offline, Push, Versionen
+cloudflare/ Worker und Versand-Zentrale (ledger.js, deliver.js)
+server/     gemeinsamer Kern (core.mjs) und derselbe Worker für den eigenen Server
+widget/     iPhone-Widget (Scriptable)
+windows/    Windows-App (Go): Infobereich, Athan, Dua, Benachrichtigungen, Autostart
 tools/      mksyso (Icon/Version für die EXE), mkmsi (MSI-Erzeuger)
 installer/  WiX-Quelle (Alternative)
 deploy/     Docker, Caddy, systemd

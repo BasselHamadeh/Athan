@@ -1,6 +1,6 @@
 // Prüft die App im echten Browser (Chrome) gegen den echten Server-Code: Athan zur Gebetszeit, Dua danach, zurück zur
 // Übersicht, Mitteilungen, Einstellungen, Bark, Ramadan, Updates. Uhr und Push-Abo sind nachgebaut.
-//   npm install --no-save playwright-core@1.49.1 && node tests/ui.test.mjs [Name…]
+//   npm install --no-save playwright-core@1.63.0 && node tests/ui.test.mjs [Name…]
 // In GitHub Actions läuft das vor jedem Veröffentlichen – ein Fehler kommt so nicht auf die Handys.
 import http from 'node:http';
 import fs from 'node:fs';
