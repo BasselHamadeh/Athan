@@ -96,6 +96,7 @@ export async function sendPush(subscription, data, vapid, subject, { ttl = 900, 
       Urgency: urgency,
     },
     body,
+    signal: AbortSignal.timeout(10000),
   });
   const text = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 200);
   return { status: res.status, text };

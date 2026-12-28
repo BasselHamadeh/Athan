@@ -1,4 +1,4 @@
-# Cloudflare Worker: Web-App + Push jede Minute. Wird von .github/workflows/cloudflare.yml veröffentlicht.
+# Cloudflare Worker: Web-App + Push. Wird von .github/workflows/cloudflare.yml veröffentlicht.
 name = "athan"
 main = "worker.js"
 compatibility_date = "2025-09-01"
@@ -15,7 +15,8 @@ id = "__KV_ID__"
 [triggers]
 crons = ["* * * * *"]
 
-# Versand-Merker: jede Mitteilung genau einmal (Durable Object mit SQLite – im kostenlosen Tarif enthalten)
+# Versand-Zentrale (ledger.js): kennt alle angemeldeten Handys, weckt sich selbst zum nächsten Gebet und verschickt
+# jede Mitteilung genau einmal. Durable Object mit SQLite – im kostenlosen Tarif enthalten.
 [[durable_objects.bindings]]
 name = "LEDGER"
 class_name = "Ledger"
@@ -23,6 +24,10 @@ class_name = "Ledger"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Ledger"]
+
+# Kennung der Veröffentlichung – danach gleicht die Zentrale einmal mit dem KV-Speicher ab
+[version_metadata]
+binding = "CF_VERSION_METADATA"
 
 [vars]
 VAPID_SUBJECT = "https://github.com/BasselHamadeh/Athan"

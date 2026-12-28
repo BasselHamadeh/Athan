@@ -1,51 +1,63 @@
+// Echtzeit-Test (rund 2 Minuten): Server → Push-Dienst → Entschlüsselung, mit echter Uhr und echtem Wecker.
+//   node tests/e2e-push.mjs                      startet server/server.mjs selbst
+//   node tests/e2e-push.mjs http://127.0.0.1:8787   gegen einen laufenden Server, z. B. „wrangler dev“ (echte Cloudflare-Laufzeit)
+// Drei Handys am selben Ort bekommen zum nächsten Gebet je genau eine Mitteilung, auf die Sekunde.
 import http from 'node:http';
-import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { decryptPayload, b64u } from '../server/webpush.mjs';
-import { computeDay } from '../web/js/praytimes.js';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { decryptPayload, phoneKeys } from './tools.mjs';
 
-const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
-const auth = b64u.enc(crypto.randomBytes(16));
-const got = [];
+let failed = 0;
+const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${extra !== '' ? ' – ' + extra : ''}`); if (!cond) failed++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const phones = Object.fromEntries(['papa', 'mama', 'kind'].map((n, i) => [n, { ...phoneKeys(), device: String(i + 1).repeat(32), got: [] }]));
 const mock = http.createServer((req, res) => {
-  const chunks = []; req.on('data', (c) => chunks.push(c)); req.on('end', () => {
-    try {
-      const msg = JSON.parse(decryptPayload(Buffer.concat(chunks), b64u.enc(ua.getPrivateKey()), auth).toString());
-      got.push({ msg, headers: { ttl: req.headers.ttl, urgency: req.headers.urgency, enc: req.headers['content-encoding'], auth: req.headers.authorization?.slice(0, 12) } });
-    } catch (e) { got.push({ error: e.message }); }
-    res.writeHead(201); res.end();
+  const chunks = []; req.on('data', (c) => chunks.push(c));
+  req.on('end', () => {
+    const p = phones[req.url.split('/').pop()];
+    try { p.got.push({ at: Date.now(), msg: JSON.parse(decryptPayload(Buffer.concat(chunks), p.priv, p.keys.auth).toString()) }); res.writeHead(201); }
+    catch (e) { console.log('Push-Dienst:', e.message); res.writeHead(400); }
+    res.end();
   });
-}).listen(9911);
+}).listen(9911, '127.0.0.1');
 
-// Längengrad suchen, an dem Dhuhr vor ~1 Minute war
-const now = Date.now(); const d = new Date(now);
-let lon = null;
-for (let x = -179; x <= 179; x += 0.02) {
-  const t = computeDay({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }, { lat: 30, lon: x }, { method: 'MWL' });
-  if (t.dhuhr <= now - 30000 && t.dhuhr > now - 120000) { lon = x; break; }
+let base = process.argv[2], srv = null;
+if (!base) {
+  base = 'http://127.0.0.1:8099';
+  srv = spawn(process.execPath, ['--no-warnings', 'server/server.mjs'], { env: { ...process.env, PORT: '8099', HOST: '127.0.0.1', DATA_DIR: mkdtempSync(join(tmpdir(), 'athan-')), ATHAN_TEST_ENDPOINTS: '1' }, stdio: 'inherit' });
 }
-console.log('Testort: lat 30, lon', lon?.toFixed(2));
-const srv = spawn('node', ['server/server.mjs'], { env: { ...process.env, PORT: '8099', DATA_DIR: '/tmp/athan-e2e', ATHAN_TEST_ENDPOINTS: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-srv.stdout.on('data', (b) => process.stdout.write('  [server] ' + b));
-srv.stderr.on('data', (b) => process.stdout.write('  [server-err] ' + b));
-await new Promise((r) => setTimeout(r, 800));
-const base = 'http://127.0.0.1:8099';
+const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/api/config')).ok) break; } catch { /* startet noch */ } await sleep(500); }
+
 const cfg = await (await fetch(base + '/api/config')).json();
-console.log('config:', { push: cfg.push, keyLen: b64u.dec(cfg.vapidPublicKey).length });
-const sub = { endpoint: 'http://127.0.0.1:9911/push/abc', keys: { p256dh: b64u.enc(ua.getPublicKey()), auth } };
-const settings = { location: { name: 'Testort', lat: 30, lon, tz: 'UTC' }, calc: { method: 'MWL' }, modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' }, pre: 0 };
-let r = await fetch(base + '/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub, settings }) });
-console.log('subscribe:', r.status, await r.text());
-r = await fetch(base + '/api/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) });
-console.log('test push:', r.status);
-// Sicherheitsprüfungen
-const bad = await fetch(base + '/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: { endpoint: 'https://x.y/', keys: { p256dh: 'abc', auth: 'x' } }, settings }) });
-console.log('ungültige Schlüssel abgelehnt:', bad.status === 400);
-const trav = await fetch(base + '/..%2f..%2fserver%2fserver.mjs');
-console.log('Pfad-Traversal blockiert:', trav.status !== 200, trav.status);
-const hdr = await fetch(base + '/');
-console.log('CSP-Header:', !!hdr.headers.get('content-security-policy'), 'nosniff:', hdr.headers.get('x-content-type-options'));
-console.log('warte auf Planer (≤ 22 s) …');
-await new Promise((r) => setTimeout(r, 22000));
-for (const g of got) console.log('EMPFANGEN:', JSON.stringify(g));
-srv.kill('SIGTERM'); mock.close();
+ok('Schlüssel', cfg.push === true && cfg.vapidPublicKey.length > 80);
+const f = JSON.parse(execFileSync(process.execPath, [new URL('find-prayer.mjs', import.meta.url).pathname]));
+const settings = { location: { name: 'Testort', lat: 25, lon: f.lon, tz: 'UTC' }, calc: { method: 'MWL' }, modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' }, pre: 0 };
+const rs = await Promise.all(Object.entries(phones).map(async ([n, p]) => (await post('/api/subscribe', { subscription: { endpoint: `http://127.0.0.1:9911/push/${n}`, keys: p.keys }, device: p.device, settings })).json()));
+ok('Drei Handys gleichzeitig angemeldet', rs.every((r) => r.ok && r.next?.at === f.at), JSON.stringify(rs[0]));
+const h = await (await fetch(base + '/api/health')).json();
+ok('Zentrale läuft, Wecker gestellt', h.ledger === true && h.planned === true, JSON.stringify(h));
+
+// Test nach 5 Sekunden
+const tr = await (await post('/api/test', { endpoint: 'http://127.0.0.1:9911/push/papa', delay: 5 })).json();
+await sleep(8000);
+ok('Test nach 5 Sekunden', phones.papa.got.length === 1 && Math.abs(phones.papa.got[0].at - tr.at) < 1500, `${phones.papa.got[0]?.at - tr.at} ms`);
+phones.papa.got.length = 0;
+
+// Sicherheit
+ok('Ungültige Schlüssel abgelehnt', (await post('/api/subscribe', { subscription: { endpoint: 'https://x.y/', keys: { p256dh: 'abc', auth: 'x' } }, settings })).status === 400);
+const page = await fetch(base + '/');
+ok('Startseite mit Sicherheits-Kopfzeilen', page.ok && !!page.headers.get('content-security-policy') && page.headers.get('x-content-type-options') === 'nosniff');
+ok('Pfad außerhalb der Web-App gesperrt', (await fetch(base + '/..%2f..%2fserver%2fserver.mjs')).status !== 200);
+
+console.log(`warte auf ${f.prayer} in ${Math.round((f.at - Date.now()) / 1000)} s …`);
+await sleep(f.at - Date.now() + 65000); // eine Minute länger: der Minutentakt darf nichts doppelt schicken
+for (const [n, p] of Object.entries(phones)) {
+  ok(`${n}: genau eine Mitteilung, auf die Sekunde`, p.got.length === 1 && p.got[0].msg.prayer === f.prayer && Math.abs(p.got[0].at - f.at) < 1500, p.got.map((g) => `${g.msg.title} ${g.at - f.at} ms`).join(', '));
+}
+srv?.kill('SIGTERM'); mock.close();
+console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nEchtzeit-Test bestanden');
+process.exit(failed ? 1 : 0);

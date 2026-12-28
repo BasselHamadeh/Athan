@@ -1,25 +1,27 @@
-// Testet den Cloudflare Worker lokal in Node (ohne Cloudflare): Verschlüsselung, Abo, Minuten-Planer,
-// Sicherheitsprüfungen und Audio-Auslieferung. Ein nachgebauter Push-Dienst entschlüsselt wie ein Handy.
-import http from 'node:http';
+// Testet den Cloudflare Worker und die Versand-Zentrale lokal in Node (ohne Cloudflare): Verschlüsselung, Anmeldung,
+// Pünktlichkeit, Familie am selben Ort, Störungen, Übernahme alter Daten, Bark, Sicherheit und Audio.
+// Ein nachgebauter Push-Dienst entschlüsselt wie ein Handy; die Uhr ist künstlich (Tage in Sekunden).
 import nodeCrypto from 'node:crypto';
-import assert from 'node:assert/strict';
-import { encryptPayload, b64u } from '../cloudflare/webpush.js';
-import { decryptPayload } from '../server/webpush.mjs';
-import worker, { runMinute as runReal } from '../cloudflare/worker.js';
-
-// Uhr nachgebaut: ein Lauf startet 1,5 s nach seiner Minute (Cloudflare ist nie ganz pünktlich);
-// Warten geht sofort und wird nur gemerkt
-let fakeNow = 0;
-const slept = [];
-const runMinute = (t, e, o = {}) => { fakeNow = t + 1500; return runReal(t, e, { clock: () => fakeNow, wait: async (ms) => { slept.push(ms); fakeNow += ms; }, ...o }); };
+import { encryptPayload, vapidHeader, generateVapidKeys, b64u } from '../cloudflare/webpush.js';
+import worker, { tick } from '../cloudflare/worker.js';
+import { cleanSettings, nextMessage, subId } from '../server/core.mjs';
 import { computeDay } from '../web/js/praytimes.js';
-import { cleanSettings } from '../server/core.mjs';
-import { sanitize } from '../web/js/store.js';
+import { decryptPayload, phoneKeys, world } from './tools.mjs';
 
 let failed = 0;
-const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${extra ? ' – ' + extra : ''}`); if (!cond) failed++; };
+const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${name}${extra !== '' ? ' – ' + extra : ''}`); if (!cond) failed++; };
+const log = console.log;
+const quiet = async (f) => { console.log = () => {}; try { return await f(); } finally { console.log = log; } };
 
-// 1) RFC 8291, Anhang A – identische Ausgabe mit WebCrypto
+const MIN = 60000, HOUR = 3600000, DAY = 86400000;
+const berlin = { name: 'Berlin', lat: 52.52, lon: 13.405, tz: 'Europe/Berlin' };
+const modes = { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'notify', maghrib: 'athan', isha: 'athan' };
+const settings = { location: berlin, calc: { method: 'MWL' }, modes, pre: 10 };
+const plain = { ...settings, pre: 0 };
+const day = (y, m, d, loc = berlin) => computeDay({ y, m, d }, loc, { method: 'MWL' });
+const t = day(2026, 11, 27); // ein Freitag
+
+// 1) RFC 8291, Anhang A – identische Ausgabe mit WebCrypto; VAPID-Signatur gültig
 {
   const asPrivate = 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw';
   const ecdh = nodeCrypto.createECDH('prime256v1'); ecdh.setPrivateKey(Buffer.from(asPrivate, 'base64url'));
@@ -29,381 +31,412 @@ const ok = (name, cond, extra = '') => { console.log(`${cond ? '✓' : '✗'} ${
     'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg',
     { asJwk, salt: 'DGv6ra1nlYgDCS1FRnbzlw' });
   ok('RFC-8291-Testvektor (WebCrypto)', b64u.enc(out) === 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+  const p = phoneKeys(), msg = 'Zeit für Asr (العصر)';
+  ok('Handy kann entschlüsseln', decryptPayload(Buffer.from(await encryptPayload(msg, p.keys.p256dh, p.keys.auth)), p.priv, p.keys.auth).toString() === msg);
+  const v = await generateVapidKeys();
+  const [, jwt, k] = (await vapidHeader('https://web.push.apple.com/abc', v, 'mailto:test@example.com')).match(/^vapid t=([^,]+), k=(.+)$/);
+  const [h, c, sig] = jwt.split('.'), raw = b64u.dec(k);
+  const jwk = { kty: 'EC', crv: 'P-256', x: b64u.enc(raw.subarray(1, 33)), y: b64u.enc(raw.subarray(33)) };
+  ok('VAPID-Signatur gültig', nodeCrypto.verify('sha256', Buffer.from(`${h}.${c}`), { key: nodeCrypto.createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, b64u.dec(sig))
+    && JSON.parse(Buffer.from(b64u.dec(c))).aud === 'https://web.push.apple.com');
 }
 
-// 2) Nachgebauter Push-Dienst
-const ua = nodeCrypto.createECDH('prime256v1'); ua.generateKeys();
-const auth = b64u.enc(nodeCrypto.randomBytes(16));
-const inbox = [];
-let respondStatus = 201;
-const mock = http.createServer((req, res) => {
-  const chunks = []; req.on('data', (c) => chunks.push(c));
-  req.on('end', () => {
-    try { inbox.push({ msg: JSON.parse(decryptPayload(Buffer.concat(chunks), b64u.enc(ua.getPrivateKey()), auth).toString()), ttl: req.headers.ttl, authz: req.headers.authorization }); }
-    catch (e) { inbox.push({ error: e.message }); }
-    res.writeHead(respondStatus); res.end();
-  });
-}).listen(0);
-await new Promise((r) => mock.once('listening', r));
-const endpoint = `http://127.0.0.1:${mock.address().port}/push/abc`;
-
-// 3) Umgebung wie bei Cloudflare
-class KV {
-  m = new Map(); writes = 0;
-  async get(k, type) { const v = this.m.get(k); if (v === undefined) return null; return type === 'json' ? JSON.parse(v) : v; }
-  async put(k, v) { this.writes++; this.m.set(k, v); }
-}
-const env = { ATHAN: new KV(), ASSETS: { fetch: () => new Response('asset') }, VAPID_SUBJECT: 'https://example.org', ATHAN_TEST_ENDPOINTS: '1' };
-const call = (path, opts = {}) => worker.fetch(new Request('https://athan.test' + path, opts), env);
-// Merker „Minute schon verschickt“ löschen – die Tests spielen dieselben Minuten in mehreren Szenarien durch
-const fresh = () => { for (const k of [...env.ATHAN.m.keys()]) if (k.startsWith('sent:')) env.ATHAN.m.delete(k); };
-const post = (path, body, headers = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
-
-const cfg = await (await call('/api/config')).json();
-ok('/api/config liefert VAPID-Schlüssel', b64u.dec(cfg.vapidPublicKey).length === 65);
-ok('VAPID-Schlüssel bleibt gleich', (await (await call('/api/config')).json()).vapidPublicKey === cfg.vapidPublicKey);
-
-const berlin = { name: 'Berlin', lat: 52.52, lon: 13.405, tz: 'Europe/Berlin' };
-const settings = { location: berlin, calc: { method: 'MWL' }, modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'notify', maghrib: 'athan', isha: 'athan' }, pre: 10 };
-ok('Dua-Vorlesen ist standardmäßig aus und wird nur als true aktiviert',
-  sanitize(null).duaAfterAthan === false && sanitize({ duaAfterAthan: true }).duaAfterAthan === true
-  && sanitize({ duaAfterAthan: 'true' }).duaAfterAthan === false);
-ok('Dua-Vorlesen-Einstellung bleibt in Desktop-Einstellungen erhalten',
-  cleanSettings({ ...settings, duaAfterAthan: true }).duaAfterAthan === true
-  && cleanSettings(settings).duaAfterAthan === false);
-const subscription = { endpoint, keys: { p256dh: b64u.enc(ua.getPublicKey()), auth } };
-let r = await post('/api/subscribe', { subscription, settings });
-ok('Abo angelegt', r.status === 200);
-const w = env.ATHAN.writes;
-r = await (await post('/api/subscribe', { subscription, settings })).json();
-ok('Unverändertes Abo schreibt nicht erneut', r.unchanged === true && env.ATHAN.writes === w);
-{ // iPhone-Widget holt Ort und Berechnung
-  const { subId } = await import('../server/core.mjs');
-  const id = await subId(new URL(endpoint).href);
-  const wj = await (await call('/api/widget?id=' + id)).json();
-  ok('Widget-Einstellungen abrufbar', wj.name === 'Berlin' && wj.lat === 52.52 && wj.tz === 'Europe/Berlin' && wj.calc.method === 'MWL' && !('modes' in wj) && !('bark' in wj));
-  ok('Widget: unbekannte Kennung → 404', (await call('/api/widget?id=' + 'f'.repeat(32))).status === 404);
-  ok('Widget: ungültige Kennung → 400', (await call('/api/widget?id=../x')).status === 400);
-}
-
-// 4) Planer: genau zur Gebetsminute (Freitag, 27.11.2026 – heißt trotzdem Dhuhr)
-const t = computeDay({ y: 2026, m: 11, d: 27 }, berlin, { method: 'MWL' });
-let res = await runMinute(t.dhuhr - 60000, env);
-await new Promise((r) => setTimeout(r, 100));
-const jum = inbox.find((x) => x.msg?.prayer === 'dhuhr');
-ok('Lauf eine Minute vorher wartet bis Dhuhr und sendet pünktlich', res.sent === 1 && !!jum && slept.at(-1) === 60000 - 1500 - 700, `${slept.at(-1)} ms gewartet`);
-res = await runMinute(t.dhuhr + 7000, env);
-ok('Lauf zur Dhuhr-Minute: schon raus, nicht doppelt', res.sent === 0);
-ok('Freitag heißt Dhuhr (nicht Jumu’a)', jum?.msg.title === 'Zeit für Dhuhr (الظهر)', jum?.msg.title);
-ok('Athan-Kennzeichen gesetzt', jum?.msg.athan === true);
-ok('VAPID-Kopf vorhanden', /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(jum?.authz || ''));
-res = await runMinute(t.asr - 10 * 60000, env);
-await new Promise((r) => setTimeout(r, 100));
-ok('Erinnerung 10 Min. vor Asr', res.sent === 1 && inbox.at(-1).msg.title === 'Asr in 10 Minuten', inbox.at(-1).msg?.title);
-res = await runMinute(t.asr, env);
-await new Promise((r) => setTimeout(r, 100));
-ok('Asr nur als Hinweis (kein Athan-Kennzeichen)', res.sent === 1 && inbox.at(-1).msg.athan === false);
-res = await runMinute(t.sunrise, env);
-ok('Shuruq aus: kein Push', res.sent === 0);
-// ganzer Tag: jede Gebetsminute genau einmal
-fresh();
-let count = 0;
-for (let m = Math.floor(t.fajr / 60000) * 60000 - 3600000; m <= t.isha + 3600000; m += 60000) count += (await runMinute(m, env)).sent;
-ok('Ganzer Tag: 4 Athan + 1 Hinweis + 5 Erinnerungen = 10 Pushes', count === 10, String(count));
-{ // Pünktlich trotz verspätetem Takt: Lauf startet 45 s zu spät → wartet nur den Rest; fällt ein Lauf aus, sendet der nächste sofort
-  const t2 = computeDay({ y: 2026, m: 11, d: 28 }, berlin, { method: 'MWL' });
-  fresh();
-  let now2 = t2.dhuhr - 60000 + 45000; const w2 = [];
-  const r1 = await runReal(t2.dhuhr - 60000, env, { clock: () => now2, wait: async (ms) => { w2.push(ms); now2 += ms; } });
-  ok('Takt 45 s zu spät: wartet nur noch den Rest bis Dhuhr', r1.sent === 1 && w2.length === 1 && w2[0] === 15000 - 700, String(w2));
-  now2 = t2.asr + 20000;
-  const r2 = await runReal(t2.asr, env, { clock: () => now2, wait: async () => { throw new Error('darf nicht warten'); } });
-  ok('Lauf davor ausgefallen: zur Minute sofort', r2.sent === 1);
-}
-
-// 5) Test-Knopf
-r = await post('/api/test', { endpoint });
-ok('Test-Push', r.status === 200);
-ok('Test-Push wird als Athan-Test markiert', inbox.at(-1)?.msg.test === true && inbox.at(-1)?.msg.athan === true);
-r = await post('/api/test', { endpoint });
-ok('Test-Push gedrosselt', r.status === 429);
-await new Promise((r) => setTimeout(r, 10)); 
-{ // Test in 1 Minute: Planer verschickt ihn in der nächsten Minute
-  const { default: w2 } = await import('../cloudflare/worker.js?delay');
-  const rr = await w2.fetch(new Request('https://athan.test/api/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint, delay: 60 }) }), env);
-  const j = await rr.json();
-  ok('Test in 1 Minute eingeplant', j.scheduled === true && j.at > Date.now());
-  const before = inbox.length;
-  ok('Vorher nichts', (await runMinute(j.at - 60000, env)).sent === 0);
-  const r2 = await runMinute(j.at + 1000, env);
-  await new Promise((r) => setTimeout(r, 100));
-  ok('Test-Mitteilung nach 1 Minute (wie echtes Gebet)', r2.sent === 1 && inbox.length === before + 1 && inbox.at(-1).msg.title.startsWith('Zeit für') && inbox.at(-1).msg.athan === true, inbox.at(-1)?.msg.title);
-  ok('Nur einmal', (await runMinute(j.at + 61000, env)).sent === 0);
-}
-
-// 6) Sicherheit
-const strict = { ...env, ATHAN_TEST_ENDPOINTS: undefined };
-const postStrict = (body) => worker.fetch(new Request('https://athan.test/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), strict);
-ok('Fremder Push-Host abgelehnt', (await postStrict({ subscription: { ...subscription, endpoint: 'https://evil.example/x' }, settings })).status === 400);
-ok('http-Endpoint abgelehnt', (await postStrict({ subscription: { ...subscription, endpoint: 'http://web.push.apple.com/x' }, settings })).status === 400);
-ok('Apple-Endpoint erlaubt', (await postStrict({ subscription: { ...subscription, endpoint: 'https://web.push.apple.com/QGx' }, settings })).status === 200);
-ok('Fremde Herkunft abgelehnt', (await post('/api/subscribe', { subscription, settings }, { Origin: 'https://evil.example' })).status === 403);
-ok('Kein JSON abgelehnt', (await call('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' })).status === 415);
-ok('Zu große Anfrage abgelehnt', (await post('/api/subscribe', { pad: 'x'.repeat(20000) })).status === 413);
-ok('Ungültiger Ort abgelehnt', (await post('/api/subscribe', { subscription, settings: { ...settings, location: { lat: 999 } } })).status === 400);
-ok('GET auf POST-Route abgelehnt', (await call('/api/subscribe')).status === 405);
-ok('Statische Dateien über ASSETS', (await (await call('/index.html')).text()) === 'asset');
-{ const d = await call('/athan.caf?v=abdulbaset'); ok('Bark-Import: athan.caf zum Laden', d.status === 200 && d.headers.get('content-disposition') === 'attachment; filename="athan.caf"' && d.headers.get('content-type') === 'audio/x-caf'); }
-
-// 7) Abgelaufenes Abo wird entfernt
-fresh();
-respondStatus = 410;
-await runMinute(t.maghrib, env);
-ok('410 → Abo gelöscht', (await env.ATHAN.get('subs', 'json')).every((s) => s.subscription.endpoint !== endpoint));
-respondStatus = 201;
-
-// 8) Audio: einmal laden, dann aus KV, mit Range (Safari)
-const fake = new Uint8Array(5000); fake.set([0x49, 0x44, 0x33, 4]);
-const realFetch = globalThis.fetch;
-let audioFetches = 0;
-globalThis.fetch = async (u, o) => (String(u).includes('islamweb') ? (audioFetches++, new Response(fake, { headers: { 'Content-Type': 'audio/mpeg' } })) : realFetch(u, o));
-let a = await call('/audio/makkah_mulla');
-ok('Audio geladen', a.status === 200 && a.headers.get('content-type') === 'audio/mpeg' && (await a.arrayBuffer()).byteLength === 5000);
-a = await call('/audio/makkah_mulla', { headers: { Range: 'bytes=0-1' } });
-ok('Range 0-1 → 206', a.status === 206 && a.headers.get('content-range') === 'bytes 0-1/5000' && (await a.arrayBuffer()).byteLength === 2);
-a = await call('/audio/makkah_mulla', { headers: { Range: 'bytes=4000-' } });
-ok('Range 4000- → 206', a.status === 206 && a.headers.get('content-range') === 'bytes 4000-4999/5000');
-ok('Quelle nur einmal geladen', audioFetches === 1, String(audioFetches));
-ok('Unbekannte Stimme → 404', (await call('/audio/gibtsnicht')).status === 404);
-globalThis.fetch = realFetch;
-
-// 9) iPhone mit Bark: Athan als Mitteilungston (soundUrl), Ersatz über Web-Push
+// 2) Anmelden
 {
-  fresh();
-  const bark = [];
-  let barkOk = true;
-  globalThis.fetch = async (u, o) => {
-    if (String(u) === 'https://api.day.app/push') {
-      bark.push(JSON.parse(o.body));
-      return barkOk ? Response.json({ code: 200, message: 'success' }) : Response.json({ code: 400, message: 'failed to get device token' }, { status: 400 });
-    }
-    return realFetch(u, o);
-  };
-  const ep2 = endpoint.replace('/abc', '/bark');
-  const sub2 = { ...subscription, endpoint: ep2 };
+  const w = world(t.fajr - 2 * HOUR);
+  const cfg = await (await w.call('/api/config')).json();
+  ok('Öffentlicher Schlüssel', cfg.push === true && b64u.dec(cfg.vapidPublicKey).length === 65);
+  ok('Schlüssel bleibt gleich', (await (await w.call('/api/config')).json()).vapidPublicKey === cfg.vapidPublicKey);
+  const p = w.phone('handy', settings);
+  const r = await p.sync();
+  ok('Angemeldet, nächste Mitteilung bekannt', r.status === 200 && r.ok && r.next.prayer === 'fajr' && r.next.pre === true && r.next.at === t.fajr - 10 * MIN, JSON.stringify(r.next));
+  const writes = w.kvWrites;
+  const again = await p.sync();
+  ok('Unverändert: kein Schreibvorgang', again.unchanged === true && w.kvWrites === writes);
+  ok('Kein Hinweis mehr auf andere Handys am selben Ort', !('others' in again));
+  const h = await (await w.call('/api/health')).json();
+  ok('Gesundheitsprüfung: Zentrale läuft, Wecker gestellt', h.ledger === true && h.planned === true, JSON.stringify(h));
+  const id = await subId(p.sub().endpoint);
+  const wj = await (await w.call('/api/widget?id=' + id)).json();
+  ok('Widget-Einstellungen abrufbar (nur Ort und Berechnung)', wj.name === 'Berlin' && wj.lat === 52.52 && wj.tz === 'Europe/Berlin' && wj.calc.method === 'MWL' && !('modes' in wj) && !('bark' in wj));
+  ok('Widget: unbekannte Kennung → 404', (await w.call('/api/widget?id=' + 'f'.repeat(32))).status === 404);
+  ok('Widget: ungültige Kennung → 400', (await w.call('/api/widget?id=../x')).status === 400);
+  w.close();
+}
+
+// 3) Pünktlich: der Wecker klingelt auf die Sekunde, der verspätete Minutentakt sendet nichts doppelt
+{
+  const w = world(t.dhuhr - 5 * MIN);
+  const p = w.phone('handy', plain);
+  await p.sync();
+  await w.until(t.dhuhr - 1000);
+  ok('Vor Dhuhr: nichts', w.inbox.length === 0);
+  await w.until(t.dhuhr + 5 * MIN);
+  const m = w.inbox[0];
+  ok('Dhuhr genau einmal, auf die Sekunde', w.inbox.length === 1 && Math.abs(m.at - t.dhuhr) <= 500, `${m?.at - t.dhuhr} ms`);
+  ok('Freitag heißt Dhuhr (nicht Jumu’a)', m.msg.title === 'Zeit für Dhuhr (الظهر)', m.msg.title);
+  ok('Athan-Kennzeichen, Ort, dringend, 8 Std. gültig', m.msg.athan === true && m.msg.body.endsWith('· Berlin') && m.urgency === 'high' && m.ttl === String(8 * 3600));
+  ok('VAPID-Kopf vorhanden', /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(m.authz));
+  ok('App sieht: zuletzt zugestellt', (await p.sync()).last?.key === 'dhuhr:2026-11-27' && (await p.sync()).last.ok === true);
+  // Wecker fällt aus: der Minutentakt (hier 45 s verspätet) holt es nach
+  w.alarms = false; w.cronDelay = () => 45000;
+  await w.until(t.asr + 3 * MIN);
+  const a = p.got((x) => x.msg.prayer === 'asr');
+  ok('Ohne Wecker: Minutentakt springt ein, genau einmal', a.length === 1 && a[0].at - t.asr <= MIN, `${(a[0]?.at - t.asr) / 1000} s später`);
+  ok('Asr nur als Hinweis (kein Athan-Kennzeichen)', a[0]?.msg.athan === false);
+  w.close();
+}
+
+// 4) Familie: fünf Handys in derselben Wohnung (gleicher Ort, gleicher Push-Dienst) – jedes bekommt alles genau einmal
+{
+  const w = world(Date.UTC(2026, 11, 27, 23));
+  const names = ['papa', 'mama', 'sohn', 'tochter', 'oma'];
+  const list = names.map((n, i) => w.phone(n, { ...settings, pre: i === 1 ? 0 : 10, location: { ...berlin, lat: berlin.lat + i * 1e-4 } }));
+  // alle melden sich im selben Augenblick an
+  const rs = await Promise.all(list.map((p) => p.sync()));
+  ok('Gleichzeitig angemeldet: keins geht verloren', rs.every((r) => r.ok) && w.object.all().length === 5, w.object.all().length);
+  w.cronDelay = () => Math.random() * 59000; // Takt kommt irgendwann
+  await w.until(Date.UTC(2027, 0, 1, 23));
+  let good = true, worst = 0;
+  for (const p of list) {
+    const keys = p.got().map((x) => x.msg.tag);
+    if (new Set(keys).size !== keys.length || keys.length !== (p.settings.pre ? 10 : 5) * 5) good = false;
+    for (const x of p.got()) worst = Math.max(worst, Math.abs(x.at - (x.msg.at || Math.round(x.at / MIN) * MIN)));
+  }
+  ok('Fünf Tage, fünf Handys: jede Mitteilung genau einmal', good, list.map((p) => `${p.name} ${p.got().length}`).join(', '));
+  ok('Alle auf die Sekunde', worst <= 1000, `größte Abweichung ${worst} ms`);
+  ok('Dabei kein Schreibvorgang im KV-Speicher', w.kvWrites <= 1 + 5, w.kvWrites);
+  // „Nur dieses Gerät“ aus einer alten App-Version darf niemanden mehr abmelden
+  const pr = await (await w.post('/api/prune', { endpoint: list[0].sub().endpoint })).json();
+  ok('Alte App tippt „Nur dieses Gerät“: Familie bleibt angemeldet', pr.ok && pr.removed === 0 && w.object.all().length === 5);
+  w.close();
+}
+
+// 5) Neu angemeldet, geändert, abgemeldet
+{
+  const w = world(t.dhuhr + 5 * MIN);
+  const p = w.phone('neu', plain);
+  await p.sync();
+  await w.until(t.dhuhr + 30 * MIN);
+  ok('Neu angemeldet kurz nach Dhuhr: Dhuhr kommt nicht nachträglich', w.inbox.length === 0);
+  // in der Minute vor Asr ändert jemand Einstellungen (früher ging so eine Änderung verloren)
+  await w.until(t.asr - 20000);
+  await p.sync({ ...plain, modes: { ...modes, isha: 'off' } });
+  await w.until(t.asr + 2 * MIN);
+  ok('Änderung 20 s vor Asr: Asr kommt trotzdem', p.got((x) => x.msg.prayer === 'asr').length === 1);
+  await w.until(t.isha + HOUR);
+  ok('Isha ausgeschaltet: bleibt still', p.got((x) => x.msg.prayer === 'isha').length === 0 && p.got((x) => x.msg.prayer === 'maghrib').length === 1);
+  await w.post('/api/unsubscribe', { endpoint: p.sub().endpoint });
+  const n = w.inbox.length;
+  await w.until(t.isha + DAY);
+  ok('Abgemeldet: nichts mehr', w.inbox.length === n && (await w.state.storage.getAlarm()) === null);
+  w.close();
+}
+
+// 6) Dasselbe Gerät meldet sich neu an (neues Abo) → das alte wird ersetzt, das Widget bleibt verbunden
+{
+  const w = world(t.dhuhr - HOUR);
+  const p = w.phone('handy', plain, { widget: 'c4'.repeat(16) });
+  await p.sync();
+  const old = await subId(p.sub().endpoint);
+  p.fresh();
+  await p.sync({ ...plain, location: { ...berlin, name: 'Neuer Ort' } });
+  ok('Neues Abo desselben Geräts ersetzt das alte', w.object.all().length === 1);
+  const viaOld = await (await w.call('/api/widget?id=' + old)).json(), viaToken = await (await w.call('/api/widget?id=' + 'c4'.repeat(16))).json();
+  ok('Widget mit alter Kennung folgt weiter der App', viaOld.name === 'Neuer Ort' && viaToken.name === 'Neuer Ort', `${viaOld.name}, ${viaToken.name}`);
+  await w.until(t.dhuhr + 2 * MIN);
+  ok('Trotzdem nur eine Mitteilung', w.inbox.length === 1);
+  w.close();
+}
+
+// 7) Übernahme aus dem KV-Speicher (bis Version 1.10 lagen die Abos dort) – niemand muss die App öffnen
+{
+  const w = world(t.maghrib - 3 * MIN);
+  const phones = ['a', 'b', 'c'].map((n) => w.phone(n, plain));
+  const entry = async (p, extra = {}) => ({ id: await subId(p.sub().endpoint), subscription: p.sub(), settings: cleanSettings(p.settings), device: p.device, updated: w.now - 5 * DAY, ...extra });
+  const list = [await entry(phones[0]), await entry(phones[1], { device: undefined }), { ...(await entry(phones[2])), settings: { ...cleanSettings(plain), volume: 0.7, duaAfterAthan: false } }, { id: 'kaputt' }, null];
+  await w.env.ATHAN.put('subs', JSON.stringify(list));
+  // Maghrib wurde für „a“ schon von der alten Version verschickt und abgehakt
+  w.object.sql.exec('INSERT INTO sent (k, t) VALUES (?, ?)', `dev:${phones[0].device}|maghrib:2026-11-27`, w.now);
+  await w.until(t.maghrib + 2 * MIN);
+  ok('Alte Abos übernommen, Maghrib kommt an (schon Verschicktes nicht noch einmal)', phones.map((p) => p.got().length).join() === '0,1,1', phones.map((p) => `${p.name} ${p.got().length}`).join(', '));
+  // Zwischendurch läuft noch einmal eine alte Version und schreibt ein neues Handy in den KV-Speicher
+  const d = w.phone('d', plain);
+  await w.env.ATHAN.put('subs', JSON.stringify([await entry(phones[0], { updated: w.now - DAY }), await entry(d, { updated: w.now })]));
+  w.env.CF_VERSION_METADATA = { id: 'neue-version' };
+  await w.until(t.isha + 2 * MIN);
+  ok('Nach neuer Veröffentlichung: auch das neue Handy ist dabei, keins fehlt', [...phones, d].every((p) => p.got((x) => x.msg.prayer === 'isha').length === 1), w.object.all().length);
+  const kv = await w.env.ATHAN.get('subs', 'json');
+  ok('Kopie im KV-Speicher im alten Format (für ältere Versionen)', await (async () => { await d.sync({ ...plain, clock: '12' }); const l = await w.env.ATHAN.get('subs', 'json'); return l.length === 4 && l.every((x) => x.id && x.subscription.endpoint && x.settings.location && x.updated); })(), kv.length);
+  w.close();
+}
+
+// 8) Abo beim Push-Dienst erloschen → entfernen und beim nächsten Öffnen erneuern; die anderen merken nichts
+await quiet(async () => {
+  const w = world(t.maghrib - 2 * MIN);
+  const alt = w.phone('alt', plain), gut = w.phone('gut', plain);
+  await alt.sync(); await gut.sync();
+  w.status = (id) => (id === 'alt-1' ? 410 : 201);
+  await w.until(t.maghrib + 2 * MIN);
+  const left = w.object.all().length;
+  const again = await alt.sync();
+  alt.fresh();
+  const renewed = await alt.sync();
+  await w.until(t.isha + MIN);
+  console.log = log;
+  ok('Erloschenes Abo entfernt, das andere Handy bekommt seinen Athan', left === 1 && gut.got((x) => x.msg.prayer === 'maghrib').length === 1);
+  ok('App bekommt gesagt: neu anmelden', again.status === 409 && again.renew === true);
+  ok('Danach kommt wieder alles an', renewed.ok && alt.got((x) => x.msg.prayer === 'isha').length === 1);
+  w.close();
+});
+
+// 9) Push-Dienst gestört: wiederholen, später nachholen, nie doppelt
+await quiet(async () => {
+  const w = world(t.dhuhr - MIN);
+  const p = w.phone('handy', plain);
+  await p.sync();
+  let n = 0;
+  w.status = () => (++n <= 2 ? 503 : 201);
+  await w.until(t.dhuhr + 5 * MIN);
+  const first = p.got().length;
+  n = -1e9; let down = t.asr + 3 * MIN;
+  w.status = (id, now) => (now < down ? new TypeError('fetch failed') : 201);
+  await w.until(t.asr + 8 * MIN);
+  const a = p.got((x) => x.msg.prayer === 'asr');
+  down = t.maghrib + 30 * MIN;
+  await w.until(t.maghrib + 40 * MIN);
+  console.log = log;
+  ok('Kurze Störung: beim dritten Versuch zugestellt, genau einmal', first === 1);
+  ok('Drei Minuten Ausfall: danach zugestellt, genau einmal', a.length === 1 && a[0].at - t.asr < 5 * MIN, `${Math.round((a[0]?.at - t.asr) / 1000)} s`);
+  ok('Halbe Stunde Ausfall: nichts Veraltetes mehr', p.got((x) => x.msg.prayer === 'maghrib').length === 0);
+  w.close();
+});
+
+// 10) Doppelte und parallele Läufe
+{
+  const w = world(t.isha - MIN);
+  const p = w.phone('handy', plain);
+  await p.sync();
+  w.now = t.isha;
+  await Promise.all([w.object.alarm(), tick(t.isha, w.env), tick(t.isha, w.env)]);
+  await tick(t.isha, w.env);
+  ok('Vier gleichzeitige Läufe: genau eine Mitteilung', p.got().length === 1, p.got().length);
+  ok('Merker: Schlüssel pro Gerät, Gebet und Tag', w.object.rows('SELECT k FROM sent').map((r) => r.k).join() === `dev:${p.device}|isha:2026-11-27`);
+  w.close();
+}
+
+// 11) Viele Handys: mehr, als ein Lauf verschicken darf
+{
+  const w = world(t.isha - MIN);
+  const many = Array.from({ length: 75 }, (_, i) => w.phone('h' + i, plain));
+  for (const p of many) await p.sync();
+  await w.until(t.isha + 30000);
+  const at = w.inbox.map((x) => x.at);
+  ok('75 Handys: alle einmal, in wenigen Sekunden', many.every((p) => p.got().length === 1) && Math.max(...at) - t.isha < 5000, `${w.inbox.length} in ${(Math.max(...at) - Math.min(...at)) / 1000} s`);
+  w.close();
+}
+
+// 12) Versand-Zentrale nicht erreichbar: Notbetrieb aus dem KV-Speicher, danach nichts doppelt
+await quiet(async () => {
+  const w = world(t.maghrib - 5 * MIN);
+  const p = w.phone('handy', plain), q = w.phone('zweites', plain);
+  await w.call('/api/config'); // wie die App: zuerst der Schlüssel, dann die Anmeldung
+  await p.sync(); await q.sync();
+  const good = w.env.LEDGER;
+  w.env.LEDGER = { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('nicht erreichbar'); } }) };
+  w.alarms = false;
+  await w.until(t.maghrib + 2 * MIN);
+  const during = [p.got().length, q.got().length];
+  w.env.LEDGER = good; w.alarms = true;
+  await w.until(t.maghrib + 9 * MIN);
+  console.log = log;
+  ok('Notbetrieb: Maghrib kommt trotzdem an', during.join() === '1,1', during.join());
+  ok('Zentrale wieder da: Maghrib nicht noch einmal', p.got().length === 1 && q.got().length === 1);
+  await w.until(t.isha + MIN);
+  ok('Danach normal weiter', p.got((x) => x.msg.prayer === 'isha').length === 1);
+  w.close();
+});
+
+// 13) KV-Tageslimit erreicht: Mitteilungen laufen weiter
+await quiet(async () => {
+  const w = world(t.fajr - HOUR);
+  const p = w.phone('handy', plain);
+  await w.call('/api/config');
+  w.kvBroken = true;
+  const r = await p.sync();
+  await w.until(t.isha + MIN);
+  console.log = log;
+  ok('KV-Speicher nimmt nichts mehr an: Anmelden und alle fünf Gebete klappen trotzdem', r.ok && p.got().length === 5, p.got().length);
+  w.kvBroken = false;
+  await w.until(t.isha + 3 * MIN);
+  ok('Kopie wird nachgeholt', (await w.env.ATHAN.get('subs', 'json'))?.length === 1);
+  w.close();
+});
+
+// 14) Test-Knopf: sofort oder nach ein paar Sekunden (Handy sperren)
+{
+  const w = world(t.dhuhr - 3 * HOUR);
+  const p = w.phone('handy', plain);
+  await p.sync();
+  const r = await w.post('/api/test', { endpoint: p.sub().endpoint });
+  ok('Test sofort', r.status === 200 && p.got().length === 1 && p.got()[0].msg.test === true && p.got()[0].msg.athan === true);
+  ok('Test gedrosselt', (await w.post('/api/test', { endpoint: p.sub().endpoint })).status === 429);
+  w.now += 10000;
+  const s = await (await w.post('/api/test', { endpoint: p.sub().endpoint, delay: 10 })).json();
+  await w.until(w.now + 9000);
+  const before = p.got().length;
+  await w.until(w.now + 3 * MIN);
+  const m = p.got().at(-1);
+  ok('Test in 10 Sekunden: genau einmal, wie ein echtes Gebet', s.scheduled && before === 1 && p.got().length === 2 && Math.abs(m.at - s.at) <= 500 && m.msg.title.startsWith('Zeit für'), `${m.at - s.at} ms`);
+  ok('Unbekanntes Abo → 404', (await w.post('/api/test', { endpoint: 'https://push.test/x' })).status === 404);
+  w.close();
+}
+
+// 15) iPhone mit Bark: Athan als Mitteilungston, Ersatz über Web-Push
+await quiet(async () => {
+  const say = (...a) => { console.log = log; ok(...a); console.log = () => {}; };
+  const w = world(t.dhuhr - MIN);
   const key = 'ynJ5Ft4atkMkWeo2PAvFhF';
-  const st = { ...settings, pre: 10, sound: { fajr: 'makkah_fajr', other: 'abdulbaset' }, bark: { key, critical: false } };
-  ok('Abo mit Bark angelegt', (await post('/api/subscribe', { subscription: sub2, settings: st })).status === 200);
-  const saved = (await env.ATHAN.get('subs', 'json')).find((x) => x.subscription.endpoint === ep2);
-  ok('Bark-Schlüssel gespeichert', saved?.settings.bark?.key === key && saved.settings.sound.other === 'abdulbaset');
-  // nur dieses Abo betrachten
-  const all = await env.ATHAN.get('subs', 'json');
-  await env.ATHAN.put('subs', JSON.stringify(all.filter((x) => x.subscription.endpoint === ep2)));
-  const pushes = inbox.length;
-  let rr = await runMinute(t.dhuhr, env);
-  const d = bark.at(-1);
-  ok('Dhuhr über Bark', rr.sent === 1 && bark.length === 1 && inbox.length === pushes, d?.title);
-  ok('Bark: Athan-Ton als soundUrl, Ersatz = importierter „athan“', d?.soundUrl === 'https://athan.basselhamadeh3.workers.dev/sounds/abdulbaset.caf' && d.sound === 'athan');
-  ok('Bark: Mekka-Bild in der Mitteilung', d?.image === 'https://athan.basselhamadeh3.workers.dev/img/makkah.jpg');
-  ok('Bark: zeitkritisch, Gruppe, Symbol', d?.level === 'timeSensitive' && d.group === 'Athan' && d.icon.endsWith('/icons/icon-192.png') && d.device_key === key);
-  const tf = computeDay({ y: 2026, m: 11, d: 28 }, berlin, { method: 'MWL' });
-  await runMinute(tf.fajr, env);
-  ok('Fajr mit Fajr-Stimme', bark.at(-1)?.soundUrl.endsWith('/sounds/makkah_fajr.caf'), bark.at(-1)?.soundUrl);
-  await runMinute(t.asr - 10 * 60000, env);
-  ok('Erinnerung ohne Athan-Ton', bark.at(-1)?.title === 'Asr in 10 Minuten' && !bark.at(-1).soundUrl && bark.at(-1).level === 'active');
-  await runMinute(t.asr, env);
-  ok('Nur Hinweis: ohne Athan-Ton', bark.at(-1)?.title.startsWith('Zeit für Asr') && !bark.at(-1).soundUrl);
-  // Test-Knopf → Bark mit Athan-Ton
-  const tr = await (await post('/api/test', { endpoint: ep2 })).json();
-  ok('Test wie echtes Gebet (Text + Athan-Ton)', tr.via === 'bark' && /^Zeit für \w+ \(/.test(bark.at(-1)?.title) && bark.at(-1).body.endsWith('· Berlin') && /\/(abdulbaset|makkah_fajr)\.caf$/.test(bark.at(-1).soundUrl), bark.at(-1)?.title);
-  // auch bei Lautlos (kritischer Hinweis)
-  await post('/api/subscribe', { subscription: sub2, settings: { ...st, volume: 0.7, bark: { key, critical: true } } });
-  await runMinute(t.maghrib, env);
-  ok('Kritisch: läutet auch bei Lautlos, Lautstärke aus den Einstellungen', bark.at(-1)?.level === 'critical' && bark.at(-1).volume === 7, String(bark.at(-1)?.volume));
-  ok('Bark-ID stabil pro Gebet und Tag', bark.at(-1)?.id === 'athan-2026-11-27-maghrib', bark.at(-1)?.id);
-  // Bark lehnt ab → Web-Push als Ersatz
-  barkOk = false;
-  const before = inbox.length;
-  await runMinute(t.isha, env);
-  await new Promise((r) => setTimeout(r, 100));
-  ok('Bark-Fehler → Web-Push', inbox.length === before + 1 && inbox.at(-1).msg.prayer === 'isha');
-  barkOk = true;
-  // ungültiger Schlüssel wird verworfen
-  await post('/api/subscribe', { subscription: sub2, settings: { ...st, bark: { key: 'https://evil.example/x' } } });
-  ok('Ungültiger Bark-Schlüssel verworfen', (await env.ATHAN.get('subs', 'json')).find((x) => x.subscription.endpoint === ep2)?.settings.bark === null);
-  globalThis.fetch = realFetch;
-}
+  const st = { ...settings, sound: { fajr: 'makkah_fajr', other: 'abdulbaset' }, bark: { key, critical: false } };
+  const p = w.phone('iphone', st);
+  await p.sync();
+  await w.until(t.dhuhr + MIN);
+  const d = w.bark[0];
+  say('Dhuhr über Bark, kein zusätzlicher Web-Push', w.bark.length === 1 && w.inbox.length === 0, d?.title);
+  say('Bark: Athan-Ton als soundUrl, Ersatz = importierter „athan“', d?.soundUrl === 'https://athan.basselhamadeh3.workers.dev/sounds/abdulbaset.caf' && d.sound === 'athan');
+  say('Bark: Mekka-Bild, zeitkritisch, Gruppe, Symbol', d?.image.endsWith('/img/makkah.jpg') && d.level === 'timeSensitive' && d.group === 'Athan' && d.icon.endsWith('/icons/icon-192.png') && d.device_key === key);
+  say('Bark-ID stabil pro Gebet und Tag', d?.id === 'athan-2026-11-27-dhuhr', d?.id);
+  await w.until(t.asr + MIN);
+  say('Erinnerung ohne Athan-Ton', w.bark[1]?.title === 'Asr in 10 Minuten' && !w.bark[1].soundUrl && w.bark[1].level === 'active');
+  say('Nur Hinweis: ohne Athan-Ton', w.bark[2]?.title.startsWith('Zeit für Asr') && !w.bark[2].soundUrl);
+  const tr = await (await w.post('/api/test', { endpoint: p.sub().endpoint })).json();
+  say('Test wie ein echtes Gebet (Text + Athan-Ton)', tr.via === 'bark' && /^Zeit für \w+ \(/.test(w.bark.at(-1).title) && w.bark.at(-1).soundUrl);
+  // auch bei Lautlos
+  await p.sync({ ...st, pre: 0, bark: { key, critical: true, volume: 6 } });
+  await w.until(t.maghrib + MIN);
+  say('Kritisch: läutet auch bei Lautlos, eigene Lautstärke', w.bark.at(-1).level === 'critical' && w.bark.at(-1).volume === 6, w.bark.at(-1).volume);
+  say('Ältere App ohne diese Angabe: allgemeine Lautstärke', cleanSettings({ ...st, volume: 0.7, bark: { key, critical: true } }).bark.volume === 7);
+  // Bark lehnt ab → Web-Push
+  w.barkReply = () => ({ code: 400, message: 'failed to get device token' });
+  await w.until(t.isha + MIN);
+  say('Bark lehnt ab → Web-Push', p.got((x) => x.msg.prayer === 'isha').length === 1);
+  // Bark antwortet nicht: vermutlich zugestellt → kein zweiter Versand
+  w.barkReply = () => Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+  const tf = day(2026, 11, 28), n = w.inbox.length;
+  await w.until(tf.fajr + 3 * MIN);
+  say('Bark ohne Antwort: kein zusätzlicher Web-Push', w.inbox.length === n && w.bark.filter((b) => b.id === 'athan-2026-11-28-fajr').length === 1);
+  // Bark nicht erreichbar (keine Verbindung) → Web-Push statt Stille
+  w.barkReply = () => new TypeError('fetch failed');
+  await w.until(tf.dhuhr + 3 * MIN);
+  say('Bark nicht erreichbar → Web-Push', p.got((x) => x.msg.tag === 'athan-2026-11-28-dhuhr').length === 1);
+  await p.sync({ ...st, bark: { key: 'https://evil.example/x' } });
+  say('Ungültiger Bark-Schlüssel verworfen', w.object.all()[0].settings.bark === null);
+  w.close();
+});
 
-// 10) Nie doppelt: gleiches Gerät, gleiche Minute, gleicher Bark-Schlüssel, Bark ohne Antwort
+// 16) Derselbe Bark-Schlüssel zweimal
 {
-  fresh();
-  await env.ATHAN.put('subs', '[]');
-  const dev = 'ab'.repeat(16);
-  const subA = { ...subscription, endpoint: endpoint.replace('/abc', '/devA') };
-  const subB = { ...subscription, endpoint: endpoint.replace('/abc', '/devB') };
-  await post('/api/subscribe', { subscription: subA, settings, device: dev });
-  await post('/api/subscribe', { subscription: subB, settings, device: dev });
-  const list = await env.ATHAN.get('subs', 'json');
-  ok('Neues Abo desselben Geräts ersetzt das alte', list.length === 1 && list[0].subscription.endpoint === subB.endpoint);
-  await post('/api/subscribe', { subscription: subA, settings: { ...settings }, device: 'cd'.repeat(16) });
-  const before = inbox.length;
-  const r1 = await runMinute(t.maghrib + 5 * 60000, env); // keine Gebetszeit → nur Zähler setzen
-  let r = await runMinute(t.isha, env);
-  const r2 = await runMinute(t.isha, env);
-  await new Promise((x) => setTimeout(x, 100));
-  ok('Gleiche Minute nur einmal', r.sent === 2 && r2.skipped === true && inbox.length === before + 2, JSON.stringify([r1, r, r2]));
-  // zwei Abos mit demselben Bark-Schlüssel → eine Bark-Mitteilung
-  const bark = [];
-  let mode = 'ok';
-  globalThis.fetch = async (u, o) => {
-    if (String(u) === 'https://api.day.app/push') {
-      bark.push(JSON.parse(o.body));
-      if (mode === 'timeout') throw new Error('The operation was aborted due to timeout');
-      return Response.json({ code: 200, message: 'success' });
-    }
-    return realFetch(u, o);
-  };
-  const key = 'ynJ5Ft4atkMkWeo2PAvFhF';
-  fresh();
-  await env.ATHAN.put('subs', '[]');
-  await post('/api/subscribe', { subscription: subA, settings: { ...settings, bark: { key } }, device: 'a1'.repeat(16) });
-  await post('/api/subscribe', { subscription: subB, settings: { ...settings, bark: { key } }, device: 'b2'.repeat(16) });
-  const pushes = inbox.length;
-  await runMinute(t.dhuhr, env);
-  ok('Gleicher Bark-Schlüssel: nur eine Mitteilung', bark.length === 1 && inbox.length === pushes, String(bark.length));
-  mode = 'timeout';
-  await runMinute(t.asr, env);
-  await new Promise((x) => setTimeout(x, 100));
-  ok('Bark ohne Antwort: kein zusätzlicher Web-Push', bark.length === 2 && inbox.length === pushes);
-  globalThis.fetch = realFetch;
-}
-
-// 11) Frühere Installation mit demselben Bark-Schlüssel, anderer Ort (Isha eine Minute früher) → trotzdem nur eine Mitteilung
-{
-  fresh();
-  const bark = [];
-  globalThis.fetch = async (u, o) => {
-    if (String(u) === 'https://api.day.app/push') { bark.push(JSON.parse(o.body)); return Response.json({ code: 200, message: 'success' }); }
-    return realFetch(u, o);
-  };
   const key = 'Qw7Fq9Lm2Zx8Vb4Np6Tr1Y';
-  const near = { ...berlin, lat: 52.62, lon: 13.2 }; // einige Kilometer daneben
-  const tn = computeDay({ y: 2026, m: 11, d: 27 }, near, { method: 'MWL' });
-  // alter Eintrag direkt im Speicher (wie von einer früheren Installation, ohne Geräte-Kennung)
-  const { cleanSettings } = await import('../server/core.mjs');
-  const oldEntry = { id: 'f'.repeat(32), subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/alt') }, settings: cleanSettings({ ...settings, location: near, bark: { key } }), updated: Date.now() - 86400000 };
-  await env.ATHAN.put('subs', JSON.stringify([oldEntry]));
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/neu') }, settings: { ...settings, bark: { key } }, device: 'e5'.repeat(16) });
-  const list = await env.ATHAN.get('subs', 'json');
-  ok('Altes Abo mit gleichem Bark-Schlüssel entfernt', list.length === 1 && list[0].device === 'e5'.repeat(16), String(list.length));
-  // auch wenn das alte Abo noch im Speicher steht (z. B. vor dem Update angelegt): der Planer räumt selbst auf
-  await env.ATHAN.put('subs', JSON.stringify([oldEntry, list[0]]));
-  const pushes = inbox.length;
-  for (let m = Math.min(t.isha, tn.isha) - 3 * 60000; m <= Math.max(t.isha, tn.isha) + 3 * 60000; m += 60000) await runMinute(m, env);
-  await new Promise((x) => setTimeout(x, 100));
-  ok('Isha nur einmal (nicht 18:25 und 18:26)', bark.filter((b) => b.title.startsWith('Zeit für Isha')).length === 1 && inbox.length === pushes, `${Math.round((t.isha - tn.isha) / 1000)} s Unterschied, ${bark.length} Bark`);
-  ok('Planer hat das alte Abo entfernt', (await env.ATHAN.get('subs', 'json')).length === 1);
-  globalThis.fetch = realFetch;
+  // a) App auf demselben iPhone neu installiert (vom Nutzer bestätigt), anderer Ort (Isha eine Minute früher) → nur eine Mitteilung
+  let w = world(t.isha - 10 * MIN);
+  const near = { ...berlin, lat: 52.62, lon: 13.2 };
+  const a = w.phone('alte-installation', { ...plain, location: near, bark: { key } }), b = w.phone('neue-installation', { ...plain, bark: { key } });
+  await a.sync(); w.now += 1000;
+  const asked = await b.sync();
+  const r = await b.sync(null, { takeover: true });
+  ok('Schlüssel schon vergeben: App fragt nach, nach der Bestätigung bleibt nur das neue Abo', asked.taken === true && asked.bark === false && r.taken === false && r.bark === true && w.object.all().length === 1 && w.object.all()[0].device === b.device);
+  await w.until(t.isha + 5 * MIN);
+  ok('Isha nur einmal (nicht 18:25 und 18:26)', w.bark.length === 1 && w.inbox.length === 0, w.bark.length);
+  w.close();
+  // b) Mama trägt versehentlich Papas Schlüssel ein → Papa behält Bark, Mama bekommt ihre Mitteilungen per Web-Push
+  w = world(t.isha - 10 * MIN);
+  const papa = w.phone('papa', { ...plain, bark: { key } }), mama = w.phone('mama', { ...plain, bark: { key } });
+  await papa.sync(); w.now += 1000; await mama.sync(); w.now += 1000; await papa.sync(); await mama.sync();
+  await w.until(t.isha + 5 * MIN);
+  ok('Zwei Handys mit demselben Bark-Schlüssel: beide bekommen genau eine Mitteilung', w.bark.length === 1 && papa.got().length === 0 && mama.got().length === 1, `Bark ${w.bark.length}, Mama ${mama.got().length}`);
+  w.close();
 }
 
-// 12) KV-Tageslimit (kostenlos: 1000 Schreibvorgänge): nur schreiben, wenn wirklich etwas verschickt wird
+// 17) Ramadan: eigener Fajr-Athan mit Dua, Laterne als Symbol
 {
-  await env.ATHAN.put('subs', JSON.stringify([]));
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/kv') }, settings: { ...settings, pre: 0 }, device: 'f6'.repeat(16) });
-  const w0 = env.ATHAN.writes;
-  const day = Date.UTC(2026, 11, 2); // 2. Dezember, ganzer Tag
-  let sent = 0;
-  for (let m = day; m < day + 86400000; m += 60000) sent += (await runMinute(m, env)).sent;
-  const w = env.ATHAN.writes - w0;
-  ok('Ganzer Tag: höchstens ein Schreibvorgang pro Mitteilung', sent >= 4 && w <= sent, `${sent} Mitteilungen, ${w} Schreibvorgänge (vorher 1440)`);
-}
-
-// 13) Zweite Athan-App in der Nähe (z. B. alte Installation auf demselben iPhone): Server meldet sie,
-//     „Nur dieses Gerät“ meldet sie ab – Apps weiter weg bleiben
-{
-  await env.ATHAN.put('subs', '[]');
-  const near = { ...berlin, lat: 52.524, lon: 13.41 }; // gut 500 m daneben (zweite App auf demselben Handy)
-  const far = { ...berlin, lat: 52.62, lon: 13.4 }; // 11 km weg (Kollege) – zählt nie dazu
-  const ep = (x) => ({ ...subscription, endpoint: endpoint.replace('/abc', '/' + x) });
-  await post('/api/subscribe', { subscription: ep('appC'), settings: { ...settings, location: far }, device: '11'.repeat(16) });
-  await post('/api/subscribe', { subscription: ep('appA'), settings: { ...settings, location: near }, device: '22'.repeat(16) });
-  const rb = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
-  ok('Zweite App am selben Ort gemeldet (Kollege 11 km weg nicht)', rb.others === 1, JSON.stringify(rb));
-  const again = await (await post('/api/subscribe', { subscription: ep('appB'), settings, device: '33'.repeat(16) })).json();
-  ok('Auch bei unverändertem Abo gemeldet', again.unchanged === true && again.others === 1, JSON.stringify(again));
-  const pr = await (await post('/api/prune', { endpoint: ep('appB').endpoint })).json();
-  const left = (await env.ATHAN.get('subs', 'json')).map((x) => x.subscription.endpoint);
-  ok('„Nur dieses Gerät“ entfernt nur die App am selben Ort, nie den Kollegen', pr.removed === 1 && left.includes(ep('appB').endpoint) && left.includes(ep('appC').endpoint) && !left.includes(ep('appA').endpoint), JSON.stringify(pr));
-  ok('Unbekanntes Abo darf nichts entfernen', (await post('/api/prune', { endpoint: 'https://x.invalid/y' })).status === 404);
-}
-
-// 14) Versand-Merker (Durable Object): auch parallele, doppelte Minutenläufe senden jede Mitteilung genau einmal
-{
-  const { Ledger } = await import('../cloudflare/worker.js');
-  const rows = new Map();
-  const sql = {
-    exec(q, ...a) {
-      if (/^SELECT 1/.test(q)) return { one: () => ({ one: 1 }) };
-      if (/^CREATE/.test(q)) return { rowsWritten: 0 };
-      if (/^INSERT OR IGNORE/.test(q)) { if (rows.has(a[0])) return { rowsWritten: 0 }; rows.set(a[0], a[1]); return { rowsWritten: 1 }; }
-      if (/^DELETE/.test(q)) { let n = 0; for (const [k, v] of rows) if (v < a[0]) { rows.delete(k); n++; } return { rowsWritten: n }; }
-      throw new Error('SQL? ' + q);
-    },
-  };
-  const ledger = new Ledger({ storage: { sql } });
-  const env2 = { ...env, LEDGER: { idFromName: (n) => n, get: () => ({ fetch: (u, o) => ledger.fetch(new Request(u, o)) }) } };
-  fresh();
-  await env.ATHAN.put('subs', '[]');
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/merker') }, settings: { ...settings, pre: 0 }, device: 'a7'.repeat(16) });
-  const before = inbox.length;
-  const [r1, r2] = await Promise.all([runMinute(t.isha, env2), runMinute(t.isha, env2)]);
-  await runMinute(t.isha, env2);
-  await new Promise((x) => setTimeout(x, 100));
-  ok('Merker: doppelter, paralleler Minutenlauf → Isha genau einmal', inbox.length - before === 1 && r1.sent + r2.sent === 1, `${inbox.length - before} Mitteilungen`);
-  fresh(); // auch ohne KV-Minutenmerker (z. B. Tageslimit erreicht)
-  await runMinute(t.isha, env2);
-  await new Promise((x) => setTimeout(x, 50));
-  ok('Merker: unabhängig vom KV-Speicher', inbox.length - before === 1);
-  ok('Merker: Schlüssel pro Gerät, Gebet und Tag', [...rows.keys()].join() === `dev:${'a7'.repeat(16)}|isha:2026-11-27`, [...rows.keys()].join());
-  const h = await (await worker.fetch(new Request('https://athan.test/api/health'), env2)).json();
-  const h0 = await (await worker.fetch(new Request('https://athan.test/api/health'), env)).json();
-  ok('Gesundheitsprüfung meldet den Merker', h.ok && h.ledger === true && h0.ledger === false, JSON.stringify([h, h0]));
-  // nicht erreichbar → Ersatz über den Minutenmerker, die Mitteilung geht trotzdem raus
-  const env3 = { ...env, LEDGER: { idFromName: (n) => n, get: () => ({ fetch: async () => { throw new Error('weg'); } }) } };
-  fresh();
-  const r3 = await runMinute(t.maghrib, env3);
-  ok('Merker weg: Mitteilung geht trotzdem raus', r3.sent === 1, JSON.stringify(r3));
-}
-
-// 15) Ramadan: zum Fajr der Fajr-Athan mit Dua (Mishary, Bark-Ton), sonst der gewohnte; „Wie sonst“ abschaltbar; ohne Angabe = Vorgabe
-{
-  const bark = [];
-  globalThis.fetch = async (u, o) => {
-    if (String(u) === 'https://api.day.app/push') { bark.push(JSON.parse(o.body)); return Response.json({ code: 200, message: 'success' }); }
-    return realFetch(u, o);
-  };
+  const tr = day(2027, 2, 20), tn = day(2027, 4, 20); // 13. Ramadan 1448, danach
   const key = 'Rm4Fq9Lm2Zx8Vb4Np6Tr1Y';
   const sound = { fajr: 'makkah_mulla', other: 'makkah_mulla', ramadanFajr: 'mishary_fajr' };
-  const tr = computeDay({ y: 2027, m: 2, d: 20 }, berlin, { method: 'MWL' }); // 13. Ramadan 1448
-  const tn = computeDay({ y: 2027, m: 4, d: 20 }, berlin, { method: 'MWL' }); // nach Ramadan
-  fresh();
-  await env.ATHAN.put('subs', '[]');
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/ram') }, settings: { ...settings, sound, bark: { key } }, device: 'b8'.repeat(16) });
-  await runMinute(tr.fajr, env);
-  await runMinute(tn.fajr, env);
-  ok('Ramadan-Fajr: Fajr-Athan mit Dua (Mishary)', bark[0]?.soundUrl?.endsWith('/sounds/mishary_fajr.caf') && /Suhoor/.test(bark[0].title), JSON.stringify(bark[0]?.soundUrl));
-  ok('Nach Ramadan: wieder der gewohnte Fajr-Ton', bark[1]?.soundUrl?.endsWith('/sounds/makkah_mulla.caf'), JSON.stringify(bark[1]?.soundUrl));
-  fresh();
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/ram') }, settings: { ...settings, sound: { ...sound, ramadanFajr: 'off' }, bark: { key } }, device: 'b8'.repeat(16) });
-  await runMinute(tr.fajr, env);
-  ok('„Wie sonst“: auch im Ramadan der gewohnte Fajr-Ton', bark[2]?.soundUrl?.endsWith('/sounds/makkah_mulla.caf'), JSON.stringify(bark[2]?.soundUrl));
-  fresh();
-  await post('/api/subscribe', { subscription: { ...subscription, endpoint: endpoint.replace('/abc', '/ram') }, settings: { ...settings, sound: { fajr: 'makkah_mulla', other: 'makkah_mulla' }, bark: { key } }, device: 'b8'.repeat(16) });
-  await runMinute(tr.fajr, env);
-  ok('Ohne Angabe: im Ramadan die Vorgabe mit Dua', bark[3]?.soundUrl?.endsWith('/sounds/mishary_fajr.caf'), JSON.stringify(bark[3]?.soundUrl));
-  globalThis.fetch = realFetch;
+  const fajr = async (at, s) => {
+    const w = world(at - MIN); await w.phone('iphone', { ...plain, sound: s, bark: { key } }).sync(); await w.until(at + 30000); w.close(); return w.bark[0];
+  };
+  const r = await fajr(tr.fajr, sound);
+  ok('Ramadan-Fajr: Fajr-Athan mit Dua (Mishary), Laterne als Symbol', r?.soundUrl.endsWith('/sounds/mishary_fajr.caf') && /Suhoor/.test(r.title) && r.icon.endsWith('/icons/icon-ramadan-192.png'), r?.title);
+  const n = await fajr(tn.fajr, sound);
+  ok('Nach Ramadan: gewohnter Ton und Achtstern', n?.soundUrl.endsWith('/sounds/makkah_mulla.caf') && n.icon.endsWith('/icons/icon-192.png'));
+  ok('„Wie sonst“: auch im Ramadan der gewohnte Ton', (await fajr(tr.fajr, { ...sound, ramadanFajr: 'off' }))?.soundUrl.endsWith('/sounds/makkah_mulla.caf'));
+  ok('Ohne Angabe: Vorgabe mit Dua', (await fajr(tr.fajr, { fajr: 'makkah_mulla', other: 'makkah_mulla' }))?.soundUrl.endsWith('/sounds/mishary_fajr.caf'));
+  const off = cleanSettings({ ...plain, sound: { ramadanFajr: 'off' } });
+  ok('„Wie sonst“ bleibt beim erneuten Einlesen erhalten', off.sound.ramadanFajr === null && cleanSettings(off).sound.ramadanFajr === null);
+  const w = world(tr.maghrib - MIN); const p = w.phone('android', plain); await p.sync(); await w.until(tr.maghrib + 30000);
+  ok('Iftar-Mitteilung mit Ramadan-Kennzeichen', /^Iftar:/.test(p.got()[0]?.msg.title) && p.got()[0].msg.ramadan === true, p.got()[0]?.msg.title);
+  w.close();
 }
 
-mock.close();
+// 18) Weltweit: andere Zeitzonen, Sommerzeit, hoher Norden
+{
+  const places = [
+    { name: 'Auckland', lat: -36.85, lon: 174.76, tz: 'Pacific/Auckland' }, { name: 'New York', lat: 40.71, lon: -74.0, tz: 'America/New_York' },
+    { name: 'Mekka', lat: 21.42, lon: 39.83, tz: 'Asia/Riyadh' }, { name: 'Tromsø', lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' }, { name: 'Kabul', lat: 34.53, lon: 69.17, tz: 'Asia/Kabul' },
+  ];
+  const w = world(Date.UTC(2027, 2, 26)); // Umstellung auf Sommerzeit am 28.3.2027
+  const list = places.map((l) => w.phone(l.name, { ...plain, location: l }));
+  for (const p of list) await p.sync();
+  await w.until(Date.UTC(2027, 2, 31));
+  const bad = list.filter((p) => { const g = p.got(); return g.length !== 25 || new Set(g.map((x) => x.msg.tag)).size !== 25 || g.some((x) => Math.abs(x.at - x.msg.at) > 1000); });
+  ok('Fünf Orte weltweit, über die Zeitumstellung: je 5 Gebete am Tag, pünktlich', !bad.length, list.map((p) => `${p.name} ${p.got().length}`).join(', '));
+  ok('Alles aus: kein nächster Termin', nextMessage(cleanSettings({ ...plain, modes: {} }), w.now) === null);
+  w.close();
+}
+
+// 19) Sicherheit
+{
+  const w = world(t.dhuhr);
+  const p = w.phone('handy', plain), subscription = p.sub();
+  const strict = { ...w.env, ATHAN_TEST_ENDPOINTS: undefined };
+  const post = (body) => worker.fetch(new Request('https://athan.test/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), strict);
+  ok('Fremder Push-Host abgelehnt', (await post({ subscription: { ...subscription, endpoint: 'https://evil.example/x' }, settings })).status === 400);
+  ok('http-Endpoint abgelehnt', (await post({ subscription: { ...subscription, endpoint: 'http://web.push.apple.com/x' }, settings })).status === 400);
+  ok('Apple, Google, Mozilla und Microsoft erlaubt', (await Promise.all(['web.push.apple.com/Q', 'fcm.googleapis.com/fcm/send/x', 'updates.push.services.mozilla.com/wpush/v2/x', 'wns2-by3p.notify.windows.com/w/?token=x'].map((e) => post({ subscription: { ...subscription, endpoint: 'https://' + e }, settings })))).every((r) => r.status === 200));
+  ok('Fremde Herkunft abgelehnt', (await w.post('/api/subscribe', { subscription, settings }, { Origin: 'https://evil.example' })).status === 403);
+  ok('Kein JSON abgelehnt', (await w.call('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' })).status === 415);
+  ok('Zu große Anfrage abgelehnt', (await w.post('/api/subscribe', { pad: 'x'.repeat(20000) })).status === 413);
+  ok('Ungültiger Ort abgelehnt', (await w.post('/api/subscribe', { subscription, settings: { ...settings, location: { lat: 999 } } })).status === 400);
+  ok('GET auf POST-Route abgelehnt', (await w.call('/api/subscribe')).status === 405);
+  let last; for (let i = 0; i < 61; i++) last = await w.post('/api/subscribe', { subscription, settings }, { 'cf-connecting-ip': '192.0.2.7' });
+  ok('Zu viele Anfragen von einer Adresse gebremst', last.status === 429);
+  ok('Unbekannte Adresse → 404', (await w.post('/api/gibtsnicht', {})).status === 404);
+  ok('Ungültige Test-Adresse → 400', (await w.post('/api/test', { endpoint: 'x' })).status === 400);
+  ok('Fremde können kein Handy abmelden, ohne dessen geheime Adresse zu kennen', (await (await w.post('/api/unsubscribe', { endpoint: 'https://push.test/geraten' })).json()).ok && w.object.all().length > 0);
+  ok('Statische Dateien über ASSETS', (await (await w.call('/index.html')).text()) === 'asset');
+  const d = await w.call('/athan.caf?v=abdulbaset');
+  ok('Bark-Import: athan.caf zum Laden', d.status === 200 && d.headers.get('content-disposition') === 'attachment; filename="athan.caf"' && d.headers.get('content-type') === 'audio/x-caf');
+  w.close();
+}
+
+// 20) Audio: einmal laden, dann aus dem KV, mit Range (Safari)
+{
+  const w = world(t.dhuhr);
+  const fake = new Uint8Array(5000); fake.set([0x49, 0x44, 0x33, 4]);
+  let n = 0;
+  w.net = async () => { n++; return new Response(fake, { headers: { 'Content-Type': 'audio/mpeg' } }); };
+  let a = await w.call('/audio/makkah_mulla');
+  ok('Audio geladen', a.status === 200 && a.headers.get('content-type') === 'audio/mpeg' && (await a.arrayBuffer()).byteLength === 5000);
+  a = await w.call('/audio/makkah_mulla', { headers: { Range: 'bytes=0-1' } });
+  ok('Range 0-1 → 206', a.status === 206 && a.headers.get('content-range') === 'bytes 0-1/5000' && (await a.arrayBuffer()).byteLength === 2);
+  a = await w.call('/audio/makkah_mulla', { headers: { Range: 'bytes=4000-' } });
+  ok('Range 4000- → 206', a.status === 206 && a.headers.get('content-range') === 'bytes 4000-4999/5000');
+  ok('Quelle nur einmal geladen', n === 1, n);
+  ok('Unbekannte Stimme → 404', (await w.call('/audio/gibtsnicht')).status === 404);
+  w.net = async () => new Response('<html>Fehler</html>', { headers: { 'Content-Type': 'text/html' } });
+  ok('Quelle liefert keine Aufnahme → 502, nichts gespeichert', (await w.call('/audio/husary')).status === 502 && (await w.env.ATHAN.get('audio:husary')) === null);
+  w.close();
+}
+
 console.log(failed ? `\n${failed} Test(s) fehlgeschlagen` : '\nAlle Worker-Tests bestanden');
 process.exit(failed ? 1 : 0);

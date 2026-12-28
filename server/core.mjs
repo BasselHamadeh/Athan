@@ -55,9 +55,13 @@ export function cleanSettings(s) {
     calc, modes, pre: [0, 5, 10, 15, 20, 30].includes(+s.pre) ? +s.pre : 0, clock: s.clock === '12' ? '12' : '24',
     hijriAdj: [-1, 0, 1].includes(+s.hijriAdj) ? +s.hijriAdj : 0,
     // ramadanFajr: im Ramadan zum Fajr (Standard: Fajr-Athan mit Dua von Mishary Alafasy); null = wie sonst
-    sound: { fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other), ramadanFajr: s.sound?.ramadanFajr === 'off' ? null : soundId(s.sound?.ramadanFajr || 'mishary_fajr') },
-    volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100, duaAfterAthan: s.duaAfterAthan === true,
-    bark: barkKey ? { key: barkKey, critical: s.bark.critical === true } : null,
+    sound: {
+      fajr: soundId(s.sound?.fajr), other: soundId(s.sound?.other),
+      ramadanFajr: s.sound?.ramadanFajr === 'off' || s.sound?.ramadanFajr === null ? null : soundId(s.sound?.ramadanFajr || 'mishary_fajr'),
+    },
+    volume: Math.round(numIn(s.volume, 0, 1, 0.9) * 100) / 100,
+    // volume: Lautstärke des Athan-Tons, wenn er auch bei „Lautlos“ läuten soll (1–10; ältere Apps: allgemeine Lautstärke)
+    bark: barkKey ? { key: barkKey, critical: s.bark.critical === true, volume: Math.round(numIn(s.bark.volume ?? numIn(s.volume, 0, 1, 0.9) * 10, 1, 10, 8)) } : null,
   };
 }
 
@@ -83,21 +87,6 @@ export function normalizeSubs(subs) {
   return { subs: changed ? subs.filter((s) => keep.has(s)) : subs, changed };
 }
 
-/** Entfernung zweier Orte in km */
-export function distKm(a, b) {
-  const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.min(1, Math.sqrt(x)));
-}
-/**
- * Mögliche zweite Athan-App auf demselben Handy: gleicher Push-Dienst und (fast) derselbe Ort – höchstens 1,5 km.
- * Bewusst eng: Kollegen oder Freunde im Nachbarort (z. B. 11 km) zählen nie dazu.
- */
-const pushHost = (s) => { try { return new URL(s.subscription.endpoint).host; } catch { return ''; } };
-export const othersNear = (subs, me, km = 1.5) =>
-  subs.filter((x) => x.id !== me.id && x.settings?.location && pushHost(x) === pushHost(me)
-    && distKm(x.settings.location, me.settings.location) <= km);
-
 /** Kalendertag (am Ort) als Schlüssel, z. B. 2026-11-30 */
 export const dayKey = (d) => `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
 
@@ -111,14 +100,14 @@ export function barkPayload(settings, data, origin) {
   const p = {
     device_key: b.key, title: data.title, body: data.body, group: 'Athan',
     // gleiche ID für dasselbe Gebet am selben Tag → eine zweite Zustellung ersetzt die erste statt sie zu verdoppeln
-    icon: `${origin}/icons/icon-192.png`, id: String(data.tag || Date.now()).replace(/[^\w-]/g, '').slice(0, 64),
+    icon: `${origin}/icons/${data.ramadan ? 'icon-ramadan-192' : 'icon-192'}.png`, id: String(data.tag || Date.now()).replace(/[^\w-]/g, '').slice(0, 64),
     level: athan ? (b.critical ? 'critical' : 'timeSensitive') : (data.prayer ? 'timeSensitive' : 'active'),
   };
   if (athan) {
     p.image = `${origin}/img/makkah.jpg`; // Mekka-Bild in der Mitteilung (auch auf dem Sperrbildschirm)
     p.soundUrl = `${origin}/sounds/${/^[a-z0-9_]{1,40}$/.test(voice || '') ? voice : 'makkah_mulla'}.caf`;
     p.sound = 'athan'; // in Bark unter „Custom Sounds“ importierter Athan – falls soundUrl nicht geht
-    if (b.critical) p.volume = Math.max(1, Math.min(10, Math.round((settings.volume ?? 0.9) * 10)));
+    if (b.critical) p.volume = b.volume || 8;
   }
   return p;
 }
@@ -155,7 +144,7 @@ export function widgetSettings(s) {
 export function prayerData(settings, e, mode = 'athan') {
   const { location, clock } = settings;
   const [name, ar] = INFO[e.prayer]; // freitags ebenfalls „Dhuhr“
-  const ramadan = (e.prayer === 'maghrib' || e.prayer === 'fajr') && hijriMonth(e.at, location.tz, settings.hijriAdj) === 9;
+  const ramadan = hijriMonth(e.at, location.tz, settings.hijriAdj) === 9;
   return {
     title: e.prayer === 'sunrise' ? `Sonnenaufgang (${ar})`
       : ramadan && e.prayer === 'maghrib' ? `Iftar: Zeit für Maghrib (${ar})`
@@ -172,6 +161,24 @@ export function testData(settings, now = Date.now()) {
   e ||= { prayer: 'maghrib', at: now };
   const d = prayerData(settings, e, 'athan');
   return { ...d, tag: `test-${now}`, at: now, test: true };
+}
+
+/** Empfänger einer Mitteilung: ein iPhone mit Bark, ein Gerät oder (ohne Kennung) das Push-Abo selbst. */
+export const destOf = (s) => (s.settings.bark ? `bark:${s.settings.bark.key}` : s.device ? `dev:${s.device}` : `push:${s.id}`);
+
+/** Nächste fällige Mitteilung nach `after`: { at, prayer, pre } – für den Wecker des Servers und die Anzeige in der App. */
+export function nextMessage(settings, after) {
+  const { location, calc, modes, pre } = settings;
+  let events;
+  try { events = upcomingEvents(location, calc, after, 2); } catch { return null; }
+  let best = null;
+  const take = (at, prayer, isPre) => { if (at > after && (!best || at < best.at)) best = { at, prayer, pre: isPre }; };
+  for (const e of events) {
+    if (!modes[e.prayer] || modes[e.prayer] === 'off') continue;
+    if (pre > 0) take(e.at - pre * 60000, e.prayer, true);
+    take(e.at, e.prayer, false);
+  }
+  return best;
 }
 
 /** Alle Benachrichtigungen, deren Zeitpunkt in (from, to] liegt (at = wann sie fällig sind). */

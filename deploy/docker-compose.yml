@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     environment:
       VAPID_SUBJECT: mailto:${ATHAN_EMAIL:?ATHAN_EMAIL setzen}
+      PUBLIC_URL: https://${ATHAN_DOMAIN:?ATHAN_DOMAIN setzen}
+      TRUST_PROXY: "1"
     volumes: [athan-data:/data]
   caddy:
     image: caddy:2-alpine
