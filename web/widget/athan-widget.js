@@ -493,12 +493,12 @@ const { skyAt } = M_palette;
 // Klein: alle Zeiten als Liste · Mittel: nächstes Gebet + alle Zeiten · Groß: dazu Datum, Hidschri, Mond
 // Sperrbildschirm: groß das nächste Gebet, klein das danach · rund · als Zeile über der Uhr.
 // CarPlay (iOS 26, kleines Widget) bzw. Parameter „carplay“: nur das nächste Gebet, groß und auf einen Blick lesbar.
-// Rechnet auf dem iPhone ohne Internet. Mit Internet: übernimmt Ort/Einstellungen aus der Athan-App
-// (stündlich) und aktualisiert sich selbst, wenn es eine neue Version gibt (zweimal am Tag).
+// Rechnet auf dem iPhone ohne Internet. Mit Internet: übernimmt Ort/Einstellungen aus der Athan-App (stündlich)
+// und aktualisiert sich selbst (zweimal am Tag) – aber nie im Moment des Gebets: dann zählt nur das Umschalten.
 
 let C = CONFIG;
-const DAY = 86400000;
-const NOW_WINDOW = 20 * 60000;
+const DAY = 86400000, MIN = 60000;
+const NOW_WINDOW = 10 * MIN; // so lange steht nach Beginn noch dieses Gebet groß da („seit 16:40“), dann das nächste
 const NAMES = {
   fajr: ['Fajr', 'الفجر'], sunrise: ['Shuruq', 'الشروق'], dhuhr: ['Dhuhr', 'الظهر'], asr: ['Asr', 'العصر'],
   maghrib: ['Maghrib', 'المغرب'], isha: ['Isha', 'العشاء'], qiyam: ['Qiyam', 'القيام'],
@@ -531,44 +531,53 @@ function writeState(s) { try { const [fm, p] = stateFile(); fm.writeString(p, JS
 
 const validServer = (s) => typeof s === 'string' && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(s);
 
-// Ort und Berechnung so, wie in der Athan-App eingestellt (über den eigenen Server) – fällt sonst auf
-// den zuletzt geladenen Stand bzw. den eingebetteten Code zurück.
-async function loadConfig(state, now) {
-  const base = CONFIG;
-  let cfg = state.cfg && state.cfgFor === base.id ? { ...base, ...state.cfg } : base;
-  if (base.id && validServer(base.server) && now - (state.cfgAt || 0) > 3600000) {
-    state.cfgAt = now;
-    try {
-      const r = new Request(`${base.server}/api/widget?id=${encodeURIComponent(base.id)}`);
-      r.timeoutInterval = 6;
-      const j = await r.loadJSON();
-      if (j && Number.isFinite(j.lat) && Number.isFinite(j.lon) && typeof j.tz === 'string' && j.calc && typeof j.calc === 'object') {
-        state.cfg = { name: String(j.name || ''), lat: j.lat, lon: j.lon, tz: j.tz, calc: j.calc, clock: j.clock === '12' ? '12' : '24', hijriAdj: [-1, 0, 1].includes(j.hijriAdj) ? j.hijriAdj : 0 };
-        state.cfgFor = base.id;
-        cfg = { ...base, ...state.cfg };
-      }
-    } catch (e) { console.log('Einstellungen nicht geladen: ' + e); }
-    writeState(state);
-  }
-  return cfg;
+// Zuletzt aus der App übernommene Einstellungen, sonst die eingebetteten
+const savedConfig = (state) => (state.cfg && state.cfgFor === CONFIG.id ? { ...CONFIG, ...state.cfg } : CONFIG);
+
+// Ort und Berechnung aus der Athan-App holen (über den eigenen Server). 'neu' = geändert, 'gleich', '' = nicht gefragt
+async function fetchConfig(state, now, force) {
+  if (!CONFIG.id || !validServer(CONFIG.server) || (!force && now - (state.cfgAt || 0) < 60 * MIN)) return '';
+  const before = JSON.stringify(state.cfg || null);
+  state.cfgAt = now;
+  try {
+    const r = new Request(`${CONFIG.server}/api/widget?id=${encodeURIComponent(CONFIG.id)}`);
+    r.timeoutInterval = 5;
+    const j = await r.loadJSON();
+    if (j && Number.isFinite(j.lat) && Number.isFinite(j.lon) && typeof j.tz === 'string' && j.calc && typeof j.calc === 'object') {
+      state.cfg = { name: String(j.name || ''), lat: j.lat, lon: j.lon, tz: j.tz, calc: j.calc, clock: j.clock === '12' ? '12' : '24', hijriAdj: [-1, 0, 1].includes(j.hijriAdj) ? j.hijriAdj : 0 };
+      state.cfgFor = CONFIG.id;
+    }
+  } catch (e) { console.log('Einstellungen nicht geladen: ' + e); }
+  writeState(state);
+  return JSON.stringify(state.cfg || null) === before ? 'gleich' : 'neu';
 }
 
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
+// Das Skript liegt in iCloud oder – ist iCloud für Scriptable aus – auf dem iPhone. FileManager.iCloud() wirft ohne iCloud
+// einen Fehler, darum beide der Reihe nach versuchen.
+function saveSelf(code) {
+  const file = module.filename, kinds = [() => FileManager.local(), () => FileManager.iCloud()];
+  if (/Mobile Documents|iCloud/i.test(file)) kinds.reverse();
+  for (const kind of kinds) {
+    try { const fm = kind(); if (fm.fileExists(file)) { fm.writeString(file, code); return true; } } catch { /* der andere Ort */ }
+  }
+  return false;
+}
+
 // Neue Version vom eigenen Server holen und sich selbst ersetzen – die eigenen Einstellungen bleiben erhalten.
-async function selfUpdate(state, now) {
-  if (!validServer(CONFIG.server) || now - (state.codeAt || 0) < 12 * 3600000) return false;
+async function selfUpdate(state, now, force) {
+  if (!validServer(CONFIG.server) || (!force && now - (state.codeAt || 0) < 12 * 3600000)) return false;
   state.codeAt = now;
   writeState(state);
   try {
     const r = new Request(`${CONFIG.server}/widget/athan-widget.js`);
-    r.timeoutInterval = 8;
+    r.timeoutInterval = 7;
     const code = await r.loadString();
     const v = /WIDGET_VERSION = '(\d+\.\d+\.\d+)'/.exec(code)?.[1];
     if (!v || !newer(v, WIDGET_VERSION) || !code.includes('/*CONFIG*/') || !/await main\(\);\s*$/.test(code)) return false;
     const mine = code.replace(/\/\*CONFIG\*\/[\s\S]*?\/\*END\*\//, () => `/*CONFIG*/${JSON.stringify(CONFIG)}/*END*/`);
-    const fm = FileManager.iCloud().isFileStoredIniCloud(module.filename) ? FileManager.iCloud() : FileManager.local();
-    fm.writeString(module.filename, mine);
+    if (!saveSelf(mine)) return false;
     console.log(`Athan-Widget aktualisiert: ${WIDGET_VERSION} → ${v}`);
     return true;
   } catch (e) { console.log('Update nicht möglich: ' + e); return false; }
@@ -588,7 +597,7 @@ function dayData(now) {
   const today = { y: z.y, m: z.m, d: z.d };
   const events = upcomingEvents(loc, C.calc, now - 1000, 2);
   const next = events.find((e) => e.at > now) || null;
-  // Die ersten 20 Minuten nach einem Gebet: „jetzt“ (mit Kaaba) statt schon das nächste
+  // Die ersten Minuten nach Beginn: noch dieses Gebet (mit Kaaba) statt schon das nächste
   const current = upcomingEvents(loc, C.calc, now - NOW_WINDOW, 1).find((e) => e.prayer !== 'sunrise' && e.at <= now && e.at > now - NOW_WINDOW) || null;
   // Angezeigt wird der Tag des Gebets im Blick – nach Isha also schon morgen
   const D = current ? current.date : next ? next.date : today;
@@ -603,12 +612,15 @@ function dayData(now) {
   return { now, today, D, t, tt, times, next: focus, isNow: !!current, upcoming: next, after, tomorrow: !sameDay(D, today), ramadanNext: hNext?.m === 9 };
 }
 
+// „seit 16:40“ statt „jetzt“: stimmt auch dann noch, wenn iOS das Widget erst später neu zeichnet
+const focusTime = (d) => (d.isNow ? `seit ${fmt(d.next.at)}` : fmt(d.next.at));
+
 // Name für eine Zeile – im Ramadan heißt Maghrib „Iftar“
 const shownName = (d, e) => (d.ramadanNext && e === d.next && e.prayer === 'maghrib' ? 'Iftar' : NAMES[e.prayer][0]);
 
 function nextLabel(d) {
   if (!d.next) return '';
-  if (d.isNow) return 'Jetzt ist Gebetszeit';
+  if (d.isNow) return 'Die Gebetszeit hat begonnen';
   const p = d.next.prayer;
   if (p === 'sunrise') return 'Fajr-Zeit endet';
   if (d.ramadanNext && p === 'maghrib') return 'Fastenbrechen';
@@ -895,7 +907,7 @@ function glance(d) {
   const nm = hstack(w, 6);
   if (d.isNow) kaaba(nm, 19, INK); else symbol(nm, d.next.prayer, 15, GOLD);
   text(nm, shownName(d, d.next), serif(22, true), INK, { scale: 0.6 });
-  text(w, d.isNow ? 'jetzt' : fmt(d.next.at), digits(38, 'semibold'), GOLD, { scale: 0.55 });
+  text(w, fmt(d.next.at), digits(38, 'semibold'), GOLD, { scale: 0.55 });
   const n = d.after[0];
   if (n) {
     w.addSpacer(2);
@@ -925,7 +937,7 @@ function medium(d) {
     nx.addSpacer();
     const side = sideLabel(d);
     if (side) text(nx, side, Font.regularSystemFont(10.5), INK3);
-    text(nx, d.isNow ? 'jetzt' : fmt(d.next.at), digits(17, 'semibold'), GOLD);
+    text(nx, focusTime(d), digits(17, 'semibold'), GOLD);
   }
   w.addSpacer();
   const cols = hstack(w, 0);
@@ -978,7 +990,7 @@ function large(d) {
     text(nx, shownName(d, d.next), serif(tight ? 20 : 23, true), INK, { scale: 0.6 });
     text(nx, NAMES[d.next.prayer][1], arabic(tight ? 13 : 15), GOLD);
     nx.addSpacer();
-    text(nx, d.isNow ? 'jetzt' : fmt(d.next.at), digits(tight ? 18 : 21, 'semibold'), GOLD);
+    text(nx, focusTime(d), digits(tight ? 18 : 21, 'semibold'), GOLD);
   }
   w.addSpacer(tight ? 6 : 10);
   const list = vstack(w, 1);
@@ -1008,7 +1020,7 @@ function lockRect(d) {
   if (d.isNow) kaaba(a, 13, Color.white()); else symbol(a, d.next.prayer, 11, Color.white());
   text(a, shownName(d, d.next), Font.semiboldSystemFont(15), Color.white(), { scale: 0.6 });
   a.addSpacer();
-  text(a, d.isNow ? 'jetzt' : fmt(d.next.at), Font.semiboldRoundedSystemFont(15), Color.white(), { scale: 0.6 });
+  text(a, focusTime(d), Font.semiboldRoundedSystemFont(15), Color.white(), { scale: 0.6 });
   const n = d.after[0];
   if (n) {
     w.addSpacer(3);
@@ -1027,7 +1039,7 @@ function lockCircle(d) {
   w.setPadding(2, 2, 2, 2);
   if (!d.next) return w;
   const s = hstack(w); s.addSpacer(); if (d.isNow) kaaba(s, 13, Color.white()); else symbol(s, d.next.prayer, 11, Color.white()); s.addSpacer();
-  const b = hstack(w); b.addSpacer(); text(b, d.isNow ? 'jetzt' : fmt(d.next.at), Font.semiboldRoundedSystemFont(13), Color.white(), { scale: 0.6 }); b.addSpacer();
+  const b = hstack(w); b.addSpacer(); text(b, fmt(d.next.at), Font.semiboldRoundedSystemFont(13), Color.white(), { scale: 0.6 }); b.addSpacer();
   const a = hstack(w); a.addSpacer(); text(a, shownName(d, d.next), Font.semiboldSystemFont(10), Color.white(), { scale: 0.6, opacity: 0.8 }); a.addSpacer();
   return w;
 }
@@ -1035,7 +1047,7 @@ function lockInline(d) {
   const w = new ListWidget();
   if (!d.next) { w.addText('Athan'); return w; }
   try { const img = w.addImage(SFSymbol.named(SYMBOL[d.next.prayer] || 'moon.stars.fill').image); img.imageSize = new Size(12, 12); } catch { /* ohne Symbol */ }
-  w.addText(d.isNow ? `${shownName(d, d.next)} · jetzt` : `${shownName(d, d.next)} ${fmt(d.next.at)}`);
+  w.addText(`${shownName(d, d.next)} ${focusTime(d)}`);
   return w;
 }
 
@@ -1061,25 +1073,67 @@ function build(family, now = Date.now()) {
     case 'accessoryInline': w = lockInline(d); break;
     default: w = GLANCE ? glance(d) : small(d);
   }
-  // Neu zeichnen direkt nach dem nächsten Gebet. Home-Bildschirm zusätzlich für die Himmelsfarben
-  // (Dämmerung alle 15 Min.); Sperrbildschirm nur zum Gebet – so bleibt iOS-Budget für pünktliches Umschalten.
-  const atNext = d.isNow ? Math.min(d.next.at + NOW_WINDOW + 1500, d.upcoming ? d.upcoming.at + 1500 : Infinity) : d.next ? d.next.at + 1500 : now + 3600000;
-  let when = atNext;
-  if (!family.startsWith('accessory')) {
-    const alt = sunAltitude(now, C.lat, C.lon);
-    when = Math.min(atNext, now + (alt > -20 && alt < 14 ? 15 : 60) * 60000);
-  }
-  w.refreshAfterDate = new Date(Math.max(when, now + 30000));
+  w.refreshAfterDate = new Date(refreshAt(family, d));
   return w;
 }
 
+// Wann soll iOS neu zeichnen? iOS erlaubt nur rund 40 Aktualisierungen am Tag – sind sie verbraucht, kommt das
+// Umschalten zum Gebet zu spät. Darum nur, wenn sich wirklich etwas ändert (rund 20-mal am Tag):
+// zum nächsten Gebet, nach „seit …“, um Mitternacht (Datum) und in der Dämmerung für die Himmelsfarben.
+const SKY_STEPS = [-14, -8, -3, 4, 12]; // Sonnenhöhen, bei denen der Himmel sichtbar anders aussieht
+function refreshAt(family, d) {
+  const now = d.now, marks = [];
+  if (d.upcoming) marks.push(d.upcoming.at);
+  if (d.isNow) marks.push(d.next.at + NOW_WINDOW);
+  if (!marks.length) marks.push(now + 60 * MIN);
+  let when = Math.min(...marks);
+  if (!family.startsWith('accessory')) {
+    const z = zonedParts(now, C.tz);
+    when = Math.min(when, now + DAY - ((z.h * 60 + z.min) * MIN + (now % MIN)));
+    let last = sunAltitude(now, C.lat, C.lon);
+    for (let t = now + 5 * MIN; t < when; t += 5 * MIN) {
+      const alt = sunAltitude(t, C.lat, C.lon);
+      if (t - now >= 15 * MIN && SKY_STEPS.some((s) => (last < s) !== (alt < s))) { when = t; break; }
+      last = alt;
+    }
+  }
+  return Math.max(when + 1500, now + MIN);
+}
+
+// Zeichnen darf nie ganz scheitern: im Zweifel eine schlichte Liste ohne Himmel statt einer Fehlermeldung
+function safeBuild(family, now) {
+  try { return build(family, now); }
+  catch (e) {
+    console.log('Darstellung: ' + e);
+    const w = new ListWidget();
+    w.backgroundColor = new Color('#0A1A36');
+    try {
+      const e1 = upcomingEvents({ lat: C.lat, lon: C.lon, tz: C.tz }, C.calc, now, 2).slice(0, 4);
+      for (const x of e1) w.addText(`${NAMES[x.prayer][0]} ${fmt(x.at)}`).textColor = INK;
+      w.refreshAfterDate = new Date(e1[0].at + 1500);
+    } catch { w.addText('Athan').textColor = INK; }
+    return w;
+  }
+}
+
+// Jetzt ist nicht der Moment eines Gebets → Zeit für eine kurze Internet-Anfrage
+function calm(now) {
+  try { return !upcomingEvents({ lat: C.lat, lon: C.lon, tz: C.tz }, C.calc, now - 3 * MIN, 1).some((e) => e.at > now - 3 * MIN && e.at < now + MIN); }
+  catch { return true; }
+}
+
 async function main() {
-  const now = Date.now();
-  const state = readState();
-  useConfig(await loadConfig(state, now));
-  if (config.runsInWidget) Script.setWidget(build(config.widgetFamily || 'small', now));
-  else await build('large', now).presentLarge(); // Tippen aufs Widget öffnet die große Ansicht
-  await selfUpdate(state, now);
+  const state = readState(), widget = config.runsInWidget, family = widget ? config.widgetFamily || 'small' : 'large';
+  useConfig(savedConfig(state));
+  let w;
+  const draw = () => { w = safeBuild(family, Date.now()); if (widget) Script.setWidget(w); };
+  draw(); // zuerst zeichnen – was danach aus dem Internet kommt, darf das nicht aufhalten
+  if (!widget || calm(Date.now())) {
+    const asked = await fetchConfig(state, Date.now(), !widget);
+    if (asked === 'neu') { useConfig(savedConfig(state)); draw(); }
+    if (!widget || !asked) await selfUpdate(state, Date.now(), !widget); // im Widget höchstens eine Anfrage pro Lauf
+  }
+  if (!widget) await w.presentLarge(); // Tippen aufs Widget: große Ansicht, holt sich gleich den neuesten Stand
   Script.complete();
 }
 

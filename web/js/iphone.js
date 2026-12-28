@@ -59,7 +59,9 @@ async function loadWidget() {
 }
 // Das Widget übernimmt Ort und Einstellungen später selbst – über eine zufällige Kennung dieses Geräts
 function widgetCode() {
-  const l = app.S.location, link = plat.pushOn() && plat.widgetToken() ? { server: location.origin, id: plat.widgetToken() } : {};
+  const l = app.S.location, link = {};
+  if (plat.serverStatus() === 'ok') link.server = location.origin; // für neue Versionen
+  if (link.server && plat.pushOn() && plat.widgetToken()) link.id = plat.widgetToken(); // für Ort und Einstellungen
   const cfg = { name: l.name, lat: l.lat, lon: l.lon, tz: tz(), calc: app.S.calc, clock: app.S.clock, hijriAdj: app.S.hijriAdj, ...link };
   return template.replace(/\/\*CONFIG\*\/[\s\S]*?\/\*END\*\//, () => `/*CONFIG*/${JSON.stringify(cfg)}/*END*/`);
 }

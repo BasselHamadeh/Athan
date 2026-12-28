@@ -43,7 +43,7 @@ for (const c of cases) {
     const hl = highlighted(st.widget).flat();
     ok(`${c.label} · ${family}: ${c.next} hervorgehoben`, hl.includes(c.next), hl.join(' '));
     ok(`${c.label} · ${family}: Himmel ohne Fehler`, !!st.widget.backgroundImage && st.logs.length === 0, st.logs.join(' '));
-    ok(`${c.label} · ${family}: Aktualisierung spätestens beim nächsten Gebet`, st.widget.refreshAfterDate > c.now && st.widget.refreshAfterDate.getTime() <= Math.min(c.now + 61 * 60000, nextAt(c) + 1500));
+    ok(`${c.label} · ${family}: Aktualisierung spätestens beim nächsten Gebet`, st.widget.refreshAfterDate > c.now && st.widget.refreshAfterDate.getTime() <= nextAt(c) + 1500);
     ok(`${c.label} · ${family}: ohne Countdown`, !hasDate(st.widget));
   }
   for (const family of ['accessoryRectangular', 'accessoryCircular', 'accessoryInline']) {
@@ -110,12 +110,12 @@ for (const c of cases) {
   ok('Sperrbildschirm: groß Dhuhr, klein Asr', tx[0] === 'Dhuhr' && tx[1] === fmt(t.dhuhr) && tx[2] === 'Asr' && tx[3] === fmt(t.asr), tx.join(' '));
   const at = await run(code, { family: 'accessoryRectangular', now: t.dhuhr + 1500, cfg });
   const tx2 = texts(at.widget);
-  ok('Zur Gebetszeit: „Dhuhr jetzt“ mit Kaaba', tx2[0] === 'Dhuhr' && tx2[1] === 'jetzt' && tx2[2] === 'Asr', tx2.join(' '));
-  ok('„jetzt“ endet nach 20 Minuten', at.widget.refreshAfterDate.getTime() === t.dhuhr + 20 * 60000 + 1500);
-  const after = await run(code, { family: 'accessoryRectangular', now: t.dhuhr + 20 * 60000 + 1500, cfg });
+  ok('Zur Gebetszeit: „Dhuhr seit 12:20“ mit Kaaba', tx2[0] === 'Dhuhr' && tx2[1] === `seit ${fmt(t.dhuhr)}` && tx2[2] === 'Asr', tx2.join(' '));
+  ok('Nach 10 Minuten rückt das nächste Gebet nach', at.widget.refreshAfterDate.getTime() === t.dhuhr + 10 * 60000 + 1500);
+  const after = await run(code, { family: 'accessoryRectangular', now: t.dhuhr + 10 * 60000 + 1500, cfg });
   ok('Danach Asr groß', texts(after.widget)[0] === 'Asr', texts(after.widget).join(' '));
   const md = await run(code, { family: 'medium', now: t.dhuhr + 5 * 60000, cfg });
-  ok('Mittel zur Gebetszeit: jetzt + Dhuhr hervorgehoben', texts(md.widget).includes('jetzt') && highlighted(md.widget).flat().includes('Dhuhr'));
+  ok('Mittel zur Gebetszeit: „seit“ + Dhuhr hervorgehoben', texts(md.widget).includes(`seit ${fmt(t.dhuhr)}`) && highlighted(md.widget).flat().includes('Dhuhr'));
 }
 // In der App (Tippen aufs Widget): große Ansicht, kein Hinweisfenster
 {
@@ -139,33 +139,65 @@ for (const c of cases) {
   const tb = computeDay({ y: 2026, m: 11, d: 27 }, berlinCfg, berlinCfg.calc);
   ok('Ort aus der App übernommen', texts(st.widget).includes('Berlin') && texts(st.widget).includes(fmt(tb.asr)), texts(st.widget).slice(0, 3).join(' '));
   st = await run(code, { family: 'medium', now: now + 10 * 60000, cfg: linked, files, net: () => { throw new Error('offline'); } });
-  ok('Offline: zuletzt geladener Ort bleibt', texts(st.widget).includes('Berlin') && st.requests.length === 0);
+  ok('Offline: zuletzt geladener Ort bleibt', texts(st.widget).includes('Berlin') && !st.requests.some((u) => u.includes('/api/')));
   st = await run(code, { family: 'medium', now: now + 2 * 3600000, cfg: linked, files, net: () => { throw new Error('offline'); } });
   ok('Nach einer Stunde neu gefragt, offline trotzdem Berlin', st.requests.some((u) => u.includes('/api/widget')) && texts(st.widget).includes('Berlin'));
   const plain = await run(code, { family: 'medium', now, cfg });
   ok('Ohne Verknüpfung: keine Internet-Anfrage', plain.requests.length === 0);
 }
-// Selbst-Update: neuere Version ersetzt das Skript, die eigenen Einstellungen bleiben drin
+// Selbst-Update: neuere Version ersetzt das Skript, die eigenen Einstellungen bleiben drin – mit und ohne iCloud
 {
-  const now = berlin(2026, 11, 27, 12, 0);
+  const now = berlin(2026, 11, 27, 11, 0);
   const linked = { ...cfg, id: 'cd'.repeat(16), server: 'https://athan.test' };
   const newer = code.replace(/WIDGET_VERSION = '[\d.]+'/, "WIDGET_VERSION = '9.9.9'");
-  for (const iCloud of [false, true]) {
-    const files = new Map();
-    const st = await run(code, { family: 'small', now, cfg: linked, files, iCloud, net: (u) => (u.endsWith('/widget/athan-widget.js') ? newer : '{}') });
-    const path = iCloud ? '/icloud/Documents/Athan.js' : '/local/Documents/Athan.js';
+  const net = (u) => (u.endsWith('/widget/athan-widget.js') ? newer : '{}');
+  for (const [label, how] of [['iCloud', { iCloud: true }], ['auf dem iPhone', {}], ['auf dem iPhone, iCloud aus', { noICloud: true }]]) {
+    const files = new Map(), path = how.iCloud ? '/icloud/Documents/Athan.js' : '/local/Documents/Athan.js';
+    await run(code, { family: 'small', now, cfg: linked, files, net, ...how });                      // erst die Einstellungen
+    await run(code, { family: 'small', now: now + 10 * 60000, cfg: linked, files, net, ...how });     // dann die neue Version
     const written = files.get(path) || '';
-    ok(`Selbst-Update (${iCloud ? 'iCloud' : 'lokal'})`, written.includes("WIDGET_VERSION = '9.9.9'") && written.includes('"name":"Saarbrücken"') && written.includes(`"id":"${linked.id}"`));
-    const again = await run(code, { family: 'small', now: now + 3600000, cfg: linked, files, iCloud, net: () => newer });
-    ok(`Update höchstens zweimal am Tag (${iCloud ? 'iCloud' : 'lokal'})`, !again.requests.some((u) => u.endsWith('.js')));
+    ok(`Selbst-Update (${label})`, written.includes("WIDGET_VERSION = '9.9.9'") && written.includes('"name":"Saarbrücken"') && written.includes(`"id":"${linked.id}"`));
+    const again = await run(code, { family: 'small', now: now + 30 * 60000, cfg: linked, files, net, ...how });
+    ok(`Update höchstens zweimal am Tag (${label})`, !again.requests.some((u) => u.endsWith('.js')));
   }
+  const update = async (answer) => { // liefert, ob das Skript ersetzt wurde
+    const files = new Map([['/local/Documents/Athan.js', 'bisher']]);
+    for (const m of [0, 10]) await run(code, { family: 'small', now: now + m * 60000, cfg: linked, files, net: (u) => (u.endsWith('.js') ? answer : '{}') });
+    return files.get('/local/Documents/Athan.js') !== 'bisher';
+  };
+  ok('Gleiche Version: kein Überschreiben', !(await update(code)));
+  ok('Kaputte Antworten: kein Überschreiben', !(await update('<html>Fehler</html>')) && !(await update("WIDGET_VERSION = '9.9.9' kaputt")));
   const files = new Map();
-  await run(code, { family: 'small', now, cfg: linked, files, net: (u) => (u.endsWith('.js') ? code : '{}') });
-  ok('Gleiche Version: kein Überschreiben', !files.has('/local/Documents/Athan.js'));
-  await run(code, { family: 'small', now, cfg: linked, files: new Map(), net: (u) => (u.endsWith('.js') ? '<html>Fehler</html>' : '{}') });
-  const broken = new Map();
-  await run(code, { family: 'small', now, cfg: linked, files: broken, net: (u) => (u.endsWith('.js') ? "WIDGET_VERSION = '9.9.9' kaputt" : '{}') });
-  ok('Kaputte Antwort: kein Überschreiben', !broken.has('/local/Documents/Athan.js'));
+  const st = await run(code, { inApp: true, now, cfg: linked, files, net });
+  ok('Antippen: holt Einstellungen und neue Version sofort', st.requests.length === 2 && files.get('/local/Documents/Athan.js').includes('9.9.9') && st.presented === 'large');
+  ok('Ältere Widgets nehmen diese Version an', /await main\(\);\s*$/.test(code) && code.includes('/*CONFIG*/'));
+}
+// Zuverlässig: erst zeichnen, dann Internet – und im Moment des Gebets gar kein Internet
+{
+  const t = computeDay({ y: 2026, m: 11, d: 27 }, loc, cfg.calc);
+  const linked = { ...cfg, id: 'ef'.repeat(16), server: 'https://athan.test' };
+  const off = () => { throw new Error('Zeitüberschreitung'); };
+  const calm = await run(code, { family: 'medium', now: t.dhuhr - 40 * 60000, cfg: linked, net: off });
+  ok('Zuerst das Bild, dann das Internet', calm.order[0] === 'bild' && calm.order.includes('netz') && calm.completed);
+  for (const at of [t.dhuhr + 1500, t.dhuhr + 60000, t.dhuhr - 30000]) {
+    const st = await run(code, { family: 'medium', now: at, cfg: linked, net: off });
+    ok(`Rund ums Gebet (${Math.round((at - t.dhuhr) / 1000)} s): keine Internet-Anfrage`, st.requests.length === 0 && !!st.widget);
+  }
+  const broken = await run(code, { family: 'small', now: t.dhuhr, cfg: { ...cfg, tz: 'Gibt/EsNicht' } });
+  ok('Unerwarteter Fehler: schlichte Anzeige statt Fehlermeldung', !!broken.widget && texts(broken.widget).length > 0, texts(broken.widget).join(' '));
+}
+// iOS-Budget: einen ganzen Tag lang nur so oft neu zeichnen, wie nötig – und zu jedem Gebet pünktlich
+for (const [name, p, y, m, d] of [['Saarbrücken im Winter', cfg, 2026, 12, 28], ['Saarbrücken im Sommer', cfg, 2027, 6, 21], ['Tromsø im Winter', { ...cfg, lat: 69.65, lon: 18.96, tz: 'Europe/Oslo' }, 2026, 12, 21], ['Mekka', { ...cfg, lat: 21.42, lon: 39.83, tz: 'Asia/Riyadh' }, 2027, 2, 20]]) {
+  for (const [family, max] of [['large', 26], ['accessoryRectangular', 13]]) {
+    const start = berlin(y, m, d, 0, 5), end = start + 86400000, at = [];
+    for (let now = start; now < end;) {
+      const next = (await run(code, { family, now, cfg: p })).widget.refreshAfterDate.getTime();
+      if (next <= now + 59000) { at.push(NaN); break; }
+      at.push(next); now = next;
+    }
+    const prayers = upcomingEvents({ lat: p.lat, lon: p.lon, tz: p.tz }, p.calc, start, 2).filter((e) => e.at < end).map((e) => e.at);
+    ok(`${name}, ${family}: ${at.length} Aktualisierungen am Tag, jedes Gebet auf die Sekunde`, at.length <= max && prayers.every((q) => at.some((x) => x - q === 1500)));
+  }
 }
 ok('Größen definiert', Object.keys(SIZES).length === 6);
 

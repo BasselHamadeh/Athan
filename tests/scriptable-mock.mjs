@@ -92,7 +92,7 @@ class ListWidget extends Container {
  * Widget-Code ausführen. code = Inhalt von web/widget/athan-widget.js (optional mit eingesetzter CONFIG).
  * Liefert { widget, presented, alert, logs }.
  */
-export async function run(code, { family = 'small', now = Date.now(), cfg, inApp = false, choose = 1, screen = [390, 844], files = new Map(), net = null, iCloud = false, param = null } = {}) {
+export async function run(code, { family = 'small', now = Date.now(), cfg, inApp = false, choose = 1, screen = [390, 844], files = new Map(), net = null, iCloud = false, noICloud = false, param = null } = {}) {
   if (cfg) code = code.replace(/\/\*CONFIG\*\/[\s\S]*?\/\*END\*\//, () => `/*CONFIG*/${JSON.stringify(cfg)}/*END*/`);
   const RealDate = globalThis.Date;
   class FakeDate extends RealDate {
@@ -112,18 +112,20 @@ export async function run(code, { family = 'small', now = Date.now(), cfg, inApp
     writeString: (p, v) => { files.set(p, v); state.writes.push(p); },
     isFileStoredIniCloud: (p) => p.startsWith('/icloud/'),
   });
-  const FileManager = { local: () => fmFor(false), iCloud: () => fmFor(true) };
+  const FileManager = { local: () => fmFor(false), iCloud: () => { if (noICloud) throw new Error('iCloud nicht verfügbar'); return fmFor(true); } };
+  const file = iCloud ? '/icloud/Documents/Athan.js' : '/local/Documents/Athan.js';
+  if (!files.has(file)) files.set(file, code); // das Skript selbst
   class Request {
-    constructor(url) { this.url = url; this.timeoutInterval = 60; state.requests.push(url); }
+    constructor(url) { this.url = url; this.timeoutInterval = 60; state.requests.push(url); state.order.push('netz'); }
     async loadString() { if (!net) throw new Error('offline'); return net(this.url); }
     async loadJSON() { return JSON.parse(await this.loadString()); }
   }
-  state.writes = []; state.requests = [];
+  state.writes = []; state.requests = []; state.order = [];
   const env = {
     Color, Font, LinearGradient, Size, Point, Rect, Path, DrawContext, SFSymbol, ListWidget: TrackedWidget, Alert,
-    FileManager, Request, module: { filename: iCloud ? '/icloud/Documents/Athan.js' : '/local/Documents/Athan.js' },
+    FileManager, Request, module: { filename: file },
     Device: { screenSize: () => new Size(...screen), screenScale: () => 3 },
-    Script: { setWidget: (w) => { state.widget = w; }, complete: () => { state.completed = true; }, name: () => 'Athan' },
+    Script: { setWidget: (w) => { state.widget = w; state.order.push('bild'); }, complete: () => { state.completed = true; }, name: () => 'Athan' },
     config: { runsInWidget: !inApp, runsInApp: inApp, runsInAccessoryWidget: family.startsWith('accessory'), widgetFamily: inApp ? null : family },
     args: { widgetParameter: param, queryParameters: {} },
     console: { log: (...a) => state.logs.push(a.join(' ')), error: (...a) => state.logs.push(a.join(' ')) },
