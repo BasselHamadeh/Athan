@@ -139,7 +139,10 @@ jobs:
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
           curl -fsS "$URL/audio/dua-after-athan.mp3" | head -c 3 | grep -q ID3 && echo "Dua ✓"
           for t in makkah_mulla makkah_fajr mishary_fajr dua; do
-            curl -fsS "$URL/sounds/$t.caf" | head -c 4 | grep -q caff && echo "iPhone-Ton $t ✓" || echo "::warning::iPhone-Ton $t fehlt"
+            for i in $(seq 1 6); do # neue Dateien brauchen manchmal ein paar Sekunden, bis sie überall liegen
+              if curl -fsS "$URL/sounds/$t.caf" | head -c 4 | grep -q caff; then echo "iPhone-Ton $t ✓"; break; fi
+              if [ "$i" = 6 ]; then echo "::warning::iPhone-Ton $t fehlt"; else sleep 10; fi
+            done
           done
           curl -fsS "$URL/widget/athan-widget.js" | grep -q "Athan-Widget für Scriptable" && echo "Widget-Code ✓"
           # Versand-Zentrale läuft und hat ihren Wecker auf das nächste Gebet gestellt (spätestens nach einer Minute)
