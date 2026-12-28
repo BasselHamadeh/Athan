@@ -149,6 +149,28 @@ const t = day(2026, 11, 27); // ein Freitag
   w.close();
 }
 
+// 6b) Zwei Handys mit derselben Geräte-Kennung (eins aus der Sicherung des anderen eingerichtet): keins verdrängt das andere
+{
+  const w = world(t.dhuhr - HOUR), device = 'd'.repeat(32), key = 'Cl0nE4Fq9Lm2Zx8Vb4Np6T';
+  const papa = w.phone('papa', plain, { device }), kind = w.phone('kind', plain, { device });
+  await papa.sync(); await kind.sync();
+  const back = await papa.sync();
+  ok('Zweites Handy mit gleicher Kennung erkannt', back.ok && back.twin === true && (await kind.sync()).twin !== true && w.object.all().length === 2);
+  await w.until(t.dhuhr + 2 * MIN);
+  ok('Beide bekommen den Athan genau einmal', papa.got().length === 1 && kind.got().length === 1, `${papa.got().length}/${kind.got().length}`);
+  papa.device = 'e'.repeat(32); // die App holt sich eine eigene Kennung
+  const own = await papa.sync();
+  ok('Danach mit eigener Kennung', own.ok && !own.twin && w.object.all().length === 2);
+  papa.fresh(); await papa.sync(); // neues Abo desselben Handys ersetzt nur sein eigenes altes
+  await w.until(t.isha + 2 * MIN);
+  ok('Auch später je genau einmal', w.object.all().length === 2 && papa.got((x) => x.msg.prayer === 'isha').length === 1 && kind.got((x) => x.msg.prayer === 'isha').length === 1);
+  // Bark-Schlüssel aus der Sicherung mitkopiert: läutet bei einem, das andere bekommt Web-Push und wird gefragt
+  await papa.sync({ ...plain, bark: { key } });
+  const k2 = await kind.sync({ ...plain, bark: { key } });
+  ok('Mitkopierter Bark-Schlüssel: Nachfrage statt Stille', k2.taken === true && k2.bark === false);
+  w.close();
+}
+
 // 7) Übernahme aus dem KV-Speicher (bis Version 1.10 lagen die Abos dort) – niemand muss die App öffnen
 {
   const w = world(t.maghrib - 3 * MIN);

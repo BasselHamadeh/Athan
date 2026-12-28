@@ -227,6 +227,19 @@ const tests = {
     ok('Safari ohne Installation: Anleitung', (await s.text('#nsTitle')).includes('Home-Bildschirm'));
     await s.done('Safari');
   },
+  async 'Zwei Handys mit derselben Kennung'() {
+    // eins wurde aus der Sicherung des anderen eingerichtet: früher hätte immer nur eins Mitteilungen bekommen
+    const a = await open({ at: t.asr + 5 * MIN, view: 'einstellungen' });
+    await a.run(800); await sleep(400);
+    const device = () => a.page.evaluate(() => localStorage.getItem('athan.device')), before = await device();
+    const mine = () => object.all().filter((s) => s.subscription.endpoint.includes(a.id) || s.subscription.endpoint.endsWith('/klon'));
+    await realFetch(`${URL0}api/subscribe`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device: before, subscription: { endpoint: 'https://push.test/klon', keys: phoneKeys().keys }, settings: { location: place, calc: { method: 'MWL' }, modes: { maghrib: 'athan' } } }) });
+    ok('Vorher verdrängt', mine().length === 1);
+    await a.page.selectOption('#preReminder', '10'); await a.run(800); await sleep(400);
+    const now = await device();
+    ok('Eigene Kennung geholt, beide angemeldet', now !== before && /^[0-9a-f]{32}$/.test(now) && mine().length === 2 && mine().some((s) => s.device === now) && mine().some((s) => s.device === before));
+    await a.done('Gleiche Kennung');
+  },
   async 'Auswahl pro Gebet'() {
     const a = await open({ at: t.asr + 5 * MIN });
     await a.page.tap('.time-row:nth-child(5) .t-mode');

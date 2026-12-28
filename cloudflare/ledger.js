@@ -263,6 +263,10 @@ export class Ledger {
       return Response.json({ v: 2, ok: false, renew: true }, { status: 409 });
     }
     device = isId(device) ? device : undefined;
+    // Zwei Handys mit derselben Kennung (eins aus der Sicherung des anderen eingerichtet): Meldet sich ein schon
+    // ersetztes Abo wieder, gibt es beide – jedes zählt für sich, und die App holt sich eine eigene Kennung (twin).
+    const twin = !!device && this.all().some((x) => x.id !== id && x.device === device && x.ids?.includes(id));
+    if (twin) device = undefined;
     // Ein Bark-Schlüssel gehört zu genau einem iPhone. Trägt ihn ein zweites Handy ein, läutet Bark weiter nur beim
     // ersten – das zweite bekommt seine Mitteilungen per Web-Push, statt leer auszugehen. Ist es dasselbe iPhone
     // (App neu installiert), bestätigt die App das mit takeover.
@@ -273,7 +277,7 @@ export class Ledger {
     const entry = { id, subscription, settings, device, ids };
     const plain = (s) => JSON.stringify([s.subscription, s.settings, s.device, s.ids]);
     const rivals = this.all().some((x) => x.id !== id && ((entry.device && x.device === entry.device) || (settings.bark && x.settings.bark?.key === settings.bark.key)));
-    if (old && !rivals && plain(old) === plain({ ...entry, ids: ids.slice(-8) })) return this.answer(old, { unchanged: true, taken });
+    if (old && !rivals && plain(old) === plain({ ...entry, ids: ids.slice(-8) })) return this.answer(old, { unchanged: true, taken, twin });
     if (!old && this.rows('SELECT COUNT(*) AS n FROM subs')[0].n >= MAX_SUBS) return Response.json({ v: 2, error: 'Server voll' }, { status: 503 });
     // immer neuer als alle bisherigen Einträge – auch wenn zwei Anmeldungen in derselben Millisekunde kommen
     entry.updated = Math.max(now, (this.rows('SELECT MAX(updated) AS m FROM subs')[0].m || 0) + 1);
@@ -284,7 +288,7 @@ export class Ledger {
     this.enter(entry);
     await this.schedule();
     await this.mirror();
-    return this.answer(entry, { taken });
+    return this.answer(entry, { taken, twin });
   }
 
   answer(s, extra = {}) {

@@ -176,8 +176,14 @@ async function doSync(settings, { takeover = false } = {}) {
     sub = await subscribe();
     r = await postJSON('api/subscribe', { subscription: sub.toJSON(), ...body });
   }
-  if (!r.ok) return { ok: false, reason: 'offline', error: `Server ${r.status}` };
-  const j = await r.json().catch(() => ({}));
+  let j = r.ok ? await r.json().catch(() => ({})) : null;
+  if (j?.twin) { // ein zweites Handy hat dieselbe Kennung (aus einer Sicherung eingerichtet): ab jetzt eine eigene
+    write('athan.device', null);
+    body.device = deviceId();
+    r = await postJSON('api/subscribe', { subscription: sub.toJSON(), ...body });
+    j = r.ok ? await r.json().catch(() => ({})) : null;
+  }
+  if (!j) return { ok: false, reason: 'offline', error: `Server ${r.status}` };
   setPushOn(true);
   shared('sync', { ...body, takeover: undefined, key: info.vapidPublicKey }); // falls der Browser das Abo austauscht (sw.js)
   return { ok: true, next: j.next || null, last: j.last || null, bark: j.bark === true, taken: j.taken === true };
