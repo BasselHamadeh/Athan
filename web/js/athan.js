@@ -74,6 +74,7 @@ const duaFollows = (id) => app.S.duaAfterAthan && id !== 'chime' && !(voiceById(
 async function playAthan() {
   const { prayer, at } = now, voice = voiceFor(prayer, at);
   set({ phase: 'athan', voice });
+  if (duaFollows(voice)) duaUrl().catch(() => {}); // schon bereitlegen: bei gesperrtem Handy zählt am Ende jede Sekunde
   try {
     if (!(await player.play(voice, { volume: app.S.volume, kind: 'athan', limit: athanLimit(voice) })) && now.phase === 'athan' && now.at === at && !player.playing) finish();
   } catch { if (now.at === at) set({ phase: 'ready' }); }
@@ -117,6 +118,7 @@ function stopRemote() {
 function open(e, phase) {
   now = { phase, prayer: e.prayer, at: e.at, test: !!e.test, voice: voiceFor(e.prayer, e.at), remote: false };
   shown = true;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close(); // offene Auswahl läge sonst darüber
   render();
   $('#athanOverlay').scrollTop = 0;
 }
@@ -125,7 +127,7 @@ function finish() {
   if (was.phase === 'athan' || was.phase === 'dua') doneAt = was.at;
   now = { phase: null }; shown = false;
   mediaInfo(false);
-  if (was.client) plat.api('/api/stop', { method: 'POST' }).catch(() => {});
+  if (was.client) { stoppedAt = was.at; plat.api('/api/stop', { method: 'POST' }).catch(() => {}); }
   render();
 }
 /** Alles stoppen (Athan, Dua, Hörprobe). */

@@ -29,7 +29,7 @@ function tick() {
 function refresh() { resetToday(); resetPlan(); tick(); VIEWS[view()]?.(); }
 
 // ---------------- Speichern ----------------
-let saveTimer = null, syncedAt = 0;
+let saveTimer = null, syncedAt = 0, retryTimer = null;
 async function save() {
   clearTimeout(saveTimer); saveTimer = null;
   if (plat.isDesktop) { plat.api('/api/settings', { method: 'PUT', body: app.S }).catch(() => toast('Speichern hat nicht geklappt')); return; }
@@ -38,8 +38,10 @@ async function save() {
 }
 async function sync() {
   if (plat.isDesktop || !app.S.location || plat.notifPermission() !== 'granted') return;
+  clearTimeout(retryTimer);
   const r = await syncNow();
   if (r.ok) syncedAt = Date.now();
+  else if (r.reason === 'offline') retryTimer = setTimeout(() => { if (!document.hidden) sync(); }, 30000); // dranbleiben
 }
 onCommit(() => { refresh(); clearTimeout(saveTimer); saveTimer = setTimeout(save, 600); });
 

@@ -227,8 +227,10 @@ export function useGPS() {
   }, (err) => toast(err.code === 1 ? 'Standort nicht erlaubt. Suche stattdessen deine Stadt.' : 'Standort nicht gefunden. Suche stattdessen deine Stadt.', 4500), { enableHighAccuracy: false, timeout: 15000, maximumAge: 600000 });
 }
 export function pickPlace() {
+  const go = () => { $('#cardPlace').scrollIntoView({ block: 'start' }); window.scrollBy(0, -14); $('#citySearch').focus({ preventScroll: true }); };
+  if (location.hash === '#einstellungen') { go(); return; }
+  window.addEventListener('hashchange', go, { once: true }); // läuft nach dem Wechsel der Ansicht (app.js)
   location.hash = '#einstellungen';
-  setTimeout(() => { $('#cardPlace').scrollIntoView({ block: 'start' }); window.scrollBy(0, -14); $('#citySearch').focus({ preventScroll: true }); }, 60);
 }
 
 // ---------------- Ereignisse ----------------
