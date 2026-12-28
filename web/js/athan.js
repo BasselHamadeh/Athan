@@ -8,7 +8,7 @@ import { $, app, INFO, tz, fmtTime, hijriAdj, isRamadanDay, dayStr, voiceById, v
 
 const MIN = 60000;
 const TAP_MAX = 20 * MIN;    // so lange nach der Gebetszeit öffnet eine Mitteilung noch den Athan, danach nur die Übersicht
-const WAIT_MAX = 10 * MIN;   // so lange wartet „Athan abspielen“, dann räumt sich der Bildschirm selbst weg
+const WAIT_MAX = 10 * MIN;   // so lange wartet „Athan abspielen“ ab dem Öffnen, dann räumt sich der Bildschirm selbst weg
 
 export let player = null;
 
@@ -116,7 +116,7 @@ function stopRemote() {
   plat.api('/api/stop', { method: 'POST' }).catch(() => toast('Stoppen hat nicht geklappt'));
 }
 function open(e, phase) {
-  now = { phase, prayer: e.prayer, at: e.at, test: !!e.test, voice: voiceFor(e.prayer, e.at), remote: false };
+  now = { phase, prayer: e.prayer, at: e.at, opened: Date.now(), test: !!e.test, voice: voiceFor(e.prayer, e.at), remote: false };
   shown = true;
   for (const d of document.querySelectorAll('dialog[open]')) d.close(); // offene Auswahl läge sonst darüber
   render();
@@ -183,7 +183,7 @@ let plan = { minute: 0, events: [] };
 export function resetPlan() { plan = { minute: 0, events: [] }; }
 /** Jede Sekunde: ist gerade ein Gebet oder eine Erinnerung fällig? Und: steht noch ein alter Athan-Bildschirm offen? */
 export function checkSchedule(t) {
-  if (['ready', 'bark'].includes(now.phase) && t - now.at > WAIT_MAX) finish();
+  if (['ready', 'bark'].includes(now.phase) && t - now.opened > WAIT_MAX) finish();
   if (plat.isDesktop || !app.S.location) return;
   const minute = Math.floor(t / MIN);
   if (plan.minute !== minute) plan = { minute, events: upcomingEvents(app.S.location, app.S.calc, t - 3 * MIN, 1) };

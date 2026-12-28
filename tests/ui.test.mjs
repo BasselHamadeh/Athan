@@ -157,13 +157,16 @@ const tests = {
     await a.page.tap('#ovMain');
     ok('Antippen spielt', (await a.until('athan')) === 'athan' && (await a.sound()) === 'athan:makkah_mulla');
     await a.page.tap('#ovMain'); await a.done('Antippen');
-    // gewartet, nichts gedrückt: der Bildschirm räumt sich weg
+    // eine Viertelstunde nach dem Gebet angetippt, nichts gedrückt: bleibt zehn Minuten stehen und räumt sich dann weg
+    a = await open({ at: t.maghrib + 15 * MIN, query: `?athan=maghrib&at=${t.maghrib}` });
+    await a.until('ready'); await a.run(5000);
+    ok('Eine Viertelstunde später: „Athan abspielen“ bleibt stehen', (await a.phase()) === 'ready');
+    await a.page.clock.fastForward(11 * MIN); await a.run(1500);
+    ok('Nach zehn Minuten verschwindet er von selbst', (await a.phase()) === '-');
+    await a.done('Gewartet');
     a = await open({ at: t.maghrib + 2 * MIN, query: `?athan=maghrib&at=${t.maghrib}` });
     await a.until('ready'); await a.page.tap('#ovBack');
     ok('Zur Übersicht ohne abzuspielen', (await a.phase()) === '-' && (await a.page.isVisible('#times')));
-    await a.page.evaluate((at) => window.__sw({ type: 'athan', tap: true, prayer: 'maghrib', at }), t.maghrib); await a.until('ready');
-    await a.page.clock.fastForward(11 * MIN); await a.run(1500);
-    ok('Nach zehn Minuten verschwindet er von selbst', (await a.phase()) === '-');
     // eine Stunde später: gleich die Übersicht (früher blieb man auf dem Mekka-Bild hängen)
     await a.page.evaluate((at) => window.__sw({ type: 'athan', tap: true, prayer: 'asr', at }), t.asr);
     ok('Alte Mitteilung angetippt: nur die Übersicht', (await a.phase()) === '-');
