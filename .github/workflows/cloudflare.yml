@@ -140,10 +140,19 @@ jobs:
           curl -fsS -r 0-15 -o /dev/null -w "Audio %{http_code} %{content_type}\n" "$URL/audio/makkah_mulla"
           curl -fsS "$URL/audio/dua-after-athan.mp3" | head -c 3 | grep -q ID3 && echo "Dua ✓"
           curl -fsS -o /dev/null -w "Worte im Gebet %{http_code} %{size_download} Bytes\n" "$URL/audio/gebet.mp3"
-          for r in alafasy sudais maher husary minshawi abdulbasit; do # Rezitation: erster Vers jeder Stimme über den eigenen Server
-            curl -sS -o /dev/null -w "Rezitation $r %{http_code} %{content_type} %{size_download} Bytes\n" "$URL/quran/$r/112001"
+          # Rezitation jeder Stimme über den eigenen Server: al-Fatiha 7 und al-Ikhlas 1 müssen spielbar und lang genug sein.
+          # Der neue Worker ist nicht überall in derselben Sekunde da – darum mit Pausen wiederholen.
+          for r in alafasy sudais maher husary minshawi abdulbasit; do
+            for v in 001007 112001; do
+              for i in $(seq 1 8); do
+                CODE=$(curl -sS -o vers.mp3 -w '%{http_code}' "$URL/quran/$r/$v" || true)
+                [ "$CODE" = 200 ] && break; sleep 10
+              done
+              SEC=$(ffprobe -v error -show_entries format=duration -of csv=p=0 vers.mp3 2>/dev/null || echo 0)
+              echo "Rezitation $r $v: $CODE, ${SEC} s, $(stat -c %s vers.mp3) Bytes"
+              if [ "$CODE" != 200 ] || ! awk "BEGIN{exit !(${SEC:-0} > ($v == 001007 ? 5 : 1))}"; then echo "::warning::Rezitation $r $v prüfen"; fi
+            done
           done
-          curl -fsS -o /dev/null "$URL/quran/alafasy/001001" && curl -fsS -o /dev/null "$URL/quran/alafasy/114006" || echo "::warning::Rezitation gerade nicht erreichbar"
           for t in makkah_mulla makkah_fajr mishary_fajr dua; do
             for i in $(seq 1 6); do # neue Dateien brauchen manchmal ein paar Sekunden, bis sie überall liegen
               if curl -fsS "$URL/sounds/$t.caf" | head -c 4 | grep -q caff; then echo "iPhone-Ton $t ✓"; break; fi
