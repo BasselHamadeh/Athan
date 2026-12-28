@@ -3,10 +3,11 @@
 # Voraussetzung: Go 1.22 oder neuer.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="${VERSION:-$(grep -oE "VERSION = '[0-9.]+'" web/js/app.js | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")}"
+VERSION="${VERSION:-$(grep -oE "VERSION = '[0-9.]+'" web/js/version.js | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")}"
 mkdir -p dist
 
 echo "→ Web-App in die Windows-App einbetten"
+if command -v node >/dev/null; then node scripts/build.mjs; fi
 rm -rf windows/web && cp -r web windows/web
 
 echo "→ Tests (Gebetszeiten JS = Go)"

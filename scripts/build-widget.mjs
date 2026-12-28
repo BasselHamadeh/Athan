@@ -23,7 +23,7 @@ function wrap(name) {
   return `// ---- ${name}.js ----\nconst M_${name} = (() => {\n${src.trim()}\nreturn { ${exported.join(', ')} };\n})();\n`;
 }
 
-const version = /VERSION = '([\d.]+)'/.exec(read('web/js/app.js'))[1];
+const version = /VERSION = '([\d.]+)'/.exec(read('web/js/version.js'))[1];
 const out = [
   `// Athan-Widget für Scriptable (iPhone) – Version ${version}`,
   '// https://github.com/BasselHamadeh/Athan · keine Werbung, kein Tracking, rechnet ohne Internet.',

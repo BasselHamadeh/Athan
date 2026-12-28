@@ -10,16 +10,16 @@ export const DEFAULTS = {
   voice: 'makkah_mulla',
   fajrVoice: 'auto',         // 'auto' = passender Fajr-Athan zur Stimme
   ramadanFajr: 'mishary_fajr', // im Ramadan zum Fajr: Fajr-Athan mit Dua von Mishary Alafasy ('off' = wie sonst)
-  duaAfterAthan: false,
+  duaAfterAthan: true,       // am Ende des Athans das Bittgebet abspielen
   volume: 0.9,
   modes: { fajr: 'athan', sunrise: 'off', dhuhr: 'athan', asr: 'athan', maghrib: 'athan', isha: 'athan' },
   pre: 0,                    // Minuten vorher erinnern
   clock: '24',
   openOnAthan: true,         // nur Windows: Fenster öffnet sich zum Athan
-  v: 3,                      // Stand der Einstellungen (2: Fenster zum Athan an, 3: Ramadan-Fajr mit Dua)
+  v: 4,                      // Stand der Einstellungen (2: Fenster zum Athan, 3: Ramadan-Fajr mit Dua, 4: Dua nach dem Athan)
   hijriAdj: 0,               // Hidschri-Datum: -1, 0, +1 Tag
   athanLength: 'full',       // 'full' = ganzer Athan, 'medium' = zwei Verse, 'short' = erster Vers (Atempause vor 30 s)
-  bark: { key: '', critical: false }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
+  bark: { key: '', critical: false, volume: 8 }, // iPhone: Athan-Ton bei gesperrtem Bildschirm über die App Bark
 };
 
 /** Bark-Schlüssel aus dem eingefügten Text: Schlüssel, Link oder ganzer Befehl aus Bark („Copy“) – '' = ungültig. */
@@ -42,6 +42,7 @@ function merge(base, over) {
 
 export function sanitize(s) {
   const o = merge(DEFAULTS, s);
+  const from = s && typeof s === 'object' ? +s.v || 1 : DEFAULTS.v; // Stand der gespeicherten Einstellungen
   if (typeof o.ramadanFajr !== 'string' || !/^[a-z0-9_]{1,40}$/.test(o.ramadanFajr)) o.ramadanFajr = DEFAULTS.ramadanFajr;
   if (o.location) {
     const l = o.location;
@@ -49,16 +50,21 @@ export function sanitize(s) {
     if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) o.location = null;
     else o.location = { name: String(l.name || '').slice(0, 80), region: String(l.region || '').slice(0, 80), country: String(l.country || '').slice(0, 60), cc: String(l.cc || '').slice(0, 2).toUpperCase(), lat, lon, tz: String(l.tz || 'UTC').slice(0, 64) };
   }
+  // ältere Einstellungen nachziehen
+  if (from < 2) o.openOnAthan = true;                                                  // Fenster zum Athan
+  if (from < 3 && o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr';     // 1.9: Mekka war nur Vorgabe
+  if (from < 4) o.duaAfterAthan = true;                                                // bis 1.10 war die Dua versteckt und aus
+  o.v = DEFAULTS.v;
   o.volume = Math.min(1, Math.max(0, +o.volume || 0));
   o.pre = [0, 5, 10, 15, 20, 30].includes(+o.pre) ? +o.pre : 0;
   o.hijriAdj = [-1, 0, 1].includes(+o.hijriAdj) ? +o.hijriAdj : 0;
-  if (!(+o.v >= 2)) { o.openOnAthan = true; o.v = 2; } // ältere Einstellungen: Fenster zum Athan einschalten
-  if (!(+o.v >= 3)) { if (o.ramadanFajr === 'makkah_fajr') o.ramadanFajr = 'mishary_fajr'; o.v = 3; } // 1.9: Mekka war nur Vorgabe
   o.openOnAthan = o.openOnAthan !== false;
-  o.duaAfterAthan = o.duaAfterAthan === true;
+  o.duaAfterAthan = o.duaAfterAthan !== false;
   o.athanLength = ['short', 'medium'].includes(o.athanLength) ? o.athanLength : 'full';
-  o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true };
+  const bv = Math.round(+o.bark?.volume);
+  o.bark = { key: barkKey(o.bark?.key), critical: o.bark?.critical === true, volume: bv >= 1 && bv <= 10 ? bv : DEFAULTS.bark.volume };
   for (const k of Object.keys(DEFAULTS.modes)) if (!['athan', 'notify', 'off'].includes(o.modes[k])) o.modes[k] = DEFAULTS.modes[k];
+  if (o.modes.sunrise === 'athan') o.modes.sunrise = 'notify'; // zum Sonnenaufgang gibt es keinen Athan
   for (const k of Object.keys(DEFAULT_CALC.adjust)) o.calc.adjust[k] = Math.max(-60, Math.min(60, Math.round(+o.calc.adjust[k] || 0)));
   return o;
 }

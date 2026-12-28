@@ -24,7 +24,7 @@ jobs:
       - name: Version bestimmen
         shell: bash
         run: |
-          V=$(grep -oE "VERSION = '[0-9.]+'" web/js/app.js | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
+          V=$(grep -oE "VERSION = '[0-9.]+'" web/js/version.js | grep -oE "[0-9]+\.[0-9]+\.[0-9]+")
           echo "VERSION=${V:-1.0.0}" >> "$GITHUB_ENV"
 
       - name: EXE + MSI (mkmsi)
