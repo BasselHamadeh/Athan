@@ -406,7 +406,8 @@ const tests = {
     ok('Umschalten geht, geteilt wird das PDF', (await file(a)) === 'Ramadan-1448-Saarbrücken.pdf application/pdf PDF');
     await a.page.tap('#monthAll > summary'); await a.page.tap('#pngBtn'); await ready(a);
     ok('Auch der Monat hat eine Vorschau', (await a.text('#pvTitle')) === 'Dezember 2026' && (await fits()));
-    await a.page.tap('#previewSheet [data-close]'); ok('Schließen gibt den Speicher frei', (await a.page.locator('#pvPage canvas').count()) === 0);
+    await a.page.tap('#previewSheet [data-close]'); await sleep(150); // „close“ meldet der Browser einen Moment später
+    ok('Schließen gibt den Speicher frei', (await a.page.locator('#pvPage canvas').count()) === 0);
     await a.done('Vorschau auf dem iPhone');
     const b = await open({ phone: 'android', at: t.asr + 5 * MIN, view: 'monat', init });
     await b.page.tap('#ramadanCard > summary'); await b.page.tap('#rcPng'); await ready(b);
