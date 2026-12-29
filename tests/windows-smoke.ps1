@@ -2,8 +2,8 @@
 # MSI installieren → Athan.exe starten → Gebet in ~2 Minuten → Download, Benachrichtigung, Athan, Stopp → deinstallieren.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
-$script:fail = 0
-function Check($name, $cond) { if ($cond) { Write-Host "OK   $name" } else { Write-Host "FAIL $name"; $script:fail++ } }
+$script:fail = @()
+function Check($name, $cond) { if ($cond) { Write-Host "OK   $name" } else { Write-Host "FAIL $name"; Write-Host "::error title=Windows-Prüfung::$name"; $script:fail += $name } }
 # Wartet, bis etwas im Protokoll steht: Der Testrechner startet die Wiedergabe mal schneller, mal langsamer
 function Wait-Log($pattern, $seconds = 20) {
   $file = Join-Path $env:LOCALAPPDATA 'Athan\athan.log'
@@ -198,5 +198,9 @@ $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
 Check 'Deinstallation' ($p.ExitCode -eq 0)
 Check 'Programm entfernt' (-not (Test-Path $exe))
 Check 'Autostart entfernt' ($null -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).Athan)
-if ($script:fail) { throw "$($script:fail) Prüfung(en) fehlgeschlagen" }
+if ($script:fail) {
+  Write-Host '::group::Protokoll'; Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -ErrorAction SilentlyContinue | Select-Object -Last 80; Write-Host '::endgroup::'
+  Write-Host "$($script:fail.Count) Prüfung(en) fehlgeschlagen: $($script:fail -join ' | ')"
+  exit 1
+}
 Write-Host 'Windows-App: alle Prüfungen bestanden'

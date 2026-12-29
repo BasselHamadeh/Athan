@@ -3,7 +3,7 @@ name: Athan bauen
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'windows/**', 'widget/**', 'tools/**', 'installer/**', 'build.sh', '.github/workflows/build.yml']
+    paths: ['web/**', 'windows/**', 'widget/**', 'tools/**', 'build.sh', '.github/workflows/build.yml']
   workflow_dispatch:
     inputs:
       only:
@@ -17,11 +17,12 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.24'
-      - uses: actions/setup-node@v4
+          go-version: 'stable'
+          cache: false # keine fremden Pakete, also nichts zwischenzuspeichern
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -34,13 +35,6 @@ jobs:
       - name: EXE + MSI (mkmsi)
         shell: bash
         run: ./build.sh
-
-      - name: MSI zusätzlich mit WiX
-        continue-on-error: true
-        shell: bash
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          wix build installer/athan.wxs -arch x64 -d Version=$VERSION -o "dist/Athan-Setup-$VERSION-wix.msi"
 
       - name: Werkzeug für Screenshots
         shell: bash
@@ -58,18 +52,19 @@ jobs:
         shell: pwsh
         run: ./tests/windows-smoke.ps1 -Version $env:VERSION
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: athan-windows-${{ env.VERSION }}
           path: |
             dist/*
+            bilder/*
             install.log
             update.log
 
       - name: Release anlegen
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.VERSION }}
           name: Athan ${{ env.VERSION }}

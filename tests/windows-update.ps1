@@ -2,10 +2,10 @@
 # Erwartet: keine Rückfrage, kein Neustart – danach läuft nur noch die neue Version, mit einem Fenster und einem Symbol.
 param([Parameter(Mandatory)][string]$Version, [string[]]$From = @('1.10.8', '1.10.1'))
 $ErrorActionPreference = 'Stop'
-$script:fail = 0
-function Check($name, $cond) { if ($cond) { Write-Host "OK   $name" } else { Write-Host "FAIL $name"; $script:fail++ } }
+$script:fail = @()
+function Check($name, $cond) { if ($cond) { Write-Host "OK   $name" } else { Write-Host "FAIL $name"; Write-Host "::error title=Windows-Prüfung::$name"; $script:fail += $name } }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-function Shot($name) { # Bildschirmfoto als Base64 ins Log
+function Shot($name) { # Bildschirmfoto als Datei ins Artefakt, auf Zweigen auch als Base64 ins zugeklappte Log
   try {
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -14,10 +14,15 @@ function Shot($name) { # Bildschirmfoto als Base64 ins Log
     $ms = New-Object System.IO.MemoryStream
     $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Jpeg)
     $g.Dispose(); $bmp.Dispose()
+    New-Item -ItemType Directory -Force bilder | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path (Get-Location).Path "bilder\$name.jpg"), $ms.ToArray())
+    if ($env:GITHUB_REF -eq 'refs/heads/main') { return }
     $t = [Convert]::ToBase64String($ms.ToArray())
+    Write-Host "::group::Bild $name"
     Write-Host "SHOT-BEGIN $name"
     for ($i = 0; $i -lt $t.Length; $i += 4000) { Write-Host "SHOT $($t.Substring($i, [Math]::Min(4000, $t.Length - $i)))" }
     Write-Host "SHOT-END $name"
+    Write-Host '::endgroup::'
   } catch { Write-Host "Kein Bildschirmfoto: $_" }
 }
 Add-Type @'
@@ -129,5 +134,5 @@ Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait
 Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 2
 Remove-Item $cfg, (Join-Path $env:LOCALAPPDATA 'Athan') -Recurse -Force -ErrorAction SilentlyContinue
-if ($script:fail) { throw "$($script:fail) Prüfung(en) fehlgeschlagen" }
+if ($script:fail) { Write-Host "$($script:fail.Count) Prüfung(en) fehlgeschlagen: $($script:fail -join ' | ')"; exit 1 }
 Write-Host 'Update: alle Prüfungen bestanden'

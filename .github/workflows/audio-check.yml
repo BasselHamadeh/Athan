@@ -13,8 +13,8 @@ jobs:
     if: inputs.only == '' || inputs.only == 'check'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: node tests/check-audio.mjs
@@ -24,8 +24,8 @@ jobs:
     if: inputs.only == '' || inputs.only == 'clips'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: ffmpeg
@@ -37,7 +37,7 @@ jobs:
           for f in sounds-check/*.caf; do
             ffprobe -v error -show_entries stream=codec_tag_string,sample_rate,channels:format=duration,size -of compact "$f" | tr '\n' ' '; echo " $f"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: athan-sounds
           path: sounds-check/
@@ -46,8 +46,8 @@ jobs:
     if: inputs.only == '' || inputs.only == 'probe'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: node scripts/probe-adhan.mjs
@@ -57,8 +57,8 @@ jobs:
     if: inputs.only == 'fajr'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: ffmpeg

@@ -19,8 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - name: Web-App fertig machen (Widget-Code, Prüfsumme)
@@ -65,9 +65,9 @@ jobs:
             echo "Lege die Secrets CLOUDFLARE_API_TOKEN und CLOUDFLARE_ACCOUNT_ID an (siehe README)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.skip != '1'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.check.outputs.skip != '1'
         with:
           node-version: '22'

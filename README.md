@@ -162,7 +162,7 @@ node scripts/build.mjs        # nach Änderungen in web/ oder widget/: Widget-Co
 ./build.sh                    # → dist/Athan.exe, dist/Athan-Setup-….msi
 ```
 
-Die MSI entsteht ohne WiX mit `tools/mkmsi` (eigener MSI-Erzeuger in Go). Wer lieber das offizielle WiX-Toolset nutzt: `installer/athan.wxs`. Der Workflow `.github/workflows/build.yml` baut bei jedem Push auf `main` die MSI auf Windows, **installiert und deinstalliert sie testweise** und stellt sie als Release bereit.
+Die MSI entsteht mit `tools/mkmsi` (eigener MSI-Erzeuger in Go). Der Workflow `.github/workflows/build.yml` baut bei jedem Push auf `main` die MSI auf Windows, **installiert und deinstalliert sie testweise** und stellt sie als Release bereit.
 
 Tests:
 
@@ -194,6 +194,5 @@ server/     gemeinsamer Kern (core.mjs) und derselbe Worker für den eigenen Ser
 widget/     iPhone-Widget (Scriptable)
 windows/    Windows-App (Go): Infobereich, Athan, Dua, Benachrichtigungen, Autostart
 tools/      mksyso (Icon/Version für die EXE), mkmsi (MSI-Erzeuger)
-installer/  WiX-Quelle (Alternative)
 deploy/     Docker, Caddy, systemd
 ```
