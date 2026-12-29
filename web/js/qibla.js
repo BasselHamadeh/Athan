@@ -3,6 +3,9 @@ import { qiblaBearing, distanceToKaabaKm } from './praytimes.js';
 import * as plat from './platform.js';
 import { sunPosition, sunGuide } from './sonne.js';
 import { $, t as tx, LOCALE, app, setHTML, setText, tz, fmtTime } from './state.js';
+import { playTock, wakeTones } from './audio.js';
+import { busy } from './athan.js';
+import { feel, feels, initFeel } from './spuerbar.js';
 
 const visible = () => !document.querySelector('[data-view="qibla"]').hidden && !document.hidden;
 const WINDS = ['Nord', 'Nordnordost', 'Nordost', 'Ostnordost', 'Ost', 'Ostsüdost', 'Südost', 'Südsüdost', 'Süd', 'Südsüdwest', 'Südwest', 'Westsüdwest', 'West', 'Westnordwest', 'Nordwest', 'Nordnordwest'];
@@ -75,7 +78,7 @@ export const Compass = {
   // Erlaubnis nur auf Handys/Tablets nötig (Touch); ein PC hat keinen Kompass
   needsPerm: typeof window.DeviceOrientationEvent?.requestPermission === 'function' && navigator.maxTouchPoints > 0,
   noSensor: navigator.maxTouchPoints === 0,
-  listening: false, got: false, denied: false, buzz: false, timer: 0,
+  listening: false, got: false, denied: false, right: false, told: -Infinity, timer: 0,
   // target = gefilterte Sensor-Richtung, shown = angezeigte Richtung (beide fortlaufend, ohne 360°-Sprung)
   target: null, shown: null, acc: null, src: 0, raf: 0, last: 0,
   listen() {
@@ -90,6 +93,7 @@ export const Compass = {
     window.addEventListener('deviceorientationabsolute', (e) => { if (e.alpha != null) this.onHeading(360 - e.alpha + scr(), null, 2); }, true);
   },
   request() {
+    if (feels !== 'vibrate') wakeTones();
     if (!this.needsPerm || this.got) { this.listen(); return; }
     try {
       DeviceOrientationEvent.requestPermission().then((r) => {
@@ -101,6 +105,7 @@ export const Compass = {
   },
   onShow() {
     this.listen();
+    this.right = false; feel(false); // stimmt die Richtung schon, kommt das Zeichen gleich noch einmal
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.status(false), 1500);
     this.status(true);
@@ -144,17 +149,30 @@ export const Compass = {
     const heading = ((this.shown % 360) + 360) % 360;
     const diff = ((qiblaBearing(app.S.location.lat, app.S.location.lon) - heading + 540) % 360) - 180;
     // Hysterese: erst bei < 3° „ausgerichtet“, erst ab > 5° wieder nicht
-    const aligned = Math.abs(diff) < (this.buzz ? 5 : 3);
+    const aligned = Math.abs(diff) < (this.right ? 5 : 3);
     box.classList.toggle('aligned', aligned);
+    if (aligned !== this.right) this.signal(aligned);
     setText($('#qiblaStatus'), tx(aligned ? 'Du schaust in Richtung Qibla' : diff > 0 ? 'Dreh dich {n}° nach rechts' : 'Dreh dich {n}° nach links', { n: Math.round(Math.abs(diff)) }));
-    setText($('#compassHint'), tx(this.acc != null && (this.acc < 0 || this.acc > 25)
-      ? 'Der Kompass ist gerade ungenau: Bewege das Handy einmal in Form einer Acht.' : 'Halte das Handy flach vor dich.'));
-    if (aligned && !this.buzz) { navigator.vibrate?.(60); this.buzz = true; }
-    if (!aligned) this.buzz = false;
+    const vague = this.acc != null && (this.acc < 0 || this.acc > 25);
+    $('#qiblaSun').hidden = !vague; // zeigt der Kompass richtig, braucht es die Sonne nicht
+    setText($('#compassHint'), tx(vague
+      ? 'Der Kompass ist gerade ungenau: Bewege das Handy einmal in Form einer Acht.' : feels === 'vibrate' ? 'Halte das Handy flach vor dich: Stimmt die Richtung, vibriert es.'
+        : feels ? 'Halte das Handy flach und lass den Daumen auf dem Kompass: Stimmt die Richtung, spürst du es.' : 'Halte das Handy flach vor dich.'));
+  },
+  /** Die Richtung stimmt (oder nicht mehr): Handy vibriert, iPhone tickt unter dem Daumen und gibt einen leisen Ton */
+  signal(aligned) {
+    this.right = aligned;
+    feel(aligned);
+    const now = performance.now();
+    if (!aligned || feels === 'vibrate' || busy() || now - this.told < 4000) return;
+    this.told = now;
+    playTock();
   },
   status(initial = false) {
-    const btn = $('#compassBtn'), st = $('#qiblaStatus');
+    const btn = $('#compassBtn'), st = $('#qiblaStatus'), pad = $('#qiblaFeel');
     btn.hidden = true;
+    pad.hidden = feels !== 'thumb' || !this.got;
+    pad.classList.toggle('pan', document.documentElement.scrollHeight > innerHeight + 1); // kleine Handys: weiter scrollen können
     if (this.got) return;
     setText($('#compassHint'), '');
     if (this.noSensor) { setText(st, ''); return; }
@@ -170,6 +188,7 @@ export const Compass = {
 
 export function bindQibla() {
   buildDial();
+  initFeel($('#qiblaFeel'));
   // Erlaubnis direkt beim Tippen auf den Reiter (iOS braucht dafür eine Berührung)
   $('.nav [data-tab="qibla"]').addEventListener('click', () => Compass.request());
   $('#compassBtn').onclick = () => Compass.request();

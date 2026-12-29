@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import worker, { Ledger } from '../cloudflare/worker.js';
 import { localEnv, assets } from '../server/local.mjs';
-import { computeDay, upcomingEvents } from '../web/js/praytimes.js';
+import { computeDay, qiblaBearing, upcomingEvents } from '../web/js/praytimes.js';
 import { phoneKeys } from './tools.mjs';
 
 const require = createRequire(process.env.PLAYWRIGHT_DIR ? path.join(process.env.PLAYWRIGHT_DIR, 'x.js') : import.meta.url);
@@ -57,9 +57,11 @@ const URL0 = `http://127.0.0.1:${server.address().port}/`;
 // ---------------- Browser ----------------
 const PHONES = {
   iphone: { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' },
+  kurz: null, // iPhone beim Öffnen vom Startbildschirm: iOS zeigt erst eine Statusleiste zu wenig (unten gesetzt)
   android: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36' },
   computer: { viewport: { width: 1180, height: 780 } },
 };
+PHONES.kurz = { ...PHONES.iphone, viewport: { width: 393, height: 793 }, screen: { width: 393, height: 852 } };
 const place = { name: 'Saarbrücken', region: 'Saarland', country: 'Deutschland', cc: 'DE', lat: 49.2354, lon: 6.9965, tz: 'Europe/Berlin' };
 const launch = async (args = []) => {
   const o = { args };
@@ -68,7 +70,7 @@ const launch = async (args = []) => {
 const browser = await launch(['--autoplay-policy=no-user-gesture-required']);
 let users = 0;
 
-async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '' } = {}) {
+async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '', init = null } = {}) {
   const ctx = await browser.newContext({ ...PHONES[phone], locale, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
   const page = await ctx.newPage(), errors = [];
   page.setDefaultTimeout(8000);
@@ -98,6 +100,7 @@ async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, vie
     };
     window.__sw = (data) => sw.dispatchEvent(Object.assign(new Event('message'), { data }));
   }, [settings === null || settings === 'neu' ? null : place, settings || {}, perm, standalone && phone !== 'computer', `https://push.test/${id}`, k.keys]);
+  if (init) await page.addInitScript(init);
   await page.goto(`${URL0}${query}#${view}`);
   await page.waitForFunction(() => document.querySelector('#nextName').textContent !== 'Athan' && document.body.classList.contains('ready'), null, { timeout: 10000 });
   await sleep(250);
@@ -457,6 +460,67 @@ const tests = {
     const gap = await c.page.evaluate(async () => { const { inspect } = await import('/js/gebet.js'), x = inspect(), i = x.cues.findIndex((q) => x.steps[q.step].title === 'Verbeugung') + 1; return [x.steps[0].title, x.cues[i + 1].t - x.cues[i].t]; });
     ok('Eingeschaltet: Athan zuerst, Pausen zum Nachsprechen', gap[0] === 'Athan' && gap[1] > 5, gap.join(', '));
     await c.done('Auf Wunsch');
+  },
+  async 'Volle Höhe auf dem iPhone'() {
+    // iOS öffnet die App eine Statusleiste zu kurz und zieht sie erst auf, wenn die Seite höher ist als dieser Ausschnitt.
+    // Dort ist 100vh schon der ganze Bildschirm; der Testbrowser kennt den Unterschied nicht, also bekommt er den Wert gesagt.
+    const init = () => { const s = new CSSStyleSheet(); s.replaceSync('html.installed:not(.low) { --vh: 852px !important; }'); document.adoptedStyleSheets = [s]; };
+    const look = (a) => a.page.evaluate(() => { const n = document.querySelector('.nav'); return `${n.getBoundingClientRect().bottom} ${getComputedStyle(n).opacity} ${document.documentElement.scrollHeight}`; });
+    const a = await open({ phone: 'kurz', at: t.asr + 5 * MIN, init });
+    ok('Beim Öffnen ist die Seite höher als der Ausschnitt, die Leiste wartet', (await look(a)) === '793 0 852', await look(a));
+    await a.page.setViewportSize({ width: 393, height: 852 }); await sleep(500); // das tut iOS daraufhin
+    ok('Dann sitzt sie ganz unten', (await look(a)) === '852 1 852', await look(a));
+    for (const v of ['monat', 'heute']) { await a.page.tap(`.nav [data-tab="${v}"]`); await a.run(200); }
+    ok('Und bleibt dort', (await look(a)) === '852 1 852', await look(a));
+    await a.done('Volle Höhe');
+    const b = await open({ phone: 'kurz', at: t.asr + 5 * MIN, init });
+    await b.run(1000); ok('Tut iOS nichts, wird die Seite deutlich höher', (await look(b)).endsWith(' 1092'), await look(b));
+    await b.run(2500); await sleep(400); ok('Hilft auch das nicht: alles passt in den Ausschnitt', (await look(b)) === '793 1 793', await look(b));
+    await b.done('Volle Höhe, Notlösung');
+    const c = await open({ phone: 'android', at: t.asr + 5 * MIN });
+    ok('Android: unverändert', (await look(c)) === '915 1 915', await look(c)); await c.done('Android');
+  },
+  async 'Qibla spürbar'() {
+    const q = qiblaBearing(place.lat, place.lon);
+    const turn = async (a, h, n = 30) => { for (let i = 0; i < n; i++) { await a.page.evaluate((h) => { const e = new Event(/Android/.test(navigator.userAgent) ? 'deviceorientationabsolute' : 'deviceorientation'); e.alpha = 360 - h; if (e.type === 'deviceorientation') { e.webkitCompassHeading = h; e.webkitCompassAccuracy = 10; } dispatchEvent(e); }, h); await a.finger?.(); await a.page.clock.runFor(40); } await sleep(50); };
+    // Android vibriert, einmal je Treffer
+    const an = await open({ phone: 'android', at: t.asr + 5 * MIN, init: () => { window.__buzz = []; Navigator.prototype.vibrate = (x) => { window.__buzz.push(x.join()); return true; }; } });
+    await an.page.tap('.nav [data-tab="qibla"]'); await an.run(300);
+    await turn(an, q + 60); const before = await an.page.evaluate(() => window.__buzz.length); await turn(an, q); await turn(an, q + 2);
+    ok('Android vibriert, sobald die Richtung stimmt, und nur einmal', before === 0 && (await an.page.evaluate(() => window.__buzz.join('|'))) === '70,60,70' && (await an.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla');
+    await an.done('Android');
+    // iPhone: ein Schalter tickt unter dem ruhenden Finger, wenn er umspringt – hier so ausgewertet wie in WebKit (CheckboxSwitch.cpp)
+    const init = () => {
+      delete Navigator.prototype.vibrate; window.__ticks = 0; window.__tones = 0;
+      Object.defineProperty(HTMLInputElement.prototype, 'switch', { get() { return this.hasAttribute('switch'); } });
+      const osc = BaseAudioContext.prototype.createOscillator; BaseAudioContext.prototype.createOscillator = function () { window.__tones++; return osc.call(this); };
+      const all = new WeakMap(), x = (el, p) => p.pageX - scrollX - el.getBoundingClientRect().left;
+      addEventListener('touchstart', (e) => { const el = e.target; if (!el.matches('input[switch]') || e.targetTouches.length !== 1) return; const s = { p: e.targetTouches[0] }; all.set(el, s); setTimeout(() => { s.start = x(el, s.p); s.on = el.checked; }, 200); });
+      addEventListener('touchmove', (e) => {
+        const el = e.target, s = all.get(el); if (!s) return; s.p = e.targetTouches[0]; if (s.start === undefined || el.disabled) return;
+        const rtl = getComputedStyle(el).direction === 'rtl', thumbLeft = rtl ? !!s.on : !s.on, w = el.offsetWidth, free = w - el.offsetHeight;
+        const mid = s.changed ? w / 2 : thumbLeft && s.start > free ? s.start + w * 0.4 : !thumbLeft && s.start < free ? s.start - w * 0.4 : w / 2;
+        if ((x(el, s.p) < mid) !== thumbLeft) { s.changed = true; s.on = !s.on; window.__ticks++; }
+      });
+      addEventListener('touchend', (e) => { const el = e.target, s = all.get(el); if (s && !e.defaultPrevented && !el.disabled && !(s.changed && s.on === el.checked)) window.__ticks += 100; }); // Loslassen schaltet um
+    };
+    for (const lang of ['de', 'ar']) {
+      const a = await open({ at: t.asr + 5 * MIN, init, settings: { lang } });
+      const cdp = await a.page.context().newCDPSession(a.page), ticks = () => a.page.evaluate(() => window.__ticks), pos = { x: 130, y: 520 };
+      const touch = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [pos] });
+      const down = async () => { await touch('touchStart'); pos.x += 25; await touch('touchMove'); let i = 0; a.finger = async () => { pos.x += i++ % 2 ? 1 : -1; await touch('touchMove'); }; }; // ein ruhender Daumen wackelt immer ein wenig
+      const up = async () => { a.finger = null; await touch('touchEnd'); await a.run(50); };
+      await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300);
+      ok(`iPhone (${lang}): Fläche für den Daumen erst mit laufendem Kompass`, !(await a.page.isVisible('#qiblaFeel')));
+      await turn(a, q + 60); await down(); await turn(a, q + 60); await turn(a, q + 9);
+      ok(`iPhone (${lang}): falsche Richtung bleibt still`, (await ticks()) === 0 && (await a.page.isVisible('#qiblaFeel')) && (await a.page.evaluate(() => window.__tones)) === 0, await ticks());
+      await turn(a, q); ok(`iPhone (${lang}): dreimal Ticken und ein Ton, sobald sie stimmt`, (await ticks()) === 3 && (await a.page.evaluate(() => window.__tones)) === 4, `${await ticks()} ${await a.page.evaluate(() => window.__tones)}`);
+      await turn(a, q + 1); await up(); ok(`iPhone (${lang}): danach still, auch beim Loslassen`, (await ticks()) === 3, await ticks());
+      await down(); await turn(a, q); ok(`iPhone (${lang}): Daumen erst später aufgelegt: tickt auch`, (await ticks()) === 6, await ticks());
+      await turn(a, q + 60); await up(); ok(`iPhone (${lang}): Loslassen in falscher Richtung bleibt still`, (await ticks()) === 6, await ticks());
+      ok(`iPhone (${lang}): Seite passt, nichts ragt heraus`, await a.page.evaluate(() => document.documentElement.scrollWidth === innerWidth && document.documentElement.scrollHeight === innerHeight));
+      await a.done(`iPhone (${lang})`);
+    }
   },
   async 'Sprachen'() {
     // jede Ansicht in Englisch und Arabisch: nichts Deutsches bleibt stehen, alles passt

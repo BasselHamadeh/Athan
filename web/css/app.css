@@ -19,14 +19,19 @@
   --s1: 1.25rem; --s2: 1.5625rem; --s3: 1.953rem; --s4: 2.441rem;
   --r-field: 10px; --r-card: 20px;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --vh: 100dvh; /* sichtbare Höhe */
 }
+/* iPhone-App vom Startbildschirm: 100vh ist der ganze Bildschirm, 100dvh beim Öffnen eine Statusleiste zu wenig.
+   Ist die Seite von Anfang an höher als der zu kurze Ausschnitt, zieht iOS ihn auf (js/vollbild.js). */
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) { html:not(.low) { --vh: 100vh; } } }
+html.installed:not(.low) { --vh: 100vh; }
 
 /* ---------- Grundlagen ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--lapis-950); touch-action: manipulation; }
 html.ov-open, html:has(dialog[open]) { overflow: hidden; }
 body {
-  margin: 0; min-height: 100dvh; opacity: 0; animation: show 0s 5s forwards; color: var(--parchment); font: 400 1rem/1.5 var(--sans);
+  margin: 0; min-height: var(--vh); opacity: 0; animation: show 0s 5s forwards; color: var(--parchment); font: 400 1rem/1.5 var(--sans);
   -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overflow-x: hidden;
 }
 @keyframes show { to { opacity: 1; } }
@@ -58,13 +63,15 @@ a { color: var(--gold); }
 @keyframes meteor { 0% { opacity: 0; transform: rotate(155deg) translateX(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: rotate(155deg) translateX(-260px); } }
 
 /* ---------- Gerüst und Navigation (Handy: unten, breit: links) ---------- */
-.app { position: relative; z-index: 1; min-height: 100dvh; display: flex; flex-direction: column; }
+.app { position: relative; z-index: 1; min-height: var(--vh); display: flex; flex-direction: column; }
 .views { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: calc(var(--safe-t) + 14px) 16px calc(94px + var(--safe-b)); }
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: space-around;
   padding: 7px 6px calc(5px + var(--safe-b)); background: rgba(6, 16, 40, .88); border-top: 1px solid var(--gold-line);
-  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); transition: opacity .25s;
 }
+html.short .nav { opacity: 0; transition: none; } /* noch nicht an ihrem Platz */
+html.tall .app { min-height: calc(var(--vh) + 240px); }
 .nav a {
   display: flex; flex: 1 1 0; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 1px 0 3px;
   color: var(--parchment-3); text-decoration: none; font-size: .7rem; font-weight: 500; border-radius: 14px;
@@ -91,7 +98,7 @@ html.computer .phone-only { display: none; }
 @media (min-width: 900px) {
   .app { flex-direction: row; }
   .nav {
-    position: sticky; top: 0; height: 100dvh; flex-direction: column; justify-content: flex-start; gap: 6px;
+    position: sticky; top: 0; height: var(--vh); flex-direction: column; justify-content: flex-start; gap: 6px;
     width: 96px; padding: 18px 8px; border-top: 0; border-inline-end: 1px solid var(--gold-line); background: rgba(6, 16, 40, .5);
   }
   .nav a { flex: none; font-size: .75rem; padding: 7px 2px; }
@@ -213,7 +220,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .no-place .next-name { font-size: var(--s4); }
 .no-place .next-at { max-width: 30ch; margin: 10px auto 0; font: 400 1rem/1.5 var(--sans); letter-spacing: 0; color: var(--parchment-2); }
 .no-place .dates { visibility: hidden; }
-.no-place .today-body { min-height: calc(100dvh - 250px); align-content: center; }
+.no-place .today-body { min-height: calc(var(--vh) - 250px); align-content: center; }
 
 .ramadan-bar { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
 .ramadan-bar div { display: flex; flex-direction: column; align-items: center; min-width: 124px; padding: 7px 18px; border: 1px solid var(--gold-line); border-radius: 16px; background: var(--panel); }
@@ -270,15 +277,15 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 
 /* Handy und Tablet hochkant: Kuppel, Fenster und Fußzeile füllen genau die Seite – die Fenster nehmen den Rest der Höhe */
 @media (max-width: 639px), (max-width: 899px) and (orientation: portrait) {
-  .view-today:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 108px); --rest: 246px; --least: 96px;
-    --dome: max(252px, min(100vw, 620px, (100dvh - var(--safe-t) - var(--safe-b) - var(--rest) - 2 * var(--least)) / .645)); }
+  .view-today:not([hidden]) { display: flex; flex-direction: column; min-height: calc(var(--vh) - var(--safe-t) - var(--safe-b) - 108px); --rest: 246px; --least: 96px;
+    --dome: max(252px, min(100vw, 620px, (var(--vh) - var(--safe-t) - var(--safe-b) - var(--rest) - 2 * var(--least)) / .645)); }
   .dome { left: 50%; margin: 0; transform: translateX(-50%); }
   [dir="rtl"] .dome { left: auto; right: 50%; transform: translateX(50%); }
   .today-body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; }
-  .view-today .win { aspect-ratio: auto; height: clamp(var(--least), calc((100dvh - var(--safe-t) - var(--safe-b) - var(--rest) - var(--dome) * .645) / 2), max(196px, 28vw)); }
+  .view-today .win { aspect-ratio: auto; height: clamp(var(--least), calc((var(--vh) - var(--safe-t) - var(--safe-b) - var(--rest) - var(--dome) * .645) / 2), max(196px, 28vw)); }
   .view-today .win { container-type: size; }
   /* Ramadan: Kopf und Kuppel etwas knapper, damit trotzdem alles auf eine Seite passt */
-  html.deco .view-today:not([hidden]) { --rest: 366px; min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 142px); }
+  html.deco .view-today:not([hidden]) { --rest: 366px; min-height: calc(var(--vh) - var(--safe-t) - var(--safe-b) - 142px); }
   html.deco .day-chip { max-width: calc(100% - 60px); margin-bottom: 4px; }
   .ramadan-bar { flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .ramadan-bar div { flex-direction: row; align-items: baseline; gap: 7px; min-width: 0; padding: 4px 12px; border-radius: 999px; }
@@ -306,13 +313,13 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 }
 @media (max-width: 639px) and (max-height: 700px), (min-width: 640px) and (max-height: 500px) { html.deco:not(.no-place) .day-chip, html.deco .lanterns { display: none; } }
 /* Handy quer: der Bogen ist ganz zu sehen */
-@media (min-width: 640px) and (max-width: 899px) and (orientation: landscape) { .view-today { --dome: clamp(300px, (100dvh - 150px) * 1.55, 620px); } html.deco .view-today { --dome: clamp(276px, (100dvh - 200px) * 1.55, 620px); } }
+@media (min-width: 640px) and (max-width: 899px) and (orientation: landscape) { .view-today { --dome: clamp(300px, (var(--vh) - 150px) * 1.55, 620px); } html.deco .view-today { --dome: clamp(276px, (var(--vh) - 200px) * 1.55, 620px); } }
 @media (min-width: 900px), (min-width: 640px) and (orientation: landscape) {
   .view-today .arcade { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 }
 @media (min-width: 900px) {
-  .view-today:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - 68px); --dome: clamp(330px, (100dvh - 28.2rem) * 1.55, 860px); }
-  html.deco .view-today { --dome: clamp(268px, (100dvh - 39.5rem) * 1.55, 700px); }
+  .view-today:not([hidden]) { display: flex; flex-direction: column; min-height: calc(var(--vh) - 68px); --dome: clamp(330px, (var(--vh) - 28.2rem) * 1.55, 860px); }
+  html.deco .view-today { --dome: clamp(268px, (var(--vh) - 39.5rem) * 1.55, 700px); }
   .topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
   .place { justify-self: start; }
   .clock { display: block; margin: 0; font: 200 2.5rem/1 var(--sans); font-variant-numeric: tabular-nums; }
@@ -420,9 +427,16 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .empty p { margin: 0 0 16px; color: var(--parchment-2); }
 
 /* ---------- Qibla ---------- */
-.compass-wrap { display: grid; gap: 20px; justify-items: center; margin-top: 26px; }
+.compass-wrap { position: relative; display: grid; gap: 20px; justify-items: center; margin-top: 26px; }
+/* iPhone: Fläche für den Daumen, darin ein unsichtbarer Schalter, sechsmal so breit (js/spuerbar.js) */
+.feel { position: absolute; inset: -12px 0 0; z-index: 2; overflow: hidden; overflow: clip; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.feel, .feel input { touch-action: none; }
+.feel.pan, .feel.pan input { touch-action: pan-y; }
+.feel input { position: absolute; top: 0; left: -100%; width: 600%; height: 100%; margin: 0; opacity: 0; -webkit-appearance: none; appearance: none; direction: ltr; }
+.feel.over input { left: -400%; }
 .compass { position: relative; width: min(82vw, 40dvh, 400px); min-width: 250px; aspect-ratio: 1; }
-.dial { width: 100%; height: 100%; will-change: transform; }
+.dial-box { height: 100%; overflow: hidden; border-radius: 50%; } /* die Ecken der gedrehten Scheibe ragen sonst seitlich aus der Seite */
+.dial { display: block; width: 100%; height: 100%; will-change: transform; }
 .dial-face { fill: rgba(6, 17, 42, .72); }
 .dial-rim { fill: none; stroke: var(--gold); stroke-width: 1.6; transition: stroke .3s, stroke-width .3s; }
 .tick { stroke: var(--parchment-3); stroke-width: 1; }
@@ -436,18 +450,29 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .lubber { position: absolute; left: 50%; top: -12px; width: 0; height: 0; transform: translateX(-50%); border: solid transparent; border-width: 15px 9px 0; border-top-color: var(--iznik); }
 .compass.aligned .dial-rim { stroke: var(--iznik); stroke-width: 4; }
 .compass.aligned .lubber { border-top-color: var(--parchment); }
+.compass::before, .compass::after { content: ""; position: absolute; inset: 3%; border-radius: 50%; opacity: 0; pointer-events: none; }
+.compass::before { box-shadow: 0 0 70px 6px var(--iznik); transition: opacity .4s; }
+.compass::after { border: 3px solid var(--iznik); }
+.compass.aligned::before { opacity: .6; }
+.compass.aligned::after { animation: qibla-wave 1s ease-out .05s 2; }
+@keyframes qibla-wave { from { opacity: .9; } to { opacity: 0; transform: scale(1.22); } }
 .qibla-read { max-width: 380px; text-align: center; }
-.qibla-status { min-height: 1.5em; margin: 0 0 8px; color: var(--iznik); font-size: 1.08rem; font-weight: 600; }
+.qibla-status { width: fit-content; min-height: 1.5em; margin: 0 auto 6px; padding: 3px 16px; border-radius: 999px; color: var(--iznik); font-size: 1.08rem; font-weight: 600; transition: background .3s, color .3s; }
+.compass.aligned ~ .qibla-read .qibla-status { background: var(--iznik); color: var(--lapis-950); }
 .qibla-status:empty { display: none; }
 .qibla-read .btn { margin-bottom: 14px; }
 .deg { margin: 6px 0 0; font: 200 4.2rem/1 var(--sans); font-variant-numeric: tabular-nums; }
 .deg .unit { color: var(--gold); }
-.dist { margin: 8px 0 0; font: 400 var(--s1) var(--serif); }
+.dist { margin: 8px 0 0; font: 400 var(--s1)/1.4 var(--serif); }
 .hint { margin: 12px 0 0; font-size: .87rem; color: var(--parchment-3); }
+/* niedrige Handys (iPhone mini, SE): alles ohne Scrollen */
+@media (max-width: 639px) and (max-height: 830px) { .compass-wrap { margin-top: 20px; gap: 14px; } .deg { font-size: 3.7rem; } }
+@media (max-width: 639px) and (max-height: 700px) { .compass { width: min(82vw, 36dvh); min-width: 236px; } .deg { font-size: 3rem; margin-top: 2px; } .dist { margin-top: 4px; } .compass-wrap .hint { margin-top: 8px; } }
 @media (min-width: 900px) {
   .compass-wrap { grid-template-columns: auto 1fr; align-items: center; justify-items: start; gap: 60px; min-height: 70dvh; margin-top: 0; }
   .compass { width: min(420px, 62dvh); }
   .qibla-read { text-align: start; }
+  .qibla-status { margin-inline: 0; }
 }
 
 /* ---------- Monat ---------- */
@@ -851,7 +876,7 @@ html.ramadan .dial-face { fill: rgba(20, 11, 52, .72); }
 /* Girlande als eigener Streifen ganz oben (scrollt mit, liegt nie über Überschriften oder Zeiten) */
 .garland { position: absolute; top: calc(var(--safe-t) - 4px); left: 0; width: 100%; height: 48px; z-index: 0; pointer-events: none; overflow: visible; }
 html.deco .views { padding-top: calc(var(--safe-t) + 48px); }
-@media (min-width: 900px) { .garland { height: 96px; } html.deco .views { padding-top: calc(var(--safe-t) + 114px); } html.deco .view-today:not([hidden]) { min-height: calc(100dvh - 154px); } }
+@media (min-width: 900px) { .garland { height: 96px; } html.deco .views { padding-top: calc(var(--safe-t) + 114px); } html.deco .view-today:not([hidden]) { min-height: calc(var(--vh) - 154px); } }
 /* breite Bildschirme: nicht mitwachsen (sonst hingen die Laternen über Uhr und Datum), an den Enden ausblenden */
 @media (min-width: 1300px) { .garland { left: 50%; width: 1240px; height: 146px; margin-left: -580px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent); } }
 .g-string { fill: none; stroke: rgba(242, 181, 76, .45); stroke-width: 1.4; }

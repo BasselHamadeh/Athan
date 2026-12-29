@@ -38,6 +38,25 @@ function playChime(volume = 0.8, repeats = 3) {
   };
 }
 
+/** In einer Berührung aufrufen: danach dürfen kurze Töne von selbst kommen. */
+export function wakeTones() { audioCtx()?.resume?.().catch(() => {}); }
+/** Zwei kurze, leise Töne; bei stummgeschaltetem iPhone schweigen sie. */
+export function playTock() {
+  if (ctx?.state !== 'running') return;
+  const out = ctx.createGain(); out.gain.value = 0.22; out.connect(ctx.destination);
+  [[330, 0.02], [494, 0.15]].forEach(([f, at]) => {
+    for (const [mult, amp, long] of [[1, 1, 0.24], [4, 0.22, 0.06]]) { // wie ein Holzstab: Grundton und ein kurzer Anschlag
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+      o.frequency.value = f * mult;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(amp, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + long + 0.02);
+    }
+  });
+  setTimeout(() => out.disconnect(), 800);
+}
+
 // ---------------- Eigene Aufnahme (IndexedDB) ----------------
 const DB = 'athan-audio', STORE = 'files';
 function db() {

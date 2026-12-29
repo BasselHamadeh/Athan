@@ -13,13 +13,13 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Athan">
-  <meta name="athan-build" content="f7bff47729">
+  <meta name="athan-build" content="0e4988545c">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/app.css?v=f7bff47729">
-  <script src="js/boot.js?v=f7bff47729" defer></script>
+  <link rel="stylesheet" href="css/app.css?v=0e4988545c">
+  <script src="js/boot.js?v=0e4988545c" defer></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -224,8 +224,9 @@
         </header>
         <div class="empty" id="qiblaEmpty" hidden><p>Wähle zuerst deinen Ort, dann zeigt Athan dir die Gebetsrichtung.</p><button class="btn btn-gold" data-pick type="button">Ort wählen</button></div>
         <div class="compass-wrap" id="qiblaBody">
+          <div class="feel" id="qiblaFeel" aria-hidden="true" hidden></div>
           <div class="compass" id="compass" aria-hidden="true">
-            <svg viewBox="0 0 320 320" class="dial" id="dial">
+            <div class="dial-box"><svg viewBox="0 0 320 320" class="dial" id="dial">
               <defs>
                 <pattern id="khatam" width="40" height="40" patternUnits="userSpaceOnUse">
                   <path d="M20 4l4.7 11.3L36 20l-11.3 4.7L20 36l-4.7-11.3L4 20l11.3-4.7z M8.7 8.7l11.3 4.7 11.3-4.7-4.7 11.3 4.7 11.3-11.3-4.7-11.3 4.7 4.7-11.3z" fill="none" stroke="#D8B26E" stroke-opacity=".12" stroke-width=".8"/>
@@ -242,7 +243,7 @@
                 <text x="38" y="166" text-anchor="middle" data-t>W</text>
               </g>
               <g id="qiblaPointer"></g>
-            </svg>
+            </svg></div>
             <div class="lubber" aria-hidden="true"></div>
           </div>
           <div class="qibla-read">

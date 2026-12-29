@@ -8,7 +8,7 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Sprachen | Deutsch, English, العربية (Einstellungen ganz oben), auch in Mitteilungen und im Infobereich | Deutsch, English, العربية, auch in Mitteilungen, Widget und Bildern |
 | Gebetszeiten, Kalender | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF |
 | Gebet mit Begleitung | ✓ Stimme, Text und Haltung, Schritt für Schritt | ✓ auch bei gesperrtem Bildschirm |
-| Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor |
+| Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor. Stimmt die Richtung, leuchtet er auf; Android vibriert, das iPhone (ab iOS 17.4) tickt unter dem Daumen und gibt einen leisen Ton |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar); bei gesperrtem iPhone auf Wunsch über Bark |
@@ -180,6 +180,7 @@ web/        Web-App (PWA) – auch die Oberfläche der Windows-App
   js/today.js       „Heute“ mit Sonnenbogen          js/settings.js   Einstellungen, Mitteilungen
   js/iphone.js      Bark und Widget                  js/praytimes.js  Gebetszeiten, Qibla, Zeitzonen
   js/i18n.js        Sprache; Texte: text-en.js, text-ar.js (Deutsch steht im Code)
+  js/vollbild.js    iPhone: App beim Öffnen auf volle Höhe   js/spuerbar.js  Vibrieren und Ticken bei der Qibla
   sw.js             Offline, Push, Versionen
 cloudflare/ Worker und Versand-Zentrale (ledger.js, deliver.js)
 server/     gemeinsamer Kern (core.mjs) und derselbe Worker für den eigenen Server

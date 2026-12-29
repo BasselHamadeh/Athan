@@ -1,4 +1,5 @@
 // Athan – Start, Ansichten, Speichern und Updates
+import { fillScreen } from './vollbild.js';
 import { initSky } from './sky.js';
 import { loadCustom } from './audio.js';
 import * as plat from './platform.js';
@@ -135,6 +136,7 @@ const json = async (path, opts) => (await fetch(path, opts)).json();
 
 async function start() {
   document.documentElement.classList.toggle('computer', plat.isComputer);
+  fillScreen();
   translatePage();
   document.body.classList.add('ready');
   initSky();
