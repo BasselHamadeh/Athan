@@ -169,6 +169,13 @@ function loop() {
   raf = requestAnimationFrame(step);
 }
 
+/** Beim Beten scrollt niemand: Passt ein Text nicht ganz auf den Bildschirm, wird die Schrift stufenweise kleiner. */
+const SIZES = ['s', 'm', 'l', 'xl', 'xxl'];
+function fit(box, size) {
+  box.dataset.size = size;
+  for (let k = SIZES.indexOf(size); k >= 0 && k < SIZES.length - 1 && box.scrollHeight > box.clientHeight; k++) box.dataset.size = SIZES[k + 1];
+}
+
 function show(i) {
   const jump = i !== at + 1, before = at >= 0 && !jump ? cue(at) : null;
   at = i;
@@ -178,11 +185,12 @@ function show(i) {
   // arabisch: der Wortlaut selbst, dazu nur die Hinweise zur Bewegung
   const about = item.hint || (AR && item.ar ? '' : item.de);
   setText($('#prAr'), item.ar || ''); setText($('#prTr'), item.wait ? tx(item.tr) : AR ? '' : item.tr || ''); $('#prTr').toggleAttribute('data-own', !!item.wait); setText($('#prDe'), about ? tx(about, { name: INFO[prayer].name, r: R }) : '');
-  const box = $('#prText');
-  box.dataset.size = !long ? 'text' : long > 150 ? 'xl' : long > 80 ? 'l' : long > 34 ? 'm' : 's';
+  const box = $('#prText'), fresh = !before || before.item.ar !== item.ar || before.index !== index;
   // Zählen: „2 von 3“ als Punkte, im Koran die Versnummer
   setHTML($('#prN'), item.of ? Array.from({ length: item.of }, (_, k) => `<i class="${k < item.n ? 'on' : ''}"></i>`).join('') : item.no ? tx('Vers {n}', { n: item.no }) : '');
-  if (!before || before.item.ar !== item.ar || before.index !== index) { box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); }
+  if (fresh) box.classList.remove('in');
+  fit(box, !long ? 'text' : long > 150 ? 'xl' : long > 80 ? 'l' : long > 34 ? 'm' : 's');
+  if (fresh) { void box.offsetWidth; box.classList.add('in'); }
   setText($('#prCount'), step.rakat ? tx('{n}. Rak’a von {of}', { n: step.rakat, of: R }) : tx('{r} Rak’a', { r: R }));
   setHTML($('#prRakat'), Array.from({ length: R }, (_, k) => `<svg class="${step.rakat === k + 1 ? 'now' : step.rakat > k + 1 ? 'done' : ''}"><use href="#i-arch" width="100%" height="100%"/></svg>`).join(''));
   const next = track.steps[index + 1];

@@ -80,7 +80,9 @@ const webkitCompass = () => {
     const s = sessionStorage;
     if (s.answer) return s.answer;
     if (!tap) throw new DOMException('', 'NotAllowedError');
-    s.asked = (+s.asked || 0) + 1; return (s.answer = window.__no ? 'denied' : 'granted');
+    s.asked = (+s.asked || 0) + 1;
+    if (window.__open) await new Promise((r) => { window.__close = r; }); // Apples Fenster bleibt offen, bis jemand antwortet
+    return (s.answer = window.__no ? 'denied' : 'granted');
   };
 };
 async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '', init = null } = {}) {
@@ -486,6 +488,10 @@ const tests = {
     ok('Kein Athan davor, Ton läuft von selbst', (await a.sound()) === 'pray:pray' && (await look()) === '3 Rak’a Gleich geht es los' && !(await a.page.evaluate(async () => (await import('/js/athan.js')).player.paused)));
     const cues = await a.page.evaluate(async () => { const { inspect } = await import('/js/gebet.js'), x = inspect(); return x.cues.slice(0, 4).map((c) => [c.t, x.steps[c.step].items[c.item].tr]); });
     ok('Nach drei Sekunden der Takbir, gleich danach al-Fatiha', cues[1][0] < 3.5 && cues[1][1] === 'Allahu akbar' && cues[2][1].startsWith('Bismi llah') && cues[2][0] - cues[1][0] < 2.6, cues.map((c) => c[0].toFixed(1)).join(', '));
+    // Schlussgruß: von hinten gesehen erst nach rechts, dann nach links
+    const face = async (k) => { await a.page.evaluate(async (k) => { const { inspect } = await import('/js/gebet.js'), x = inspect(); inspect(x.cues.findIndex((c) => x.steps[c.step].title === 'Schlussgruß') + k); }, k); await a.run(2500); return a.page.evaluate(() => { const [h, f] = ['.f-hood', 'ellipse.f-skin'].map((s) => document.querySelector(`#prFigure ${s}`)); return [Math.round(f.getAttribute('cx') - h.getAttribute('cx')), document.querySelector('#prDe').textContent].join(' '); }); };
+    const greet = [await face(0), await face(1)]; ok('Schlussgruß erst rechts, dann links – auch auf dem Bild', /^[4-9] Kopf nach rechts drehen\.$/.test(greet[0]) && /^-[4-9] Kopf nach links drehen\.$/.test(greet[1]), greet.join(' | '));
+    await a.page.evaluate(async () => (await import('/js/gebet.js')).inspect(0)); await a.run(100);
     // Bildschirm für Bildschirm bis zum Ende – muss genau die Folge des Maghrib-Gebets sein
     const seen = [];
     for (let i = 0; i < 40 && (await state()) === 'run'; i++) { seen.push(await look()); await a.page.tap('#prNext'); await sleep(60); }
@@ -520,6 +526,9 @@ const tests = {
     ok('Ohne Verbindung: Hinweis statt halbem Gebet', await b.page.isVisible('#praySilent') && (await b.page.evaluate(() => document.querySelector('#prayer').hidden)));
     await b.page.tap('#praySilent'); await b.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
     ok('Ohne Stimme: Text und Haltung laufen trotzdem', (await b.text('#prStep')) === 'Gleich geht es los' && (await b.sound()) === 'pray:pray');
+    await b.page.setViewportSize({ width: 360, height: 740 });
+    const cut = await b.page.evaluate(async () => { const { inspect } = await import('/js/gebet.js'), x = inspect(), box = document.querySelector('#prText'), out = []; for (let i = 0; i < x.cues.length; i++) { inspect(i); if (box.scrollHeight > box.clientHeight) out.push(document.querySelector('#prTr').textContent || document.querySelector('#prAr').textContent); } return [x.cues.length, out]; });
+    ok('Kleines Handy: jeder Text ganz zu sehen, ohne zu scrollen', cut[0] > 150 && !cut[1].length, cut[1].length ? cut[1].slice(0, 3).join(' | ') : `${cut[0]} Teile`);
     voices = true; await b.done('Ohne Stimme');
     // auf Wunsch: Athan davor und Zeit zum Nachsprechen; Einstellungen aus 1.12.0 werden übernommen, der Athan davor aber abgeschaltet
     const c = await open({ at: t.maghrib + 5 * MIN, view: 'beten', settings: { v: 4, pray: { suras: ['110', '113'], athan: true, hear: 'imam', pace: 'swift', reciter: 'husary' } } });
@@ -549,30 +558,39 @@ const tests = {
     const c = await open({ phone: 'android', at: t.asr + 5 * MIN });
     ok('Android: unverändert', (await look(c)) === '915 1 915', await look(c)); await c.done('Android');
   },
-  async 'Qibla fragt nur auf Knopfdruck'() {
+  async 'Qibla fragt beim Antippen'() {
     const q = qiblaBearing(place.lat, place.lon), off = declination(place.lat, place.lon, t.asr);
     const asked = (a) => a.page.evaluate(() => +sessionStorage.asked || 0), on = (a) => a.page.isVisible('#compassBtn');
     const head = async (a, h) => { for (let i = 0; i < 30; i++) { await a.page.evaluate((h) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = h; e.webkitCompassAccuracy = 10; dispatchEvent(e); }, h); await a.page.clock.runFor(40); } await sleep(50); };
     const a = await open({ at: t.asr + 5 * MIN });
-    await a.page.tap('.nav [data-tab="qibla"]'); await a.run(2000);
-    ok('Beim Öffnen fragt nichts nach, der Kompass ist ein Knopf', (await asked(a)) === 0 && (await on(a)) && (await a.text('#compassBtn')) === 'Kompass einschalten' && (await a.text('#qiblaStatus')) === '');
+    await a.page.evaluate(() => { window.__open = true; });
+    ok('Vorher fragt nichts nach', (await asked(a)) === 0);
+    await a.page.tap('.nav [data-tab="qibla"]'); await a.run(3000);
+    ok('Reiter angetippt: einmal gefragt, darunter bleibt die Seite ruhig', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === '' && (await a.text('#compassHint')) === '');
     const sun = await a.page.evaluate(() => { const [x, y] = document.querySelector('.dial-sun').getAttribute('transform').match(/[\d.]+/g).map(Number); return ((Math.atan2(x - 160, 160 - y) * 180) / Math.PI + 360) % 360; }), real = sunPosition(t.asr + 5 * MIN, place.lat, place.lon).azimuth;
     ok('Ohne Kompass: Sonne auf der Scheibe, wo sie wirklich steht', Math.abs(sun - real) < 0.5 && /^Ohne Kompass: Dreh dich/.test(await a.text('#qiblaSun')), `${sun.toFixed(1)}° ${real.toFixed(1)}°`);
     ok('Alles passt ohne Scrollen', await a.page.evaluate(() => document.documentElement.scrollHeight === innerHeight && document.querySelector('#qiblaSun').getBoundingClientRect().bottom <= document.querySelector('.nav').getBoundingClientRect().top));
-    await a.page.tap('#compass'); await a.run(200); ok('Die Scheibe antippen fragt auch nicht', (await asked(a)) === 0);
-    await a.page.tap('#compassBtn'); await a.run(200); await head(a, q - off);
-    ok('Knopf: einmal gefragt, dann läuft er', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
+    await a.page.evaluate(() => { window.__open = false; window.__close(); }); await a.run(200);
+    ok('Erlaubt: sucht den Kompass', !(await on(a)) && (await a.text('#qiblaStatus')) === 'Kompass wird gesucht …', await a.text('#qiblaStatus'));
+    await head(a, q - off);
+    ok('Der Kompass läuft', !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
+    await a.page.tap('#compass'); await a.run(200); ok('Die Scheibe antippen fragt nicht noch einmal', (await asked(a)) === 1 && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla');
     await head(a, q + 60); await head(a, q); ok('Magnetisch Nord ist nicht echt Nord: 3° Unterschied', /^Dreh dich [34]° nach links$/.test(await a.text('#qiblaStatus')), await a.text('#qiblaStatus'));
     await a.page.tap('.nav [data-tab="heute"]'); await a.run(300); await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300); await head(a, q - off);
     ok('Zurück zur Qibla: läuft weiter', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla');
     await a.page.reload(); await a.page.waitForFunction(() => document.body.classList.contains('ready')); await a.run(300); await head(a, q - off);
     ok('Neu geladen, aber nicht geschlossen: läuft ohne Nachfrage', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
-    await a.done('Kompass auf Knopfdruck');
+    await a.done('Kompass beim Antippen');
     const b = await open({ at: t.isha + 30 * MIN, view: 'qibla' });
-    await b.run(2000); ok('Neu geöffnet, nachts: fragt nicht, keine Sonne', (await asked(b)) === 0 && (await on(b)) && !(await b.page.locator('.dial-sun').count()) && /^(Heute|Morgen) um/.test(await b.text('#qiblaSun')));
+    await b.run(2000); ok('Ohne Antippen hier gelandet: kein Fenster, dafür ein Knopf; nachts keine Sonne', (await asked(b)) === 0 && (await on(b)) && (await b.text('#compassBtn')) === 'Kompass einschalten' && (await b.text('#qiblaStatus')) === '' && !(await b.page.locator('.dial-sun').count()) && /^(Heute|Morgen) um/.test(await b.text('#qiblaSun')));
     await b.page.evaluate(() => { window.__no = true; }); await b.page.tap('#compassBtn'); await b.run(2000);
-    ok('Abgelehnt: erklärt, wie es doch geht', !(await on(b)) && /^Kompass nicht erlaubt/.test(await b.text('#qiblaStatus')));
+    ok('Abgelehnt: erklärt, wie es doch geht', (await asked(b)) === 1 && !(await on(b)) && /^Kompass nicht erlaubt/.test(await b.text('#qiblaStatus')));
+    await b.page.tap('.nav [data-tab="heute"]'); await b.run(300); await b.page.tap('.nav [data-tab="qibla"]'); await b.run(2000);
+    ok('Danach kein zweites Fenster', (await asked(b)) === 1 && !(await on(b)) && /^Kompass nicht erlaubt/.test(await b.text('#qiblaStatus')));
     await b.done('Kompass abgelehnt');
+    const c = await open({ at: t.asr + 5 * MIN, settings: { location: null } });
+    await c.page.tap('.nav [data-tab="qibla"]'); await c.run(500); ok('Noch kein Ort: erst den Ort wählen, keine Frage', (await asked(c)) === 0 && (await c.page.isVisible('#qiblaEmpty')));
+    await c.done('Ohne Ort');
   },
   async 'Qibla spürbar'() {
     const q = qiblaBearing(place.lat, place.lon) - declination(place.lat, place.lon, t.asr); // so meldet es der Sensor: von magnetisch Nord aus
@@ -604,7 +622,7 @@ const tests = {
       const touch = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [pos] });
       const down = async () => { await touch('touchStart'); pos.x += 25; await touch('touchMove'); let i = 0; a.finger = async () => { pos.x += i++ % 2 ? 1 : -1; await touch('touchMove'); }; }; // ein ruhender Daumen wackelt immer ein wenig
       const up = async () => { a.finger = null; await touch('touchEnd'); await a.run(50); };
-      await a.page.tap('.nav [data-tab="qibla"]'); await a.page.tap('#compassBtn'); await a.run(300);
+      await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300);
       ok(`iPhone (${lang}): Fläche für den Daumen erst mit laufendem Kompass`, !(await a.page.isVisible('#qiblaFeel')));
       await turn(a, q + 60); await down(); await turn(a, q + 60); await turn(a, q + 9);
       ok(`iPhone (${lang}): falsche Richtung bleibt still`, (await ticks()) === 0 && (await a.page.isVisible('#qiblaFeel')) && (await a.page.evaluate(() => window.__tones)) === 0, await ticks());

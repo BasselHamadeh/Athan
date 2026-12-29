@@ -8,7 +8,7 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 | Sprachen | Deutsch, English, العربية (Einstellungen ganz oben), auch in Mitteilungen und im Infobereich | Deutsch, English, العربية, auch in Mitteilungen, Widget und Bildern |
 | Gebetszeiten, Kalender | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF (mit Vorschau) | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF (mit Vorschau) |
 | Gebet mit Begleitung | ✓ Stimme, Text und Haltung, Schritt für Schritt | ✓ auch bei gesperrtem Bildschirm |
-| Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor, auf echten Norden umgerechnet. Stimmt die Richtung, leuchtet er auf; Android vibriert, das iPhone (ab iOS 17.4) tickt unter dem Daumen und gibt einen leisen Ton. Auf dem iPhone fragt Apple nach jedem App-Start neu um Erlaubnis, deshalb startet er dort erst per Knopf; ohne ihn hilft die Sonne auf der Scheibe |
+| Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor, auf echten Norden umgerechnet. Stimmt die Richtung, leuchtet er auf; Android vibriert, das iPhone (ab iOS 17.4) tickt unter dem Daumen und gibt einen leisen Ton. Auf dem iPhone fragt Apple nach jedem App-Start einmal um Erlaubnis, sobald du den Reiter antippst; ohne ihn hilft die Sonne auf der Scheibe |
 | Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild (dunkel, zum Teilen) oder PDF (hell, zum Drucken) | eigenes Design, auch im Widget, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar); bei gesperrtem iPhone auf Wunsch über Bark |
@@ -23,17 +23,18 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 
 **Beten → Suren wählen → beginnen.** Nach drei Sekunden kommt der erste Takbir, gleich danach al-Fatiha – ab da läuft alles von selbst, mit Stimme, Text, Umschrift, Bedeutung und Haltung:
 
-- **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und Sitzen; erstes und letztes Sitzen, Schlussgruß nach rechts und links. Damit ist es zu Ende, und die App geht zurück zur Startseite.
+- **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und kurzem Sitzen dazwischen.
+- **Schlicht, wie es überall gebetet wird:** beim Aufrichten nur „Sami’a llahu liman hamidah, Rabbana wa laka l-hamd“, im letzten Sitzen at-Tahiyyat mit dem Bekenntnis und die Segenswünsche für den Propheten, dann der Schlussgruß nach rechts und nach links. Damit ist es zu Ende, und die App geht zurück zur Startseite.
 - **Suren** für die 1. und 2. Rak’a: 78–114, Ayat al-Kursi, Ende von al-Baqara und al-Hashr, Anfang von al-Kahf – oder jedes Mal eine andere kurze. Bei al-Inshiqaq und al-Alaq folgt die Niederwerfung zum Vers.
 - **Rezitation:** Mishary Alafasy, as-Sudais, al-Muaiqly, al-Husary, al-Minshawi oder Abdul Basit.
 - **Pausen:** zwischen den Worten rund eine halbe Sekunde, beim Wechsel der Haltung ein bis zwei. Auf Wunsch mehr Zeit zum Nachsprechen und vorher zwei Verse Athan.
-- Das Eröffnungsgebet (Thana) spricht die App nicht vor: Es ist Sunna, kein Pflichtteil, und lässt sich still selbst sprechen.
+- Eröffnungsgebet (Thana), „Rabbi ghfir li“ im Sitzen und weitere Bittgebete vor dem Schlussgruß spricht die App nicht vor. Wer mag, spricht sie still selbst.
 
 Der Ablauf steht in `web/js/gebet-plan.js` und wird bei jeder Änderung geprüft (`tests/gebet.test.mjs`). Aus allen Teilen entsteht auf dem Gerät eine einzige Aufnahme, darum läuft das Gebet auch bei gesperrtem Handy ohne Lücke. Nach dem ersten Mal geht es ohne Internet.
 
 > Die App ist eine Hilfe, kein Imam: Man betet selbst und spricht alles selbst mit. Kleine Unterschiede zwischen den Rechtsschulen sind normal.
 
-**Quellen:** Korantext vom [Tanzil Project](https://tanzil.net) (CC BY 3.0, unverändert), Rezitation Vers für Vers von [Islamic Network](https://alquran.cloud/cdn) und [EveryAyah](https://everyayah.com), die Worte im Gebet aus den Aufnahmen von [Hisn al-Muslim](https://www.hisnmuslim.com) (auf die einzelnen Sätze geschnitten; der Schlussgruß ist aus zwei Aufnahmen desselben Sprechers zusammengesetzt). Arabische Schrift: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`web/fonts/OFL.txt`). Kompass: magnetisch zu echt Nord nach dem [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model) (NOAA und British Geological Survey, gemeinfrei).
+**Quellen:** Korantext vom [Tanzil Project](https://tanzil.net) (CC BY 3.0, unverändert), Rezitation Vers für Vers von [Islamic Network](https://alquran.cloud/cdn) und [EveryAyah](https://everyayah.com), die Worte im Gebet aus den Aufnahmen von [Hisn al-Muslim](https://www.hisnmuslim.com) (auf die einzelnen Sätze geschnitten, Vogelstimmen im Hintergrund herausgefiltert; der Schlussgruß ist aus zwei Aufnahmen desselben Sprechers zusammengesetzt). Arabische Schrift: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`web/fonts/OFL.txt`). Kompass: magnetisch zu echt Nord nach dem [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model) (NOAA und British Geological Survey, gemeinfrei).
 
 ## Muezzins
 

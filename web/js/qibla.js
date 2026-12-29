@@ -3,7 +3,7 @@ import { qiblaBearing, distanceToKaabaKm } from './praytimes.js';
 import * as plat from './platform.js';
 import { sunPosition, sunGuide } from './sonne.js';
 import { declination } from './magnet.js';
-import { $, t as tx, LOCALE, app, setHTML, setText, tz, fmtTime } from './state.js';
+import { $, $$, t as tx, LOCALE, app, setHTML, setText, tz, fmtTime } from './state.js';
 import { playTock, wakeTones } from './audio.js';
 import { busy } from './athan.js';
 import { feel, feels, initFeel } from './spuerbar.js';
@@ -88,13 +88,14 @@ const KEEP = 'athan.kompass';
 const keep = (yes) => { try { if (yes) sessionStorage.setItem(KEEP, '1'); else sessionStorage.removeItem(KEEP); } catch { /* privat */ } };
 const kept = () => { try { return sessionStorage.getItem(KEEP) === '1'; } catch { return false; } };
 
-// Android: Der Kompass startet von selbst. Auf dem iPhone fragt Apple bei jedem App-Start neu nach, das kann keine Web-App
-// abstellen. Darum fragt Athan nie ungebeten, sondern erst beim Knopf „Kompass einschalten“ – und danach bis zum Schließen nicht mehr.
+// Android: Der Kompass startet von selbst. Auf dem iPhone fragt Apple nach jedem App-Start einmal nach (abstellen kann das keine
+// Web-App), und zwar nur bei einer Berührung. Wer den Reiter „Qibla“ antippt, will den Kompass: Genau dann wird gefragt, danach bis
+// zum Schließen der App nicht mehr. Den Knopf „Kompass einschalten“ sieht nur, wer ohne Antippen hierherkommt.
 export const Compass = {
   needsPerm: plat.isIOS && typeof window.DeviceOrientationEvent?.requestPermission === 'function',
   allowed: kept(),
   noSensor: navigator.maxTouchPoints === 0,
-  listening: false, got: false, denied: false, right: false, told: -Infinity, timer: 0,
+  listening: false, got: false, denied: false, asking: false, right: false, told: -Infinity, timer: 0,
   // target = gefilterte Sensor-Richtung, shown = angezeigte Richtung (beide fortlaufend, ohne 360°-Sprung)
   target: null, shown: null, acc: null, src: 0, raf: 0, last: 0,
   listen() {
@@ -109,17 +110,19 @@ export const Compass = {
     window.addEventListener('deviceorientationabsolute', (e) => { if (e.alpha != null) this.onHeading(360 - e.alpha + scr(), null, 2); }, true);
   },
   get off() { return this.needsPerm && !this.allowed; },
-  /** Knopf oder Reiter angetippt */
+  /** Reiter, Scheibe oder Knopf angetippt */
   request() {
     if (feels !== 'vibrate') wakeTones();
     if (!this.needsPerm) window.DeviceOrientationEvent?.requestPermission?.().catch(() => {}); // Chrome: antwortet ohne Nachfrage
+    this.asking = this.needsPerm && !this.got && !this.denied; // solange Apple fragt, bleibt die Seite darunter ruhig
+    if (this.asking) this.status();
     this.ask();
   },
   /** Ohne Tippen fragt iOS nicht nach: Es antwortet nur, wenn es seit dem Start der App schon erlaubt ist. */
   ask() {
     if (!this.needsPerm || this.got) { this.listen(); return; }
     const done = (r) => {
-      this.allowed = r === 'granted'; this.denied = r === 'denied'; keep(this.allowed);
+      this.asking = false; this.allowed = r === 'granted'; this.denied = r === 'denied'; keep(this.allowed);
       if (this.allowed) this.listen();
       this.wait();
     };
@@ -132,7 +135,7 @@ export const Compass = {
   },
   onShow() {
     this.right = false; feel(false); // stimmt die Richtung schon, kommt das Zeichen gleich noch einmal
-    if (this.off) { this.status(); return; }
+    if (this.off || this.asking) { this.status(); return; }
     this.ask();
     this.wait();
   },
@@ -197,21 +200,19 @@ export const Compass = {
   },
   status(initial = false) {
     const st = $('#qiblaStatus'), pad = $('#qiblaFeel');
-    $('#compassBtn').hidden = this.got || this.noSensor || this.denied || !this.off;
+    $('#compassBtn').hidden = this.got || this.noSensor || this.denied || this.asking || !this.off;
     pad.hidden = feels !== 'thumb' || !this.got;
     pad.classList.toggle('pan', document.documentElement.scrollHeight > innerHeight + 1); // kleine Handys: weiter scrollen können
     if (this.got) return;
     setText($('#compassHint'), '');
     setText(st, this.denied ? tx('Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.')
-      : this.noSensor || this.off ? '' : tx(initial ? 'Kompass wird gesucht …' : 'Kein Kompass gefunden. Richte dich nach der Gradzahl.'));
+      : this.noSensor || this.off || this.asking ? '' : tx(initial ? 'Kompass wird gesucht …' : 'Kein Kompass gefunden. Richte dich nach der Gradzahl.'));
   },
 };
 
 export function bindQibla() {
   buildDial();
   initFeel($('#qiblaFeel'));
-  $('#compassBtn').onclick = () => Compass.request();
-  const again = () => { if (!Compass.off) Compass.request(); }; // eine Berührung schaltet auch den Ton frei
-  $('.nav [data-tab="qibla"]').addEventListener('click', again);
-  $('#compass').addEventListener('click', again);
+  // die Berührung schaltet auch den leisen Ton frei
+  for (const el of $$('.nav [data-tab="qibla"], #compass, #compassBtn')) el.addEventListener('click', () => { if (app.S.location) Compass.request(); });
 }

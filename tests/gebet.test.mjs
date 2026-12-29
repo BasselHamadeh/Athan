@@ -24,11 +24,13 @@ for (const p of PRAYERS5) {
   const suras = s.filter((x) => ['al-Kafirun', 'al-Ikhlas'].includes(x.title));
   ok(`${p}: Sure nur in der 1. und 2. Rakʿa, mit Basmala`, suras.map((x) => x.rakat + x.title).join() === '1al-Kafirun,2al-Ikhlas' && suras.every((x) => x.items[0].verse === '001001')
     && suras[0].items.slice(1).map((x) => x.verse).join() === '109001,109002,109003,109004,109005,109006');
-  ok(`${p}: dreimal Lobpreis in Verbeugung und Niederwerfung`, count(c, 'ruku') === 3 * n && count(c, 'sujud') === 6 * n && count(c, 'ghfir') === 2 * n && count(c, 'tasmi') === n);
+  ok(`${p}: dreimal Lobpreis in Verbeugung und Niederwerfung`, count(c, 'ruku') === 3 * n && count(c, 'sujud') === 6 * n);
+  ok(`${p}: beim Aufrichten nur „Sami’a llahu liman hamidah, Rabbana wa laka l-hamd“, zwischen den Niederwerfungen still sitzen`,
+    s.filter((x) => x.pose === 'itidal').every((x) => clips([x]).join() === 'tasmi,tahmid') && s.filter((x) => x.pose === 'jalsa').length === n && s.filter((x) => x.pose === 'jalsa').every((x) => clips([x]).join() === 'takbir' && x.items.length === 1 && timing(x.items[0], 1.6).gap >= 2));
   const sit = s.filter((x) => x.pose === 'tashahhud');
-  ok(`${p}: ${n > 2 ? 'erstes Sitzen nach der 2. Rakʿa ohne Segenswünsche, ' : 'nur ein '}letztes Sitzen vollständig`, sit.length === (n > 2 ? 2 : 1)
+  ok(`${p}: ${n > 2 ? 'erstes Sitzen nach der 2. Rakʿa ohne Segenswünsche, ' : 'nur ein '}letztes Sitzen: Tahiyyat, Bekenntnis, Segenswünsche, sonst nichts`, sit.length === (n > 2 ? 2 : 1)
     && (n === 2 || (sit[0].rakat === 2 && clips([sit[0]]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6'))
-    && sit.at(-1).rakat === n && clips([sit.at(-1)]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6,sal1,sal2,sal3,sal4,sal5,sal6,dua1,dua2,dua3,dua4');
+    && sit.at(-1).rakat === n && clips([sit.at(-1)]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6,sal1,sal2,sal3,sal4,sal5,sal6');
   ok(`${p}: gleich nach dem ersten Takbir al-Fatiha, mit dem Schlussgruß rechts und links ist Schluss`, s[0].items.length === 1 && s[0].items[0].wait <= 3
     && s[1].title === 'Beginn' && clips([s[1]]).join() === 'takbir' && s[1].items.length === 1 && s[2].title === 'al-Fatiha' && s[2].items[0].verse === '001001'
     && s.at(-1).title === 'Schlussgruß' && s.at(-1).items.map((x) => x.pose).join() === 'salam-r,salam-l');
@@ -62,7 +64,7 @@ ok('Quelle und Bedingungen von Tanzil stehen dabei', /tanzil\.net/.test(data.sou
 
 // ---------------- Zeiten ----------------
 const parts = build('isha').flatMap((x) => x.items), gaps = parts.map((x) => timing(x, 2).gap);
-ok('Kurze Pausen: zwischen Worten und Versen höchstens 0,2 s, zum Bewegen höchstens 1,5 s', parts.every((x, i) => x.wait || gaps[i] <= (x.move ? 1.5 : x.clip || x.verse ? 0.2 : 1.3)));
+ok('Kurze Pausen: zwischen Worten und Versen höchstens 0,2 s, zum Bewegen und zum stillen Sitzen höchstens 1,5 s', parts.every((x, i) => x.wait || ((x.rest || 0) <= 1.5 && gaps[i] - (x.rest || 0) <= (x.move ? 1.5 : x.clip || x.verse ? 0.2 : 1.3))));
 ok('Bewegung hat Zeit', timing({ ...SAY.takbir, move: 1.3 }, 1.6).gap === 1.3);
 ok('Zum Nachsprechen bleibt mehr Zeit', timing(SAY.ruku, 2, true).gap > 2 && timing({ ...SAY.takbir, move: 1.3 }, 1.6, true).gap > 2);
 const mins = (p, repeat) => estimate(build(p), repeat);
