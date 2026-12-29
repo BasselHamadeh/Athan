@@ -266,7 +266,7 @@ function drawMoon(ctx, cx, cy, r, now, isDay, plain = false) {
   const pos = moonPosition(now, C.lat, C.lon);
   if (!plain && pos.altitude < -1) return;
   const ill = moonIllumination(now);
-  if (!plain) halo({ dot(x, y, q, c) { ctx.setFillColor(c); ctx.fillEllipse(new Rect(x - q, y - q, q * 2, q * 2)); } }, cx, cy, 13 + 12 * ill.fraction, '#F4ECD8', (0.4 + 0.6 * ill.fraction) * (isDay ? 0.5 : 0.9));
+  if (!plain) halo({ dot(x, y, q, c, v) { ctx.setFillColor(c); ctx.fillEllipse(new Rect(x - q, y - v, q * 2, v * 2)); } }, cx, cy, 13 + 12 * ill.fraction, '#F4ECD8', (0.4 + 0.6 * ill.fraction) * (isDay ? 0.5 : 0.9));
   if (!isDay) { ctx.setFillColor(new Color('#0E1830', 0.92)); ctx.fillEllipse(new Rect(cx - r, cy - r, r * 2, r * 2)); }
   const f = Math.min(1, Math.max(0, ill.fraction));
   if (f < 0.01) return;
@@ -339,7 +339,7 @@ function canvas(w, h) {
   ctx.size = new Size(w, h); ctx.opaque = false; ctx.respectScreenScale = true;
   const path = (pts, close) => { const p = new Path(); pts.forEach(([x, y], i) => (i ? p.addLine(new Point(x, y)) : p.move(new Point(x, y)))); if (close) p.closeSubpath(); ctx.addPath(p); };
   return {
-    ctx,
+    ctx, w, h,
     dot(x, y, r, c, ry = r) { ctx.setFillColor(c); ctx.fillEllipse(new Rect(x - r, y - ry, r * 2, ry * 2)); },
     box(x, y, bw, bh, c) { ctx.setFillColor(c); ctx.fillRect(new Rect(x, y, bw, bh)); },
     line(pts, width, c, close = false) { path(pts, close); ctx.setStrokeColor(c); ctx.setLineWidth(width); ctx.strokePath(); },
@@ -377,7 +377,11 @@ function moonShape(x, y, height) {
   for (let i = 0; i < CRESCENT.length; i += 2) out.push([x + (CRESCENT[i] - 0.5) * k, y + (CRESCENT[i + 1] - 0.516) * k]);
   return out;
 }
-function halo(g, x, y, r, c, strength = 1) { for (let i = 0; i < 16; i++) g.dot(x, y, r * (1 - i / 17), new Color(c, (0.008 + 0.0065 * i) * strength)); } // außen kaum sichtbar, innen hell
+/** Lichtschein: außen kaum sichtbar, innen hell. Am Bildrand wird er schmaler, statt gerade abgeschnitten zu sein. */
+function halo(g, x, y, r, c, strength = 1) {
+  const rx = g.w ? Math.min(r, x, g.w - x) : r, ry = g.w ? Math.min(r, y) : r;
+  for (let i = 0; i < 16; i++) g.dot(x, y, rx * (1 - i / 17), new Color(c, (0.008 + 0.0065 * i) * strength), ry * (1 - i / 17));
+}
 function sunBody(g, x, y, s, ink, half) {
   if (ink.halo) halo(g, x, y, 15 * s, ink.halo);
   const c = col(ink.body), a0 = half ? 0 : -180;
@@ -496,19 +500,24 @@ const ARCH = (() => {
 /** Ein Fenster bei (x0, y0): Himmel zur Tageszeit, Gestirn, Stadt, unten dunkler Platz für Name und Uhrzeit */
 function paneAt(g, x0, y0, w, h, k, state, ram, textH) {
   const L = LOOK[k] || LOOK.isha, c = skyAt(k === 'qiyam' ? -40 : L.alt, !!L.evening, ram), sill = h - textH, z = Math.min(w / 120, sill / 60), ox = x0 + (w - 120 * z) / 2, top = sill - 69 * z, tip = Math.min(h * 0.31, w * 0.42);
-  const dim = state === 'passed' ? 0.55 : 1, shade = (v) => hexOf(v.map((q) => q * dim)), step = 0.5;
-  const span = (y, color, a = 1, l = -1e9, r = 1e9) => { const hw = ARCH.half(y + step / 2, tip) * w, x1 = Math.max(x0 + w / 2 - hw, l), x2 = Math.min(x0 + w / 2 + hw, r); if (x2 > x1) g.box(x1, y0 + y, x2 - x1, step + 0.15, new Color(color, a)); };
-  // Platz für die Schrift halb durchsichtig: Bei „klaren“ und getönten Symbolen malt iOS Bilder weiß aus – so bleibt sie lesbar
-  const ground = c.low.map((v, i) => v * 0.2 + [7, 17, 40][i] * 0.8), glass = state === 'passed' ? 0.26 : 0.34;
-  for (let y = 0; y < h; y += step) {
-    const f = (y - top) / (sill - top), sky = f < 0.45 ? mixC(c.top, c.mid, Math.max(0, f / 0.45)) : mixC(c.mid, c.low, (f - 0.45) / 0.55);
-    span(y, shade(y < sill ? sky : ground), y < sill ? 1 : glass);
+  const dim = state === 'passed' ? 0.55 : 1, shade = (v) => hexOf(v.map((q) => q * dim)), mid = x0 + w / 2;
+  // Himmel: deckende Streifen im Bogen; jeder reicht unter den nächsten, sonst schimmert an den Kanten der Hintergrund durch
+  for (let y = 0; y < sill; y += 0.5) {
+    const f = (y - top) / (sill - top), hw = ARCH.half(y + 0.25, tip) * w, sky = f < 0.45 ? mixC(c.top, c.mid, Math.max(0, f / 0.45)) : mixC(c.mid, c.low, (f - 0.45) / 0.55);
+    if (hw > 0) g.box(mid - hw, y0 + y, hw * 2, Math.min(2, sill - y), new Color(shade(sky)));
   }
-  // Lichtschein: Kreise Zeile für Zeile, damit nichts aus dem Bogen ragt
+  // Platz für die Schrift halb durchsichtig: Bei „klaren“ und getönten Symbolen malt iOS Bilder weiß aus – so bleibt sie lesbar
+  const ground = c.low.map((v, i) => v * 0.2 + [7, 17, 40][i] * 0.8), edge = [...[sill, Math.max(sill, tip), h - 2.5].map((y) => [ARCH.half(y, tip) * w, y0 + y]), [w / 2 - 2.5, y0 + h]];
+  g.fill([...edge.map(([q, y]) => [mid - q, y]), ...edge.reverse().map(([q, y]) => [mid + q, y])], new Color(shade(ground), state === 'passed' ? 0.26 : 0.34));
+  // Lichtschein und Gestirn: Kreise als ganze Flächen, am Bogen und am Horizont abgeschnitten
   const light = L.moon ? [243, 235, 211] : k === 'dhuhr' ? [255, 246, 214] : k === 'maghrib' ? [255, 150, 84] : [255, 206, 128], gx = ox + L.glow[0] * z, gy = top + L.glow[1] * z;
-  const disc = (cx, cy, r, color, a) => { for (let y = Math.max(0, cy - r); y < Math.min(sill, cy + r); y += step) { const q = Math.sqrt(Math.max(0, r * r - (y + step / 2 - cy) ** 2)); span(y, color, a, cx - q, cx + q); } };
-  const rings = Math.min(14, Math.round(26 * z) + 5);
-  for (let i = 0; i < rings; i++) disc(gx, gy, (L.moon ? 32 : 54) * z * (1 - i / (rings + 0.5)), hexOf(light), ((L.moon ? 0.32 : 0.62) / rings) * dim);
+  const disc = (cx, cy, r, color, a) => {
+    const from = Math.acos(Math.min(1, cy / r)), to = Math.acos(Math.max(-1, (cy - sill) / r)), left = [], right = [];
+    for (let i = 0; i <= 22; i++) { const t = from + ((to - from) * i) / 22, y = cy - r * Math.cos(t), q = r * Math.sin(t), hw = ARCH.half(y, tip) * w; left.push([Math.min(mid + hw, Math.max(mid - hw, cx - q)), y0 + y]); right.push([Math.max(mid - hw, Math.min(mid + hw, cx + q)), y0 + y]); }
+    g.fill([...left, ...right.reverse()], new Color(color, a));
+  };
+  const reach = (L.moon ? 32 : 54) * z, rings = Math.min(26, Math.round(reach / 1.5) + 4);
+  for (let i = 0; i < rings; i++) disc(gx, gy, reach * (1 - i / (rings + 0.5)), hexOf(light), ((L.moon ? 0.32 : 0.62) / rings) * dim);
   for (const [x, y, r] of STARS.slice(0, k === 'qiyam' ? 11 : L.stars || 0)) { const py = top + y * z; if (py > 0 && Math.abs(x - 60) * z < ARCH.half(py, tip) * w - 1) g.dot(ox + x * z, y0 + py, Math.max(0.4, r * z * 1.3), new Color('#FFFFFF', 0.85 * dim)); }
   if (L.sun) disc(ox + L.sun[0] * z, top + L.sun[1] * z, L.sun[2] * z * 1.15, k === 'maghrib' ? '#FFC482' : '#FFEEC4', dim);
   if (L.moon) g.fill(moonShape(ox + (k === 'qiyam' ? 60 : L.moon[0]) * z, y0 + top + (k === 'qiyam' ? 24 : L.moon[1]) * z, Math.max(5, L.moon[2] * 2.3 * z)), new Color('#F3EBD3', dim));
