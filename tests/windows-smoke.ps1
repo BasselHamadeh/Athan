@@ -11,6 +11,13 @@ function Wait-Log($pattern, $seconds = 20) {
   do { Start-Sleep -Milliseconds 500; $m = [regex]::Match((Get-Content $file -Raw), $pattern) } until ($m.Success -or (Get-Date) -gt $end)
   return $m
 }
+# Wartet, bis etwas zutrifft
+function Wait-For([scriptblock]$cond, $seconds = 20) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while (-not (& $cond)) { if ((Get-Date) -gt $end) { return $false }; Start-Sleep -Milliseconds 500 }
+  return $true
+}
+function Playing { (Invoke-RestMethod "$base/api/status" -Headers $h).playing }
 
 # Audiodienst starten (auf Windows Server standardmäßig aus)
 Set-Service -Name Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
@@ -69,8 +76,7 @@ Check 'Benachrichtigung angezeigt' ($log -match 'Benachrichtigung angezeigt: Zei
 Check 'Athan spielt' ($log -match 'Athan spielt: makkah')
 Check 'Status meldet laufenden Athan' ($null -ne $st.playing)
 Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
-Start-Sleep 2
-Check 'Stopp funktioniert' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
+Check 'Stopp funktioniert' (Wait-For { $null -eq (Playing) } 10)
 
 # „1 Vers“: Athan endet an der Atempause (makkah_mulla: 27,7 s)
 $short = @{
@@ -81,13 +87,12 @@ $short = @{
 Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body $short | Out-Null
 Invoke-RestMethod "$base/api/test-athan" -Method Post -Headers $h | Out-Null
 Check '1 Vers: kurzer Athan' (Wait-Log 'gekürzt \(1 Vers\) bis 27\.7 s').Success
-Check 'Kurzer Athan läuft' ($null -ne (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
-Start-Sleep 30
-$p1 = (Invoke-RestMethod "$base/api/status" -Headers $h).playing
-$log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
-Check 'Nach dem Athan: die Dua spielt' ($p1.kind -eq 'dua' -and $log -match 'Dua nach dem Athan spielt')
-Start-Sleep 28
-Check 'Nach der Dua ist Schluss' ($null -eq (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
+Check 'Kurzer Athan läuft' ((Playing).kind -eq 'athan')
+$t0 = Get-Date
+$dua = (Wait-Log 'Dua nach dem Athan spielt' 60).Success -and (Wait-For { (Playing).kind -eq 'dua' } 5)
+$sec = [int]((Get-Date) - $t0).TotalSeconds
+Check "Nach dem Athan: die Dua spielt (nach $sec s)" ($dua -and $sec -ge 20)
+Check 'Nach der Dua ist Schluss' (Wait-For { $null -eq (Playing) } 60)
 
 # „2 Verse“: länger als „1 Vers“, aber nicht der ganze Athan
 Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body ($short -replace '"short"', '"medium"') | Out-Null

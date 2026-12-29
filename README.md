@@ -24,7 +24,7 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 **Beten → Suren wählen → beginnen.** Nach drei Sekunden kommt der erste Takbir, gleich danach al-Fatiha – ab da läuft alles von selbst, mit Stimme, Text, Umschrift, Bedeutung und Haltung:
 
 - **Fajr 2, Dhuhr 4, Asr 4, Maghrib 3, Isha 4 Rak’a**, jede mit al-Fatiha, Verbeugung, Aufrichten, zwei Niederwerfungen und kurzem Sitzen dazwischen.
-- **Schlicht, wie es überall gebetet wird:** beim Aufrichten nur „Sami’a llahu liman hamidah, Rabbana wa laka l-hamd“, im letzten Sitzen at-Tahiyyat mit dem Bekenntnis und die Segenswünsche für den Propheten, dann der Schlussgruß nach rechts und nach links. Damit ist es zu Ende, und die App geht zurück zur Startseite.
+- **Schlicht, wie es überall gebetet wird:** beim Aufrichten nur „Sami’a llahu liman hamidah, Rabbana wa laka l-hamd“, im letzten Sitzen at-Tahiyyat mit dem Bekenntnis und die Segenswünsche für den Propheten, dann der Schlussgruß nach rechts und nach links. Danach sagt die App „Taqabbala llahu minna wa minkum“: So hört man, dass es zu Ende ist, und sie geht zurück zur Startseite.
 - **Suren** für die 1. und 2. Rak’a: 78–114, Ayat al-Kursi, Ende von al-Baqara und al-Hashr, Anfang von al-Kahf – oder jedes Mal eine andere kurze. Bei al-Inshiqaq und al-Alaq folgt die Niederwerfung zum Vers.
 - **Rezitation:** Mishary Alafasy, as-Sudais, al-Muaiqly, al-Husary, al-Minshawi oder Abdul Basit.
 - **Pausen:** zwischen den Worten rund eine halbe Sekunde, beim Wechsel der Haltung ein bis zwei. Auf Wunsch mehr Zeit zum Nachsprechen und vorher zwei Verse Athan.
@@ -34,7 +34,7 @@ Der Ablauf steht in `web/js/gebet-plan.js` und wird bei jeder Änderung geprüft
 
 > Die App ist eine Hilfe, kein Imam: Man betet selbst und spricht alles selbst mit. Kleine Unterschiede zwischen den Rechtsschulen sind normal.
 
-**Quellen:** Korantext vom [Tanzil Project](https://tanzil.net) (CC BY 3.0, unverändert), Rezitation Vers für Vers von [Islamic Network](https://alquran.cloud/cdn) und [EveryAyah](https://everyayah.com), die Worte im Gebet aus den Aufnahmen von [Hisn al-Muslim](https://www.hisnmuslim.com) (auf die einzelnen Sätze geschnitten, Vogelstimmen im Hintergrund herausgefiltert; der Schlussgruß ist aus zwei Aufnahmen desselben Sprechers zusammengesetzt). Arabische Schrift: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`web/fonts/OFL.txt`). Kompass: magnetisch zu echt Nord nach dem [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model) (NOAA und British Geological Survey, gemeinfrei).
+**Quellen:** Korantext vom [Tanzil Project](https://tanzil.net) (CC BY 3.0, unverändert), Rezitation Vers für Vers von [Islamic Network](https://alquran.cloud/cdn) und [EveryAyah](https://everyayah.com), die Worte im Gebet aus den Aufnahmen von [Hisn al-Muslim](https://www.hisnmuslim.com) (auf die einzelnen Sätze geschnitten, Vogelstimmen im Hintergrund herausgefiltert; der Schlussgruß und „Taqabbala llahu minna wa minkum“ sind aus mehreren Aufnahmen desselben Sprechers zusammengesetzt). Arabische Schrift: [Amiri](https://github.com/aliftype/amiri), SIL Open Font License (`web/fonts/OFL.txt`). Kompass: magnetisch zu echt Nord nach dem [World Magnetic Model 2025](https://www.ncei.noaa.gov/products/world-magnetic-model) (NOAA und British Geological Survey, gemeinfrei).
 
 ## Muezzins
 

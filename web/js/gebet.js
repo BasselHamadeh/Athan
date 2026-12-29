@@ -179,7 +179,9 @@ function fit(box, size) {
 function show(i) {
   const jump = i !== at + 1, before = at >= 0 && !jump ? cue(at) : null;
   at = i;
-  const { step, item, index } = cue(), R = PRAYER[prayer].rakat, long = (item.ar || '').replace(/[\u064b-\u0652\u0670]/g, '').length;
+  const { step, item, index } = cue();
+  if (step.end) { closing(); return; }
+  const R = PRAYER[prayer].rakat, long = (item.ar || '').replace(/[\u064b-\u0652\u0670]/g, '').length;
   figure.go(item.pose || step.pose, jump ? 450 : 900 + (item.move || 0.4) * 900);
   setText($('#prStep'), titleOf(step)); setText($('#prStepAr'), AR ? '' : step.ar);
   // arabisch: der Wortlaut selbst, dazu nur die Hinweise zur Bewegung
@@ -194,7 +196,7 @@ function show(i) {
   setText($('#prCount'), step.rakat ? tx('{n}. Rak’a von {of}', { n: step.rakat, of: R }) : tx('{r} Rak’a', { r: R }));
   setHTML($('#prRakat'), Array.from({ length: R }, (_, k) => `<svg class="${step.rakat === k + 1 ? 'now' : step.rakat > k + 1 ? 'done' : ''}"><use href="#i-arch" width="100%" height="100%"/></svg>`).join(''));
   const next = track.steps[index + 1];
-  setText($('#prSoon'), next ? tx('Danach: {title}', { title: titleOf(next) }) : '');
+  setText($('#prSoon'), next && !next.end ? tx('Danach: {title}', { title: titleOf(next) }) : '');
   controls(); media();
 }
 const paused = () => held || player.paused;
@@ -260,16 +262,22 @@ function close() {
   el().hidden = true; document.documentElement.classList.remove('ov-open');
 }
 
-/** Nach dem Schlussgruß: ein Satz, dann von selbst zurück zur Übersicht. */
-function finished() {
-  cancelAnimationFrame(raf);
-  if (player.current?.kind === 'pray') player.stop();
-  media(false);
+/** Nach dem Schlussgruß: ein Satz, auch gesprochen */
+function closing() {
   el().dataset.state = 'done'; el().classList.remove('paused');
   figure.go('sitz', 1200);
   setText($('#prCount'), tx('Gebet beendet'));
   for (const s of $$('#prRakat svg')) s.setAttribute('class', 'done');
-  clearTimeout(doneTimer); doneTimer = setTimeout(leave, 6000);
+  media();
+  clearTimeout(doneTimer); doneTimer = setTimeout(leave, 15000); // falls der Ton hängen bleibt (Anruf)
+}
+/** … dann ist Schluss, und es geht von selbst zurück zur Übersicht. */
+function finished() {
+  cancelAnimationFrame(raf);
+  if (player.current?.kind === 'pray') player.stop();
+  if (el().dataset.state !== 'done') closing();
+  media(false);
+  clearTimeout(doneTimer); doneTimer = setTimeout(leave, 4000);
 }
 function leave() { close(); location.hash = '#heute'; }
 

@@ -31,9 +31,9 @@ for (const p of PRAYERS5) {
   ok(`${p}: ${n > 2 ? 'erstes Sitzen nach der 2. Rakʿa ohne Segenswünsche, ' : 'nur ein '}letztes Sitzen: Tahiyyat, Bekenntnis, Segenswünsche, sonst nichts`, sit.length === (n > 2 ? 2 : 1)
     && (n === 2 || (sit[0].rakat === 2 && clips([sit[0]]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6'))
     && sit.at(-1).rakat === n && clips([sit.at(-1)]).join() === 'takbir,tah1,tah2,tah3,tah4,tah5,tah6,sal1,sal2,sal3,sal4,sal5,sal6');
-  ok(`${p}: gleich nach dem ersten Takbir al-Fatiha, mit dem Schlussgruß rechts und links ist Schluss`, s[0].items.length === 1 && s[0].items[0].wait <= 3
+  ok(`${p}: gleich nach dem ersten Takbir al-Fatiha, am Ende der Schlussgruß rechts und links, danach nur noch der gesprochene Satz`, s[0].items.length === 1 && s[0].items[0].wait <= 3
     && s[1].title === 'Beginn' && clips([s[1]]).join() === 'takbir' && s[1].items.length === 1 && s[2].title === 'al-Fatiha' && s[2].items[0].verse === '001001'
-    && s.at(-1).title === 'Schlussgruß' && s.at(-1).items.map((x) => x.pose).join() === 'salam-r,salam-l');
+    && s.at(-2).title === 'Schlussgruß' && s.at(-2).items.map((x) => x.pose).join() === 'salam-r,salam-l' && s.at(-1).end && clips([s.at(-1)]).join() === 'taqabbal' && s.filter((x) => x.end).length === 1);
 }
 ok('94 Takbir am Tag', takbirs === 94, takbirs);
 {

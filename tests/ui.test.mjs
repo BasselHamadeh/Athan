@@ -498,7 +498,9 @@ const tests = {
     const rakat = (n, sura, sit) => [`${n}. Rak’a von 3 al-Fatiha`, ...(sura ? [`${n}. Rak’a von 3 ${sura}`] : []), ...['Verbeugung', 'Aufrichten', 'Erste Niederwerfung', 'Sitzen', 'Zweite Niederwerfung', ...sit].map((x) => `${n}. Rak’a von 3 ${x}`)];
     const want = ['3 Rak’a Gleich geht es los', '1. Rak’a von 3 Beginn', ...rakat(1, 'al-Kafirun', []), ...rakat(2, 'al-Ikhlas', ['Erstes Sitzen']), ...rakat(3, null, ['Letztes Sitzen', 'Schlussgruß'])];
     ok('Maghrib vollständig in der richtigen Reihenfolge', seen.join('|') === want.join('|'), seen.join('|') === want.join('|') ? `${seen.length} Schritte` : seen.find((x, i) => x !== want[i]));
-    ok('Nach dem Schlussgruß ist Schluss: ein Satz, kein Ton', (await state()) === 'done' && (await a.sound()) === '-' && (await a.page.isVisible('#prFinish')) && (await a.page.locator('#prRakat .done').count()) === 3);
+    ok('Nach dem Schlussgruß ist Schluss: ein Satz, auch gesprochen', (await state()) === 'done' && (await a.sound()) === 'pray:pray' && (await a.text('.pr-done .pr-ar')) === 'تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ' && (await a.page.isVisible('#prFinish')) && (await a.page.locator('#prRakat .done').count()) === 3);
+    const said = Date.now(); while ((await a.sound()) !== '-' && Date.now() - said < 8000) await sleep(100);
+    ok('Gut drei Sekunden später ist es still', (await a.sound()) === '-' && (await state()) === 'done' && Date.now() - said > 2000, `${((Date.now() - said) / 1000).toFixed(1)} s`);
     await a.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await a.page.keyboard.press('ArrowLeft');
     ok('… auch, wenn man die App noch einmal hervorholt', (await state()) === 'done' && (await a.text('#prCount')) === 'Gebet beendet' && (await a.sound()) === '-');
     await a.run(6500); ok('… und von selbst zurück zur Startseite', (await state()) === '-' && a.page.url().endsWith('#heute'));

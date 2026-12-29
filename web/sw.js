@@ -1,7 +1,7 @@
 // Service Worker: Mitteilungen, Offline-Betrieb und Updates.
 // BUILD und SHELL schreibt scripts/build.mjs: BUILD ist die Prüfsumme über alle Dateien – jede Änderung ist eine
 // neue Version, und eine Version besteht immer aus genau zueinander passenden Dateien (nie halb alt, halb neu).
-const BUILD = '016ffc80d8';
+const BUILD = 'c5a9fd7fd2';
 const SHELL = ["./","audio/dua-after-athan.mp3","config.json","css/app.css","fonts/amiri.woff","icons/apple-touch-icon.png","icons/badge-96.png","icons/icon-192.png","icons/icon-ramadan-192.png","icons/icon-ramadan.svg","icons/icon.svg","img/bogen-hoch.svg","img/bogen.svg","img/makkah.svg","js/app.js","js/astro.js","js/athan.js","js/audio.js","js/boot.js","js/export.js","js/fenster.js","js/figur.js","js/gebet-plan.js","js/gebet-ton.js","js/gebet.js","js/hijri.js","js/i18n.js","js/iphone.js","js/magnet.js","js/month.js","js/palette.js","js/platform.js","js/praytimes.js","js/qibla.js","js/settings.js","js/sky.js","js/sonne.js","js/spuerbar.js","js/state.js","js/store.js","js/text-ar.js","js/text-en.js","js/today.js","js/version.js","js/vollbild.js","js/vorschau.js","manifest.webmanifest","muezzins.json","quran.json","widget/athan-widget.js"];
 const CACHE = `athan-app-${BUILD}`;
 const KEEP = ['athan-audio', 'athan-gebet', 'athan-state']; // gespeicherte Aufnahmen und Merker überstehen Updates

@@ -8,12 +8,12 @@ export const PRAYERS5 = Object.keys(PRAYER);
 
 // Worte im Gebet als eine Datei, darin die Bausteine: [Beginn, Länge] in Sekunden. Ändert sich die Datei, muss v steigen –
 // sonst träfe eine auf dem Handy gespeicherte ältere Fassung auf neue Stellen.
-export const WORDS = 'audio/gebet.mp3?v=3';
+export const WORDS = 'audio/gebet.mp3?v=4';
 export const CLIPS = {
   takbir: [0.3, 1.6], ruku: [2.25, 2.5], tasmi: [5.1, 2.42], tahmid: [7.87, 2.42], sujud: [10.64, 2.58],
   tah1: [13.57, 1.8], tah2: [15.72, 2.54], tah3: [18.61, 4.42], tah4: [23.38, 4.46], tah5: [28.19, 3.22],
   tah6: [31.76, 3.94], sal1: [36.05, 4.2], sal2: [40.6, 5.06], sal3: [46.01, 2.22], sal4: [48.58, 4.48],
-  sal5: [53.41, 4.84], sal6: [58.6, 2.16], salam: [61.11, 2.94],
+  sal5: [53.41, 4.84], sal6: [58.6, 2.16], salam: [61.11, 2.94], taqabbal: [64.4, 2.86],
 };
 
 // Worte im Gebet: Baustein in audio/gebet.mp3, arabisch, Umschrift, Bedeutung
@@ -42,6 +42,7 @@ export const SAY = {
     w('sal6', 'إِنَّكَ حَمِيدٌ مَجِيدٌ', 'innaka hamidun majid', 'Du bist der Gelobte, der Ruhmreiche.'),
   ],
   salam: w('salam', 'السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ', 'As-salamu ’alaykum wa rahmatu llah', 'Friede sei mit euch und Allahs Barmherzigkeit.'),
+  taqabbal: w('taqabbal', 'تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ', 'Taqabbala llahu minna wa minkum', 'Möge Allah es von uns und euch annehmen.'),
 };
 
 // al-Fatiha: Umschrift und Bedeutung je Vers (der arabische Text kommt wie bei allen Suren aus quran.json)
@@ -64,7 +65,8 @@ const verses = (sura) => sura.verse.map((ar, i) => ({ verse: nr(sura.s, sura.a +
 
 /**
  * Alle Schritte eines Gebets. fatiha und suras: Einträge aus quran.json (suras für die 1. und 2. Rakʿa).
- * Ein Schritt ist eine Haltung oder ein Abschnitt darin: { rakat, pose, title, ar, items }.
+ * Ein Schritt ist eine Haltung oder ein Abschnitt darin: { rakat, pose, title, ar, items }. end: Das Gebet ist vorbei – der Satz danach wird
+ * gesprochen, damit man es auch hört, ohne auf den Bildschirm zu sehen.
  * Ein item: { clip | verse | athan | wait, ar, tr, de, hint, n, of, pose, move, rest } – move: so lange nach dem Wort noch Zeit zum Bewegen (s),
  * rest: danach noch so lange still (s).
  * So schlicht, wie es überall gebetet wird: nach dem Takbir sofort al-Fatiha, beim Aufrichten nur „Rabbana wa laka l-hamd“, zwischen den
@@ -105,6 +107,7 @@ export function buildPrayer({ prayer, fatiha, suras, athan = false }) {
     { ...SAY.salam, pose: 'salam-r', hint: 'Kopf nach rechts drehen.', move: 0.8, n: 1, of: 2 },
     { ...SAY.salam, pose: 'salam-l', hint: 'Kopf nach links drehen.', move: 1.2, n: 2, of: 2 },
   ]);
+  out.push({ rakat: 0, pose: 'sitz', title: 'Gebet beendet', ar: '', end: true, items: [SAY.taqabbal] });
   return out;
 }
 
