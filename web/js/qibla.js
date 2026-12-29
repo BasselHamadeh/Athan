@@ -203,6 +203,7 @@ export const Compass = {
     $('#compassBtn').hidden = this.got || this.noSensor || this.denied || this.asking || !this.off;
     pad.hidden = feels !== 'thumb' || !this.got;
     pad.classList.toggle('pan', document.documentElement.scrollHeight > innerHeight + 1); // kleine Handys: weiter scrollen können
+    st.toggleAttribute('data-wait', this.asking);
     if (this.got) return;
     setText($('#compassHint'), '');
     setText(st, this.denied ? tx('Kompass nicht erlaubt. Schließe Athan ganz, öffne es neu und tippe auf „Erlauben“.')

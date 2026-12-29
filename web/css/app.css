@@ -460,9 +460,9 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .compass.aligned::after { animation: qibla-wave 1s ease-out .05s 2; }
 @keyframes qibla-wave { from { opacity: .9; } to { opacity: 0; transform: scale(1.22); } }
 .qibla-read { max-width: 380px; text-align: center; }
-.qibla-status { width: fit-content; min-height: 1.5em; margin: 0 auto 6px; padding: 3px 16px; border-radius: 999px; color: var(--iznik); font-size: 1.08rem; font-weight: 600; transition: background .3s, color .3s; }
+.qibla-status { width: fit-content; min-height: calc(1.5em + 6px); margin: 0 auto 6px; padding: 3px 16px; border-radius: 999px; color: var(--iznik); font-size: 1.08rem; font-weight: 600; transition: background .3s, color .3s; }
 .compass.aligned ~ .qibla-read .qibla-status { background: var(--iznik); color: var(--lapis-950); }
-.qibla-status:empty { display: none; }
+.qibla-status:empty:not([data-wait]) { display: none; } /* solange das iPhone fragt, bleibt die Zeile frei: dann springt nichts, wenn der Kompass losläuft */
 .qibla-read .btn { margin-bottom: 14px; }
 .deg { margin: 6px 0 0; font: 200 4.2rem/1 var(--sans); font-variant-numeric: tabular-nums; }
 .deg .unit { color: var(--gold); }

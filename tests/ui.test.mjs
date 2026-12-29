@@ -570,10 +570,11 @@ const tests = {
     const sun = await a.page.evaluate(() => { const [x, y] = document.querySelector('.dial-sun').getAttribute('transform').match(/[\d.]+/g).map(Number); return ((Math.atan2(x - 160, 160 - y) * 180) / Math.PI + 360) % 360; }), real = sunPosition(t.asr + 5 * MIN, place.lat, place.lon).azimuth;
     ok('Ohne Kompass: Sonne auf der Scheibe, wo sie wirklich steht', Math.abs(sun - real) < 0.5 && /^Ohne Kompass: Dreh dich/.test(await a.text('#qiblaSun')), `${sun.toFixed(1)}° ${real.toFixed(1)}°`);
     ok('Alles passt ohne Scrollen', await a.page.evaluate(() => document.documentElement.scrollHeight === innerHeight && document.querySelector('#qiblaSun').getBoundingClientRect().bottom <= document.querySelector('.nav').getBoundingClientRect().top));
+    const top = () => a.page.evaluate(() => Math.round(document.querySelector('.deg').getBoundingClientRect().top)), before = await top();
     await a.page.evaluate(() => { window.__open = false; window.__close(); }); await a.run(200);
     ok('Erlaubt: sucht den Kompass', !(await on(a)) && (await a.text('#qiblaStatus')) === 'Kompass wird gesucht …', await a.text('#qiblaStatus'));
     await head(a, q - off);
-    ok('Der Kompass läuft', !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
+    ok('Der Kompass läuft, nichts ist verrutscht', !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla' && (await top()) === before, `${await a.text('#qiblaStatus')}, ${before} ${await top()}`);
     await a.page.tap('#compass'); await a.run(200); ok('Die Scheibe antippen fragt nicht noch einmal', (await asked(a)) === 1 && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla');
     await head(a, q + 60); await head(a, q); ok('Magnetisch Nord ist nicht echt Nord: 3° Unterschied', /^Dreh dich [34]° nach links$/.test(await a.text('#qiblaStatus')), await a.text('#qiblaStatus'));
     await a.page.tap('.nav [data-tab="heute"]'); await a.run(300); await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300); await head(a, q - off);
