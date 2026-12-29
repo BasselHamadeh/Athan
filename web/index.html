@@ -13,13 +13,13 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Athan">
-  <meta name="athan-build" content="0e4988545c">
+  <meta name="athan-build" content="2608be8a4e">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/app.css?v=0e4988545c">
-  <script src="js/boot.js?v=0e4988545c" defer></script>
+  <link rel="stylesheet" href="css/app.css?v=2608be8a4e">
+  <script src="js/boot.js?v=2608be8a4e" defer></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -279,8 +279,8 @@
                 <p class="sub" id="monthPlace"></p>
                 <div class="table-wrap"><table class="month" id="monthTable"></table></div>
                 <div class="btn-row" role="group" aria-label="Diesen Monat speichern">
-                  <button class="btn btn-ghost btn-sm" id="pngBtn" type="button">Bild</button>
-                  <button class="btn btn-ghost btn-sm" id="pdfBtn" type="button">PDF</button>
+                  <button class="btn btn-ghost btn-sm" id="pngBtn" type="button" aria-haspopup="dialog">Bild</button>
+                  <button class="btn btn-ghost btn-sm" id="pdfBtn" type="button" aria-haspopup="dialog">PDF</button>
                   <button class="btn btn-ghost btn-sm" id="printBtn" type="button">Drucken</button>
                 </div>
               </div>
@@ -288,10 +288,10 @@
             <details id="ramadanCard" hidden>
               <summary><svg class="badge"><use href="#i-crescent"/></svg><span><b id="rcTitle">Ramadan</b><small id="rcSub"></small></span></summary>
               <div class="more-in">
-                <p class="sub">Suhoor und Iftar für jeden Tag zum Speichern oder Teilen.</p>
-                <div class="btn-row">
-                  <button class="btn btn-gold btn-sm" id="rcPng" type="button">Als Bild</button>
-                  <button class="btn btn-ghost btn-sm" id="rcPdf" type="button">Als PDF</button>
+                <p class="sub">Zum Ansehen antippen.</p>
+                <div class="pv-thumbs">
+                  <button class="pv-thumb" id="rcPng" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><b>Bild</b><small>Zum Teilen</small></button>
+                  <button class="pv-thumb" id="rcPdf" type="button" aria-haspopup="dialog"><canvas aria-hidden="true"></canvas><b>PDF</b><small>Zum Drucken</small></button>
                 </div>
               </div>
             </details>
@@ -500,7 +500,7 @@
                     <li data-t>Scriptable-Widget auf den Home-Bildschirm legen, lange drücken → <b>Widget bearbeiten</b> → das Skript wählen.</li>
                   </ol>
                   <button class="btn btn-ghost btn-wide" id="widgetCopy" type="button">Widget-Code kopieren</button>
-                  <p class="note">Ort, Einstellungen und Updates übernimmt es danach selbst.</p>
+                  <p class="note">Ort, Updates und das Aussehen im Ramadan kommen danach von selbst.</p>
                   <textarea class="widget-code" id="widgetCode" readonly hidden aria-label="Widget-Code"></textarea>
                 </div>
               </details>
@@ -617,6 +617,22 @@
       <header class="sheet-head"><div><h3 id="suraTitle"></h3><p class="sub">Mit ▶&#xFE0E; anhören, antippen zum Wählen.</p></div><button class="icon-btn" data-close type="button" aria-label="Fertig"><svg><use href="#i-close"/></svg></button></header>
       <div class="chips" id="suraGroups" role="group" aria-label="Länge"></div>
       <div class="voices" id="suras" role="radiogroup" aria-label="Sure"></div>
+    </div>
+  </dialog>
+
+  <!-- Vorschau: Kalender als Bild oder PDF -->
+  <dialog class="sheet sheet-tall" id="previewSheet" aria-labelledby="pvTitle">
+    <div class="sheet-in">
+      <header class="sheet-head"><div><h3 id="pvTitle"></h3><p class="sub" id="pvHint"></p></div><button class="icon-btn" data-close type="button" aria-label="Schließen"><svg><use href="#i-close"/></svg></button></header>
+      <div class="seg pv-kind" role="radiogroup" aria-label="Format">
+        <label><input type="radio" name="pvKind" value="png"><span>Bild</span></label>
+        <label><input type="radio" name="pvKind" value="pdf"><span>PDF</span></label>
+      </div>
+      <div class="pv-box" id="pvBox" dir="ltr"><button class="pv-page" id="pvPage" type="button"></button></div>
+      <div class="btn-row pv-row">
+        <button class="btn btn-gold" id="pvSave" type="button"></button>
+        <button class="btn btn-ghost" id="pvShare" type="button" hidden>Teilen</button>
+      </div>
     </div>
   </dialog>
 

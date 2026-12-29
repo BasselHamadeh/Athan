@@ -11,7 +11,7 @@ const USE = {
   praytimes: ['computeDay', 'upcomingEvents', 'zonedParts', 'addDays', 'sunAltitude'],
   hijri: ['hijriParts', 'specialDay'],
   astro: ['moonPosition', 'moonIllumination', 'moonRotation'],
-  palette: ['skyAt'],
+  palette: ['skyAt', 'LOOK', 'STARS', 'CITY'],
 };
 
 function wrap(name) {

@@ -4,13 +4,20 @@ import { t as tx, AR } from './i18n.js';
 
 const iso = (s) => (AR ? `\u2068${s}\u2069` : s); // Ort in lateinischer Schrift: Zahlen dahinter bleiben an ihrem Platz
 
-const W = 1240, H = 1754; // A4 bei 150 dpi
+const W = 1240, H = 1754; // Maße der Zeichnung: A4 hochkant
+const FINE = 1.6;         // … und so viel feiner gezeichnet: 240 dpi, scharf beim Vergrößern und gedruckt
 const NAVY = '#10244C', INK = '#1B2A44', MUTED = '#6B7486', GOLD = '#B8914A', GOLD_SOFT = 'rgba(216,178,110,.16)', LINE = '#E6DFD0';
 
 // Arabisch: gespiegelt, von rechts nach links
 const X = (x) => (AR ? W - x : x);
 const begin = (g) => { g.direction = AR ? 'rtl' : 'ltr'; g.textAlign = 'start'; };
 
+function paper() {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = W * FINE; c.height = H * FINE;
+  g.scale(FINE, FINE);
+  return [c, g];
+}
 function loadImage(src) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 }
@@ -21,9 +28,7 @@ function loadImage(src) {
  *         ramadan: bool, url }
  */
 export async function monthCanvas(data) {
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
+  const [c, g] = paper();
   const css = getComputedStyle(document.documentElement);
   const serif = css.getPropertyValue('--serif').trim() || 'Georgia, serif';
   const sans = css.getPropertyValue('--sans').trim() || 'Arial, sans-serif';
@@ -89,12 +94,13 @@ function seeded(n) { let x = n; return () => { x = (x * 1103515245 + 12345) & 0x
 
 function crescent(g, x, y, r, color) {
   const o = document.createElement('canvas');
-  o.width = o.height = Math.ceil(r * 2 + 4);
+  o.width = o.height = Math.ceil((r * 2 + 4) * FINE);
   const c = o.getContext('2d');
+  c.scale(FINE, FINE);
   c.fillStyle = color; c.beginPath(); c.arc(r + 2, r + 2, r, 0, Math.PI * 2); c.fill();
   c.globalCompositeOperation = 'destination-out';
   c.beginPath(); c.arc(r + 2 + r * 0.42, r + 2 - r * 0.2, r * 0.86, 0, Math.PI * 2); c.fill();
-  g.drawImage(o, x - r - 2, y - r - 2);
+  g.drawImage(o, x - r - 2, y - r - 2, o.width / FINE, o.height / FINE);
 }
 
 function lantern(g, x, top, len, s, t) {
@@ -129,9 +135,7 @@ function lantern(g, x, top, len, s, t) {
  */
 export async function ramadanCanvas(data, { print = false } = {}) {
   const t = print ? RAMADAN_LIGHT : RAMADAN_DARK;
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const g = c.getContext('2d');
+  const [c, g] = paper();
   const css = getComputedStyle(document.documentElement);
   const serif = css.getPropertyValue('--serif').trim() || 'Georgia, serif';
   const sans = css.getPropertyValue('--sans').trim() || 'Arial, sans-serif';
@@ -237,17 +241,15 @@ export async function pdfBlob(canvas) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-/** Speichern: iPhone/iPad über „Teilen“ (Dateien/Fotos), sonst als Download. */
-export async function saveFile(blob, name) {
-  const file = new File([blob], name, { type: blob.type });
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ios && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e?.name === 'AbortError') return 'cancel'; }
-  }
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = name; a.rel = 'noopener';
+/** Teilen (Fotos, Dateien, WhatsApp …): „shared“, „cancel“ = abgebrochen, „no“ = geht hier nicht */
+export async function shareFile(file) {
+  if (!navigator.canShare?.({ files: [file] })) return 'no';
+  try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { return e?.name === 'AbortError' ? 'cancel' : 'no'; }
+}
+/** Als Download speichern */
+export function saveFile(file) {
+  const a = document.createElement('a'), url = URL.createObjectURL(file);
+  a.href = url; a.download = file.name; a.rel = 'noopener';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-  return 'download';
 }

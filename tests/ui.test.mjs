@@ -64,7 +64,7 @@ const PHONES = {
 PHONES.kurz = { ...PHONES.iphone, viewport: { width: 393, height: 793 }, screen: { width: 393, height: 852 } };
 const place = { name: 'Saarbrücken', region: 'Saarland', country: 'Deutschland', cc: 'DE', lat: 49.2354, lon: 6.9965, tz: 'Europe/Berlin' };
 const launch = async (args = []) => {
-  const o = { args };
+  const o = { args, env: { ...process.env, LC_ALL: 'C.UTF-8' } }; // Umlaute in Dateinamen
   try { return await chromium.launch({ ...o, channel: process.env.BROWSER_CHANNEL || 'chrome' }); } catch { return chromium.launch(o); }
 };
 const browser = await launch(['--autoplay-policy=no-user-gesture-required']);
@@ -379,6 +379,60 @@ const tests = {
     ok('Ramadan: Tage markiert, letzte zehn Nächte', (await b.page.locator('.cal-day.ram').count()) === 21 && (await b.text('#dayCard em')) === 'Die letzten zehn Nächte' && (await b.page.evaluate(() => [...document.querySelectorAll('.dc-times li')].every((x) => x.scrollWidth <= x.clientWidth + 1))));
     await b.done('Monat im Ramadan');
   },
+  async 'Vorschau'() {
+    const init = () => { window.__shared = []; navigator.canShare = () => true; navigator.share = async ({ files }) => { if (window.__cancel) throw new DOMException('', 'AbortError'); window.__shared.push(...files); }; };
+    const ready = (a) => a.page.waitForFunction(() => document.querySelector('#pvPage canvas') && !document.querySelector('#pvSave').disabled);
+    const file = (a) => a.page.evaluate(async () => { const f = window.__shared.pop(); return f ? `${f.name} ${f.type} ${new TextDecoder().decode((await f.arrayBuffer()).slice(1, 4))}` : '-'; });
+    const light = (a, s) => a.page.evaluate((s) => { const c = document.querySelector(s), [r, g, b] = c.getContext('2d').getImageData(c.width * 0.05, c.height * 0.5, 1, 1).data; return (r + g + b) / 3; }, s);
+    const a = await open({ at: t.asr + 5 * MIN, view: 'monat', init });
+    await a.page.tap('#ramadanCard > summary'); await a.page.waitForFunction(() => document.querySelector('#rcPdf canvas').width > 300);
+    ok('Ramadan aufgeklappt: beide Blätter klein zu sehen, dunkel und hell', (await light(a, '#rcPng canvas')) < 60 && (await light(a, '#rcPdf canvas')) > 240, `${await light(a, '#rcPng canvas')} ${await light(a, '#rcPdf canvas')}`);
+    await a.page.tap('#rcPng'); await ready(a);
+    const fits = () => a.page.evaluate(() => { const b = document.querySelector('#pvBox').getBoundingClientRect(), c = document.querySelector('#pvPage canvas').getBoundingClientRect(), s = document.querySelector('#pvSave').getBoundingClientRect(); return c.width > 250 && c.top >= b.top && c.bottom <= b.bottom && c.left >= 0 && c.right <= innerWidth && s.bottom <= innerHeight; });
+    ok('Vorschau: ganzes Blatt zu sehen, Knopf darunter', (await a.text('#pvTitle')) === 'Ramadan 1448' && (await fits()) && (await a.text('#pvSave')) === 'Speichern oder teilen' && !(await a.page.isVisible('#pvShare')));
+    const spot = await a.page.evaluate(() => { const c = document.querySelector('#pvPage canvas').getBoundingClientRect(), p = document.querySelector('#pvPage').getBoundingClientRect(); return { x: c.left - p.left + c.width * 0.6, y: c.top - p.top + c.height * 0.5 }; });
+    await a.page.tap('#pvPage', { position: spot });
+    const mid = await a.page.evaluate(() => { const b = document.querySelector('#pvBox').getBoundingClientRect(), c = document.querySelector('#pvPage canvas').getBoundingClientRect(); return [c.width, (b.left + b.width / 2 - c.left) / c.width, (b.top + b.height / 2 - c.top) / c.height]; });
+    ok('Antippen vergrößert genau diese Stelle', mid[0] > 900 && Math.abs(mid[1] - 0.6) < 0.03 && Math.abs(mid[2] - 0.5) < 0.03 && (await a.text('#pvHint')) === 'Antippen zum Verkleinern.', mid.map((x) => x.toFixed(2)).join(' '));
+    await a.page.tap('#pvPage'); ok('Noch einmal: wieder das ganze Blatt', await fits());
+    await a.page.evaluate(() => { window.__cancel = true; }); await a.page.tap('#pvSave'); await sleep(100);
+    ok('Teilen abgebrochen: Vorschau bleibt offen', await a.page.isVisible('#previewSheet'));
+    await a.page.evaluate(() => { window.__cancel = false; }); await a.page.tap('#pvSave'); await sleep(100);
+    ok('Bild geteilt, Vorschau zu', (await file(a)) === 'Ramadan-1448-Saarbrücken.png image/png PNG' && !(await a.page.isVisible('#previewSheet')));
+    await a.page.tap('#rcPdf'); await ready(a);
+    ok('PDF: helles Blatt', (await a.page.isChecked('[name="pvKind"][value="pdf"]')) && (await light(a, '#pvPage canvas')) > 240);
+    await a.page.tap('.pv-kind label:first-child'); await a.page.waitForFunction(() => { const c = document.querySelector('#pvPage canvas'); return c.getContext('2d').getImageData(60, 900, 1, 1).data[0] < 60; }); await ready(a);
+    await a.page.tap('.pv-kind label:last-child'); await sleep(50); await ready(a); await a.page.tap('#pvSave'); await sleep(100);
+    ok('Umschalten geht, geteilt wird das PDF', (await file(a)) === 'Ramadan-1448-Saarbrücken.pdf application/pdf PDF');
+    await a.page.tap('#monthAll > summary'); await a.page.tap('#pngBtn'); await ready(a);
+    ok('Auch der Monat hat eine Vorschau', (await a.text('#pvTitle')) === 'Dezember 2026' && (await fits()));
+    await a.page.tap('#previewSheet [data-close]'); ok('Schließen gibt den Speicher frei', (await a.page.locator('#pvPage canvas').count()) === 0);
+    await a.done('Vorschau auf dem iPhone');
+    const b = await open({ phone: 'android', at: t.asr + 5 * MIN, view: 'monat', init });
+    await b.page.tap('#ramadanCard > summary'); await b.page.tap('#rcPng'); await ready(b);
+    const [got] = await Promise.all([b.page.waitForEvent('download'), b.page.tap('#pvSave')]);
+    await sleep(100);
+    ok('Android: speichern mit einem Tipp', got.suggestedFilename() === 'Ramadan-1448-Saarbrücken.png' && (await b.text('#toast')) === 'Bild gespeichert' && !(await b.page.isVisible('#previewSheet')), `${got.suggestedFilename()} ${await b.text('#toast')}`);
+    await b.page.tap('#rcPdf'); await ready(b); await b.page.tap('#pvShare'); await sleep(100);
+    ok('Android: teilen', (await file(b)).startsWith('Ramadan-1448-Saarbrücken.pdf application/pdf'));
+    await b.done('Vorschau auf Android');
+    const c = await open({ phone: 'computer', at: t.asr + 5 * MIN, view: 'monat', init });
+    await c.page.click('#monthAll > summary'); await c.page.click('#pdfBtn'); await ready(c);
+    ok('Computer: PDF speichern', (await c.text('#pvSave')) === 'PDF speichern' && !(await c.page.isVisible('#pvShare')) && (await c.page.evaluate(() => document.querySelector('#pvSave').getBoundingClientRect().bottom < innerHeight)));
+    await c.done('Vorschau am Computer');
+  },
+  async 'Version'() {
+    const a = await open({ at: t.isha + 60 * MIN, view: 'einstellungen' });
+    const line = async () => (await a.text('#versionLine')).replace(/\d+\.\d+\.\d+/, 'X');
+    ok('Erster Start: gerade eben installiert', (await line()) === 'Version X, gerade eben installiert', await line());
+    const later = async (min) => { await a.page.clock.fastForward(min * MIN); await a.page.reload(); await a.page.waitForFunction(() => document.body.classList.contains('ready') && document.querySelector('#versionLine').textContent); return line(); };
+    ok('Zwei Stunden später', (await later(125)) === 'Version X, vor 2 Stunden installiert', await line());
+    await a.page.evaluate(() => localStorage.setItem('athan.installed', localStorage.getItem('athan.installed').replace(/^\w+/, 'aelter')));
+    ok('Nach einem Update zählt es neu', (await later(1)) === 'Version X, gerade eben installiert', await line());
+    const list = await a.page.evaluate(async () => { const { ago } = await import('/js/settings.js'); return [0.5, 1, 59.9, 60, 1439, 1441, 3 * 1440, 8 * 1440, 40 * 1440, 400 * 1440].map((m) => ago(0, m * 60000)); });
+    ok('Verständliche Zeitangaben', list.join(', ') === 'gerade eben, vor 1 Minute, vor 59 Minuten, vor 1 Stunde, vor 23 Stunden, gestern, vor 3 Tagen, letzte Woche, letzten Monat, letztes Jahr', list.join(', '));
+    await a.done('Version');
+  },
   async 'Beten: Auswahl'() {
     const a = await open({ at: t.isha + 30 * MIN });
     ok('Startseite ohne „beten“ – dafür gibt es den Reiter unten', !/\bbeten\b/i.test(await a.text('[data-view="heute"]')) && !(await a.text('#athanOverlay')).includes('beten'));
@@ -545,6 +599,7 @@ const tests = {
         await a.page.tap(`.nav [data-tab="${v}"]`); await a.run(300);
         await a.page.evaluate(() => document.querySelectorAll('.view:not([hidden]) details').forEach((d) => { d.open = true; })); await a.run(100); await sleep(100);
         await look(v);
+        if (v === 'monat') { await a.page.evaluate(() => document.querySelector('#rcPng').click()); await sleep(400); await look('Vorschau'); await a.page.tap('#pvPage'); await look('Vorschau groß'); await a.page.tap('#previewSheet [data-close]'); }
         if (v === 'beten') { await a.page.waitForSelector('.sura-tile'); await look('beten'); for (const g of ['short', 'long', 'special']) { await a.page.evaluate((g) => { const s = document.querySelector('#suraSheet'); if (!s.open) document.querySelector('.sura-tile').click(); document.querySelector(`#suraGroups [data-group="${g}"]`).click(); }, g); await look(`Suren ${g}`); } await a.page.tap('#suraSheet [data-close]'); }
       }
       await a.page.evaluate(() => document.querySelector('#voiceChange').click());
@@ -564,7 +619,7 @@ const tests = {
       ok(`${lang}: alle Ansichten übersetzt und passend`, true);
       // Bilder zum Speichern entstehen
       const size = await a.page.evaluate(async () => { const e = await import('/js/export.js'); const c = await e.ramadanCanvas({ year: 1448, place: 'X', method: 'Y', range: 'Z', url: 'u', rows: [{ n: 1, day: 'a', date: 'b', fajr: '1', sunrise: '2', dhuhr: '3', asr: '4', maghrib: '5', isha: '6', fast: '7', qadr: true }] }); return c.width; });
-      ok(`${lang}: Ramadan-Kalender als Bild`, size === 1240);
+      ok(`${lang}: Ramadan-Kalender als Bild`, size === 1984);
       await a.done(lang);
     }
     // umschalten: alles neu, bleibt gewählt, der Server weiß es

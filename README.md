@@ -6,10 +6,10 @@ Ohne Werbung, ohne Konto, ohne Tracking. Eine Oberfläche für drei Wege:
 |---|---|---|
 | Installation | `Athan-Setup-….msi` doppelklicken | Web-App hosten → in Safari „Zum Home-Bildschirm“ |
 | Sprachen | Deutsch, English, العربية (Einstellungen ganz oben), auch in Mitteilungen und im Infobereich | Deutsch, English, العربية, auch in Mitteilungen, Widget und Bildern |
-| Gebetszeiten, Kalender | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF |
+| Gebetszeiten, Kalender | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF (mit Vorschau) | ✓ alle Zeiten des Monats als Tabelle, Bild oder PDF (mit Vorschau) |
 | Gebet mit Begleitung | ✓ Stimme, Text und Haltung, Schritt für Schritt | ✓ auch bei gesperrtem Bildschirm |
 | Qibla | Richtung und Uhrzeit, zu der die Sonne dort steht (ein PC lässt sich nicht drehen) | Live-Kompass mit Handy-Sensor. Stimmt die Richtung, leuchtet er auf; Android vibriert, das iPhone (ab iOS 17.4) tickt unter dem Daumen und gibt einen leisen Ton |
-| Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
+| Ramadan | eigenes Design, Suhoor & Iftar, Ramadan-Kalender als Bild (dunkel, zum Teilen) oder PDF (hell, zum Drucken) | eigenes Design, auch im Widget, Suhoor & Iftar, Ramadan-Kalender als Bild oder PDF |
 | Athan zur Gebetszeit | ✓ auch bei geschlossenem Fenster (läuft im Infobereich) | ✓ solange die App geöffnet ist |
 | Dua nach dem Athan | ✓ läuft am Ende des Athans (abschaltbar) | ✓ solange die App geöffnet ist (abschaltbar); bei gesperrtem iPhone auf Wunsch über Bark |
 | Athan-Länge | 1 Vers, 2 Verse oder ganz | 1 Vers, 2 Verse oder ganz |
@@ -116,7 +116,13 @@ Am Ende des Athans folgt das Bittgebet (al-Buchari), in der App mit Text zum Mit
 
 ### Widget (Scriptable)
 
-Home- und Sperrbildschirm: alle Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mondphase, der Himmel der App; auf dem Sperrbildschirm groß das nächste Gebet und klein das danach. Zehn Minuten lang nach Beginn steht dort „Maghrib seit 16:40“ (`NOW_WINDOW` in `widget/widget.js`). Rechnet ohne Internet und zeichnet nur neu, wenn sich etwas ändert (rund 20-mal am Tag) – so bleibt iOS-Budget, um pünktlich zum Gebet umzuschalten. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst; sofort geht das durch Antippen.
+Das Aussehen der App auf dem Home- und Sperrbildschirm, in jeder Größe (ab iOS 27 auch als ganze Seite):
+
+- **Tagesbogen** über der Stadt: Die Sonne steht dort, wo sie beim nächsten Gebet stehen wird; nachts der Mond von Maghrib bis Shuruq. Darunter Fenster mit allen Zeiten (Fajr, Shuruq, Dhuhr, Asr, Maghrib, Isha, Qiyam), Hidschri-Datum, Mitternacht und Mondphase.
+- **Sperrbildschirm:** groß das nächste Gebet, klein das danach, darüber der Bogen. Rund: ein Ring mit allen Gebeten des Tages.
+- **Im Ramadan von selbst anders** (schon ab dem Abend davor): eine Kette mit einer Perle für jeden Tag, die Laterne hängt am heutigen, ✦ sind die ungeraden der letzten zehn. Dazu „Suhoor bis“ und „Iftar“. An Eid hängt eine Girlande.
+
+Zehn Minuten lang nach Beginn steht dort „Maghrib seit 16:40“ (`NOW_WINDOW` in `widget/widget.js`). Rechnet ohne Internet und zeichnet nur neu, wenn sich etwas ändert (rund 20-mal am Tag) – so bleibt iOS-Budget, um pünktlich zum Gebet umzuschalten. Mit Internet übernimmt es Ort und Berechnung aus der App (stündlich, `GET /api/widget`) und aktualisiert sich selbst; sofort geht das durch Antippen.
 
 Einrichten: [Scriptable](https://apps.apple.com/app/id1405459188) laden → Athan: Einstellungen → Widget → Widget-Code kopieren → in Scriptable als neues Skript einfügen → Widget hinzufügen → Scriptable → Skript wählen. Der Code entsteht mit `node scripts/build.mjs` aus derselben Engine wie die App.
 

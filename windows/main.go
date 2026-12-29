@@ -105,6 +105,7 @@ type App struct {
 	downloads sync.Map // id → *sync.Mutex
 	plat      Platform
 	update    updateInfo
+	since     int64 // seit wann diese Version hier läuft (ms)
 }
 
 // Platform kapselt alles Betriebssystem-Spezifische (siehe platform_windows.go).
@@ -178,6 +179,7 @@ func main() {
 	app.loadQuran()
 	app.loadSettings()
 	app.loadFired()
+	app.since = installedAt(filepath.Join(app.cfgDir, "version"), version, time.Now())
 	app.plat = newPlatform(app)
 
 	// Ein Update trägt den Autostart wieder ein – wer ihn abgeschaltet hat, behält das
@@ -203,6 +205,18 @@ func main() {
 }
 
 func (a *App) url() string { return fmt.Sprintf("http://127.0.0.1:%d/", a.port) }
+
+// installedAt: seit wann läuft diese Version hier? Gemerkt beim ersten Start nach jedem Update.
+func installedAt(file, version string, now time.Time) int64 {
+	b, _ := os.ReadFile(file)
+	var known string
+	var at int64
+	if n, _ := fmt.Sscanf(string(b), "%s %d", &known, &at); n == 2 && known == version && at > 0 {
+		return at
+	}
+	os.WriteFile(file, []byte(fmt.Sprintf("%s %d", version, now.UnixMilli())), 0o600)
+	return now.UnixMilli()
+}
 
 // Merker „Autostart abgeschaltet“
 func (a *App) autostartOff() string { return filepath.Join(a.cfgDir, "autostart-off") }
@@ -852,7 +866,7 @@ func (a *App) routes() http.Handler {
 		a.mu.Lock()
 		raw := a.raw
 		a.mu.Unlock()
-		writeJSON(w, map[string]any{"settings": raw, "autostart": a.plat.Autostart(), "hasCustom": a.cachedAudio("custom") != "", "version": version})
+		writeJSON(w, map[string]any{"settings": raw, "autostart": a.plat.Autostart(), "hasCustom": a.cachedAudio("custom") != "", "version": version, "installedAt": a.since})
 	}))
 	mux.HandleFunc("GET /api/status", a.auth(func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

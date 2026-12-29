@@ -129,6 +129,15 @@ function randomId(key) {
 export const deviceId = () => randomId('athan.device');
 export const widgetToken = () => randomId('athan.widget');
 
+/** Seit wann läuft dieser Stand auf diesem Gerät? Gemerkt beim ersten Start nach jedem Update (0 = unbekannt). */
+export function installedAt(build) {
+  const [known, at] = (read('athan.installed') || '').split(' ');
+  if (known === build && +at > 0) return +at;
+  const now = Date.now();
+  write('athan.installed', `${build} ${now}`);
+  return read('athan.installed') ? now : 0;
+}
+
 // Merkt sich über App-Neustarts, dass dieses Gerät seine Mitteilungen vom Server bekommt –
 // dann zeigt die App nie zusätzlich eine eigene.
 export const pushOn = () => read('athan.push') === '1';

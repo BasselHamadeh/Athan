@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -60,6 +61,30 @@ func TestRamadanMatchesJavaScript(t *testing.T) {
 	first := time.Date(2027, 2, 8, 12, 0, 0, 0, time.UTC)
 	if ramadanDay(first, -1) != 0 || ramadanDay(first, 1) != 2 || ramadanDay(first.AddDate(0, 0, -1), 1) != 1 {
 		t.Fatal("Korrektur um einen Tag stimmt nicht")
+	}
+}
+
+// „vor 2 Stunden installiert“: der erste Start einer Version zählt, erst ein Update beginnt neu
+func TestInstalledAt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "version")
+	first := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		version string
+		start   time.Time
+		want    time.Time
+	}{
+		{"1.15.0", first, first},
+		{"1.15.0", first.Add(48 * time.Hour), first},
+		{"1.15.1", first.Add(72 * time.Hour), first.Add(72 * time.Hour)},
+		{"1.15.1", first.Add(96 * time.Hour), first.Add(72 * time.Hour)},
+	} {
+		if got := installedAt(file, c.version, c.start); got != c.want.UnixMilli() {
+			t.Errorf("%s am %s: %d statt %d", c.version, c.start, got, c.want.UnixMilli())
+		}
+	}
+	os.WriteFile(file, []byte("kaputt"), 0o600)
+	if got := installedAt(file, "1.15.1", first); got != first.UnixMilli() {
+		t.Errorf("kaputte Datei: %d", got)
 	}
 }
 

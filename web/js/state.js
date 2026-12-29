@@ -29,6 +29,7 @@ export const app = {
   voices: [],           // Katalog aus muezzins.json
   hasCustom: false,     // eigene Aufnahme vorhanden
   praying: false,       // Gebets-Bildschirm offen: der Athan spielt dann nicht dazwischen
+  installedAt: 0,       // seit wann diese Version hier läuft
   desktop: { playing: null, autostart: false, version: '' },
 };
 

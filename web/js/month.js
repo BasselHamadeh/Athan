@@ -1,8 +1,9 @@
 // Ansicht „Monat“: der gewählte Tag und ein schlichter Kalender; alle Zeiten und der Ramadan-Kalender (Imsakiya) klappen auf Wunsch auf
 import { computeDay, upcomingEvents, zonedParts, addDays, METHODS, PRAYERS } from './praytimes.js';
 import { hijriParts, specialDay } from './hijri.js';
-import { monthCanvas, ramadanCanvas, pngBlob, pdfBlob, saveFile } from './export.js';
-import { $, app, t as tx, LANG, AR, COMMA, LOCALE, INFO, esc, tz, fmtTime, hijriAdj, isFriday, setHTML, setText, toast } from './state.js';
+import { monthCanvas, ramadanCanvas } from './export.js';
+import { openPreview, drawThumb, bindPreview } from './vorschau.js';
+import { $, app, t as tx, LANG, AR, COMMA, LOCALE, INFO, esc, tz, fmtTime, hijriAdj, isFriday, setHTML, setText } from './state.js';
 
 let cursor = null; // { y, m } angezeigter Monat
 let chosen = 0;    // gewählter Tag darin
@@ -85,21 +86,14 @@ export function tickMonth() {
   if (shown && !sameDay(shown.d, today)) { if (chosen === shown.d.d) { cursor = null; chosen = 0; } renderMonth(); } else renderDay();
 }
 
-// Monat als PNG oder PDF (wie angezeigt: Ort, Berechnung, Hidschri, heute, Freitage, Ramadan)
-async function exportMonth(kind) {
-  if (!app.S.location) { toast(tx('Wähle zuerst einen Ort')); return; }
-  try {
-    const canvas = await monthCanvas({ title: $('#month-title').textContent, place: app.S.location.name, method: methodName(), hijri: hijriSpan(days),
-      cols: PRAYERS.map((k) => INFO[k].name), ramadan: days.some((x) => x.ramadan), url: location.host,
-      rows: days.map((x) => ({ day: x.label, hijri: x.hijri, times: PRAYERS.map((k) => fmtTime(x.t[k])), fri: x.fri, today: x.today, ramadan: x.ramadan })) });
-    await save(canvas, kind, `${tx('Gebetszeiten').replace(/ /g, '-')}-${fileName()}-${cursor.y}-${String(cursor.m).padStart(2, '0')}`);
-  } catch { toast(tx('Speichern hat nicht geklappt')); }
+// Monat als Bild oder PDF (wie angezeigt: Ort, Berechnung, Hidschri, heute, Freitage, Ramadan)
+function previewMonth(kind) {
+  const title = $('#month-title').textContent, place = app.S.location.name;
+  const data = { title, place, method: methodName(), hijri: hijriSpan(days), cols: PRAYERS.map((k) => INFO[k].name), ramadan: days.some((x) => x.ramadan), url: location.host,
+    rows: days.map((x) => ({ day: x.label, hijri: x.hijri, times: PRAYERS.map((k) => fmtTime(x.t[k])), fri: x.fri, today: x.today, ramadan: x.ramadan })) };
+  openPreview({ title, name: `${tx('Gebetszeiten').replace(/ /g, '-')}-${fileName()}-${cursor.y}-${String(cursor.m).padStart(2, '0')}`, make: () => monthCanvas(data) }, kind);
 }
 const fileName = () => app.S.location.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
-async function save(canvas, kind, name) {
-  const r = await saveFile(kind === 'pdf' ? await pdfBlob(canvas) : await pngBlob(canvas), `${name}.${kind}`);
-  if (r === 'download') toast(tx(kind === 'pdf' ? 'PDF gespeichert' : 'Bild gespeichert'));
-}
 
 // ---------------- Ramadan-Kalender (Imsakiya) ----------------
 /** Der laufende oder nächste Ramadan (Hidschri-Kalender mit eingestellter Korrektur): { hy, days, day, until } */
@@ -121,13 +115,12 @@ function renderRamadanCard() {
   $('#ramadanCard').hidden = !showRamadanCard(r);
   if (!r) return;
   setText($('#rcTitle'), tx('Ramadan {y}', { y: r.hy }));
+  renderThumbs();
   setText($('#rcSub'), r.day > 0 ? tx('Heute Tag {n} von {of}', { n: r.day, of: r.days.length }) : tx('Ab {date}', { date: date({ day: 'numeric', month: 'long', year: 'numeric' }).format(noon(r.days[0])) }));
 }
 
-async function exportRamadan(kind) {
-  const r = app.S.location && ramadanDays();
-  if (!r) { toast(tx('Wähle zuerst einen Ort')); return; }
-  const today = zonedParts(Date.now(), tz());
+function ramadanData() {
+  const r = ramadanDays(), today = zonedParts(Date.now(), tz());
   const long = date({ day: 'numeric', month: 'long' }), longY = date({ day: 'numeric', month: 'long', year: 'numeric' });
   const dur = (ms) => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
   const rows = r.days.map((d, i) => {
@@ -140,11 +133,27 @@ async function exportRamadan(kind) {
     };
   });
   const a = r.days[0], b = r.days[r.days.length - 1];
-  const range = `${(a.y === b.y ? long : longY).format(noon(a))} – ${longY.format(noon(b))}`;
+  return { year: r.hy, place: app.S.location.name, method: methodName(), range: `${(a.y === b.y ? long : longY).format(noon(a))} – ${longY.format(noon(b))}`, rows, url: location.host };
+}
+const ramadanPage = (data) => (kind) => ramadanCanvas(data, { print: kind === 'pdf' }); // Bild: festlich dunkel, PDF: hell für den Drucker
+function previewRamadan(kind) {
+  const data = ramadanData();
+  openPreview({ title: tx('Ramadan {y}', { y: data.year }), name: `Ramadan-${data.year}-${fileName()}`, make: ramadanPage(data) }, kind);
+}
+/** Beide Blätter klein – erst, wenn jemand aufklappt, und nur neu, wenn sich etwas geändert hat */
+let drawn = '';
+async function renderThumbs() {
+  if (!$('#ramadanCard').open || $('#ramadanCard').hidden) return;
+  const data = ramadanData(), key = JSON.stringify(data), make = ramadanPage(data);
+  if (key === drawn) return;
+  drawn = key;
   try {
-    const canvas = await ramadanCanvas({ year: r.hy, place: app.S.location.name, method: methodName(), range, rows, url: location.host }, { print: kind === 'pdf' });
-    await save(canvas, kind, `Ramadan-${r.hy}-${fileName()}`);
-  } catch { toast(tx('Speichern hat nicht geklappt')); }
+    for (const [kind, target] of [['png', '#rcPng canvas'], ['pdf', '#rcPdf canvas']]) {
+      const page = await make(kind);
+      if (key !== drawn) return; // inzwischen gibt es Neueres
+      drawThumb($(target), page);
+    }
+  } catch { drawn = ''; }
 }
 
 export function bindMonth() {
@@ -156,8 +165,10 @@ export function bindMonth() {
   $('#monthAll').addEventListener('toggle', renderTable);
   window.addEventListener('beforeprint', () => { $('#monthAll').open = true; renderTable(); }); // gedruckt wird immer die Tabelle
   $('#printBtn').onclick = () => window.print();
-  $('#pngBtn').onclick = () => exportMonth('png');
-  $('#pdfBtn').onclick = () => exportMonth('pdf');
-  $('#rcPng').onclick = () => exportRamadan('png');
-  $('#rcPdf').onclick = () => exportRamadan('pdf');
+  bindPreview();
+  $('#ramadanCard').addEventListener('toggle', renderThumbs);
+  $('#pngBtn').onclick = () => previewMonth('png');
+  $('#pdfBtn').onclick = () => previewMonth('pdf');
+  $('#rcPng').onclick = () => previewRamadan('png');
+  $('#rcPdf').onclick = () => previewRamadan('pdf');
 }

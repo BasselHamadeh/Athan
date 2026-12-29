@@ -53,3 +53,17 @@ function baseSky(alt, evening) {
     glow: a.glow.map((v, k) => lerp(v, b.glow[k], t)), stars: lerp(a.stars, b.stars, t),
   };
 }
+
+// ---------- Fenster (fenster.js) und Zeichnungen im Widget ----------
+// alt: Sonnenhöhe, sun/moon: [x, y, Radius] im Bild 120 × 100, Horizont bei y = 70
+export const LOOK = {
+  fajr: { alt: -7, stars: 7, moon: [86, 27, 5.5], glow: [18, 70] },
+  sunrise: { alt: 1, sun: [30, 63, 8], glow: [30, 64] },
+  dhuhr: { alt: 45, sun: [60, 27, 6.5], glow: [60, 27] },
+  asr: { alt: 15, evening: true, sun: [86, 37, 7], glow: [86, 37] },
+  maghrib: { alt: 0, evening: true, sun: [89, 64, 9], glow: [89, 65] },
+  isha: { alt: -19, evening: true, stars: 11, moon: [38, 29, 7], glow: [38, 29] },
+};
+export const STARS = [[16, 34, 0.7], [28, 22, 0.9], [50, 12, 0.7], [70, 18, 1], [98, 40, 0.8], [60, 31, 0.6], [104, 54, 0.7], [18, 52, 0.6], [76, 44, 0.6], [52, 40, 0.8], [34, 46, 0.5]];
+// Stadt mit Kuppel und zwei Minaretten
+export const CITY = 'M-10 101V67H6v-4h9v4h5V49h-1.6v-2H20V39l3-7 3 7v8h1.6v2H26v18h7v-6h7v3h3.4C39.6 55 50 48.5 60 41.5 70 48.5 80.4 55 76.6 64H80v-3h7v6h7V49h-1.6v-2H94V39l3-7 3 7v8h1.6v2H100v18h6v-5h8v5h16v34z';

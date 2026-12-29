@@ -138,6 +138,7 @@ async function start() {
   document.documentElement.classList.toggle('computer', plat.isComputer);
   fillScreen();
   translatePage();
+  if (!plat.isDesktop) app.installedAt = plat.installedAt($('meta[name="athan-build"]').content);
   document.body.classList.add('ready');
   initSky();
   initPlayer();
@@ -145,6 +146,7 @@ async function start() {
     try {
       const st = await plat.api('/api/state');
       app.hasCustom = !!st.hasCustom;
+      app.installedAt = st.installedAt || 0; // merkt sich das Programm
       app.desktop = { ...app.desktop, autostart: st.autostart, version: st.version };
       if (st.settings) replaceSettings(st.settings); else if (app.S.location) save();
       if (app.S.lang !== LANG) { location.reload(); return; } // im Programm steht eine andere Sprache

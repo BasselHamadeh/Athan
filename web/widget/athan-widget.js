@@ -1,9 +1,9 @@
-// Athan-Widget für Scriptable (iPhone) – Version 1.14.0
+// Athan-Widget für Scriptable (iPhone) – Version 1.15.0
 // https://github.com/BasselHamadeh/Athan · keine Werbung, kein Tracking, rechnet ohne Internet.
 // Aktualisiert sich selbst und übernimmt Ort und Einstellungen aus der Athan-App.
 
 const CONFIG = /*CONFIG*/{"name":"","lat":null,"lon":null,"tz":"","calc":{"method":"MWL","asr":"standard","highLat":"angle","adjust":{}},"clock":"24","hijriAdj":0}/*END*/;
-const WIDGET_VERSION = '1.14.0';
+const WIDGET_VERSION = '1.15.0';
 
 // ---- praytimes.js ----
 const M_praytimes = (() => {
@@ -477,17 +477,33 @@ function baseSky(alt, evening) {
     glow: a.glow.map((v, k) => lerp(v, b.glow[k], t)), stars: lerp(a.stars, b.stars, t),
   };
 }
-return { NIGHT, NOON, MORNING, EVENING, skyAt };
+
+// ---------- Fenster (fenster.js) und Zeichnungen im Widget ----------
+// alt: Sonnenhöhe, sun/moon: [x, y, Radius] im Bild 120 × 100, Horizont bei y = 70
+const LOOK = {
+  fajr: { alt: -7, stars: 7, moon: [86, 27, 5.5], glow: [18, 70] },
+  sunrise: { alt: 1, sun: [30, 63, 8], glow: [30, 64] },
+  dhuhr: { alt: 45, sun: [60, 27, 6.5], glow: [60, 27] },
+  asr: { alt: 15, evening: true, sun: [86, 37, 7], glow: [86, 37] },
+  maghrib: { alt: 0, evening: true, sun: [89, 64, 9], glow: [89, 65] },
+  isha: { alt: -19, evening: true, stars: 11, moon: [38, 29, 7], glow: [38, 29] },
+};
+const STARS = [[16, 34, 0.7], [28, 22, 0.9], [50, 12, 0.7], [70, 18, 1], [98, 40, 0.8], [60, 31, 0.6], [104, 54, 0.7], [18, 52, 0.6], [76, 44, 0.6], [52, 40, 0.8], [34, 46, 0.5]];
+// Stadt mit Kuppel und zwei Minaretten
+const CITY = 'M-10 101V67H6v-4h9v4h5V49h-1.6v-2H20V39l3-7 3 7v8h1.6v2H26v18h7v-6h7v3h3.4C39.6 55 50 48.5 60 41.5 70 48.5 80.4 55 76.6 64H80v-3h7v6h7V49h-1.6v-2H94V39l3-7 3 7v8h1.6v2H100v18h6v-5h8v5h16v34z';
+return { NIGHT, NOON, MORNING, EVENING, skyAt, LOOK, STARS, CITY };
 })();
 
 const { computeDay, upcomingEvents, zonedParts, addDays, sunAltitude } = M_praytimes;
 const { hijriParts, specialDay } = M_hijri;
 const { moonPosition, moonIllumination, moonRotation } = M_astro;
-const { skyAt } = M_palette;
+const { skyAt, LOOK, STARS, CITY } = M_palette;
 
 // ---------- Widget (Scriptable) ----------
-// Klein: alle Zeiten als Liste · Mittel: nächstes Gebet + alle Zeiten · Groß: dazu Datum, Hidschri, Mond
+// Klein: alle Zeiten als Liste · Mittel: nächstes Gebet + Fenster mit allen Zeiten · Groß: dazu Datum, Hidschri, Mond
+// Extragroß: eine ganze Seite (iPhone ab iOS 27) bzw. quer (iPad)
 // Sperrbildschirm: groß das nächste Gebet, klein das danach · rund · als Zeile über der Uhr.
+// Darüber der Tagesbogen; im Ramadan von selbst die Laternenkette mit Suhoor und Iftar, an Eid die Girlande.
 // CarPlay (iOS 26, kleines Widget) bzw. Parameter „carplay“: nur das nächste Gebet, groß und auf einen Blick lesbar.
 // Rechnet auf dem iPhone ohne Internet. Mit Internet: übernimmt Ort/Einstellungen aus der Athan-App (stündlich)
 // und aktualisiert sich selbst (zweimal am Tag) – aber nie im Moment des Gebets: dann zählt nur das Umschalten.
@@ -495,9 +511,9 @@ const { skyAt } = M_palette;
 let C = CONFIG;
 // Sprache wie in der App. Schlüssel = deutscher Text; {n} wird ersetzt.
 const WORDS = {
-  en: { Shuruq: 'Sunrise', 'seit {n}': 'since {n}', 'Die Gebetszeit hat begonnen': 'Prayer time has begun', 'Fajr-Zeit endet': 'Fajr time ends', Fastenbrechen: 'Breaking the fast', 'Suhoor endet': 'Suhoor ends', 'Nächstes Gebet, morgen': 'Next prayer, tomorrow', 'Nächstes Gebet': 'Next prayer', 'Fajr endet': 'Fajr ends', morgen: 'tomorrow',
+  en: { Shuruq: 'Sunrise', 'seit {n}': 'since {n}', 'Die Gebetszeit hat begonnen': 'Prayer time has begun', 'Fajr-Zeit endet': 'Fajr time ends', Fastenbrechen: 'Breaking the fast', 'Suhoor endet': 'Suhoor ends', 'Suhoor bis': 'Suhoor until', Mitternacht: 'Midnight', Mond: 'Moon', '{n}. Ramadan': '{n} Ramadan', 'Nächstes Gebet, morgen': 'Next prayer, tomorrow', 'Nächstes Gebet': 'Next prayer', 'Fajr endet': 'Fajr ends', morgen: 'tomorrow',
     'Ramadan, Tag {n}': 'Ramadan, day {n}', 'Ramadan, Tag {n}. Die letzten zehn Nächte': 'Ramadan, day {n}. The last ten nights', 'Tag von Arafah': 'Day of Arafah', 'Neues Hidschri-Jahr {n}': 'New Hijri year {n}', Aschura: 'Ashura', 'Morgen beginnt Ramadan': 'Ramadan starts tomorrow', 'Noch {n} Tage bis Ramadan': '{n} days until Ramadan' },
-  ar: { Imsak: 'الإمساك', Iftar: 'الإفطار', 'seit {n}': 'منذ {n}', 'Die Gebetszeit hat begonnen': 'دخل وقت الصلاة', 'Fajr-Zeit endet': 'ينتهي وقت الفجر', Fastenbrechen: 'الإفطار', 'Suhoor endet': 'ينتهي السحور', 'Nächstes Gebet, morgen': 'الصلاة القادمة، غدًا', 'Nächstes Gebet': 'الصلاة القادمة', 'Fajr endet': 'ينتهي الفجر', morgen: 'غدًا',
+  ar: { Imsak: 'الإمساك', Iftar: 'الإفطار', 'Suhoor bis': 'السحور حتى', Mitternacht: 'منتصف الليل', Mond: 'القمر', '{n}. Ramadan': '{n} رمضان', 'Eid Mubarak': 'عيد مبارك', 'seit {n}': 'منذ {n}', 'Die Gebetszeit hat begonnen': 'دخل وقت الصلاة', 'Fajr-Zeit endet': 'ينتهي وقت الفجر', Fastenbrechen: 'الإفطار', 'Suhoor endet': 'ينتهي السحور', 'Nächstes Gebet, morgen': 'الصلاة القادمة، غدًا', 'Nächstes Gebet': 'الصلاة القادمة', 'Fajr endet': 'ينتهي الفجر', morgen: 'غدًا',
     'Ramadan, Tag {n}': '{n} رمضان', 'Ramadan, Tag {n}. Die letzten zehn Nächte': '{n} رمضان. العشر الأواخر', 'Eid al-Fitr. Eid Mubarak': 'عيد الفطر. عيد مبارك', 'Tag von Arafah': 'يوم عرفة', 'Eid al-Adha. Eid Mubarak': 'عيد الأضحى. عيد مبارك', 'Neues Hidschri-Jahr {n}': 'رأس السنة الهجرية {n}', Aschura: 'عاشوراء', 'Morgen beginnt Ramadan': 'يبدأ رمضان غدًا', 'Noch {n} Tage bis Ramadan': 'بقي على رمضان: {n}' },
 };
 const LOCALES = { de: 'de-DE', en: 'en-GB', ar: 'ar-u-ca-gregory-nu-latn' };
@@ -521,7 +537,7 @@ const INK = new Color('#F1E9D6');
 const INK2 = new Color('#F1E9D6', 0.74);
 const INK3 = new Color('#F1E9D6', 0.52);
 const PILL = new Color('#D8B26E', 0.17);
-const serif = (size, bold) => (C.lang === 'ar' ? new Font(bold ? 'GeezaPro-Bold' : 'GeezaPro', size) : new Font(bold ? 'IowanOldStyle-Bold' : 'IowanOldStyle-Roman', size));
+const serif = (size, bold) => (C.lang === 'ar' ? (size < 13 ? (bold ? Font.boldSystemFont(size) : Font.mediumSystemFont(size)) : new Font(bold ? 'GeezaPro-Bold' : 'GeezaPro', size)) : new Font(bold ? 'IowanOldStyle-Bold' : 'IowanOldStyle-Roman', size));
 const arabic = (size) => new Font('GeezaPro', size);
 const digits = (size, weight = 'semibold') => (weight === 'bold' ? Font.boldRoundedSystemFont(size) : weight === 'medium' ? Font.mediumRoundedSystemFont(size) : Font.semiboldRoundedSystemFont(size));
 
@@ -615,8 +631,12 @@ function dayData(now) {
   const times = { ...t, qiyam: now < t.fajr ? prev.lastThird : t.lastThird };
   const focus = current || next;
   const after = focus ? events.filter((e) => e.at > focus.at).slice(0, 2) : [];
-  const hNext = focus ? hijriParts(focus.at, C.tz, C.hijriAdj || 0) : null;
-  return { now, today, D, t, tt, times, next: focus, isNow: !!current, upcoming: next, after, tomorrow: !sameDay(D, today), ramadanNext: hNext?.m === 9 };
+  const hij = (ms) => hijriParts(ms, C.tz, C.hijriAdj || 0), h = hij(now), fasting = (e) => !!e && hij(e.at).m === 9;
+  // Ramadan: am Tag selbst und schon am Abend davor, sobald das erste Suhoor ansteht
+  const ram = h.m === 9 ? { day: h.d, total: hij(now + (30 - h.d) * DAY).m === 9 ? 30 : 29 } : fasting(focus) ? { day: 1, total: hij(now + 30 * DAY).m === 9 ? 30 : 29 } : null;
+  const soon = (k, from = Math.max(now, focus ? focus.at : now)) => (ram && events.find((e) => e.prayer === k && e.at > from && fasting(e))) || null;
+  return { now, today, D, t, tt, prev, times, next: focus, isNow: !!current, upcoming: next, after, tomorrow: !sameDay(D, today), ramadanNext: fasting(focus),
+    ram, iftar: soon('maghrib'), suhoor: soon('fajr'), fast: [soon('fajr', now), soon('maghrib', now)].filter(Boolean).sort((a, b) => a.at - b.at), eid: !ram && specialDay(now, C.tz, C.hijriAdj || 0)?.kind === 'eid' };
 }
 
 // „seit 16:40“ statt „jetzt“: stimmt auch dann noch, wenn iOS das Widget erst später neu zeichnet
@@ -624,6 +644,15 @@ const focusTime = (d) => (d.isNow ? say('seit {n}', fmt(d.next.at)) : fmt(d.next
 
 // Name für eine Zeile – im Ramadan heißt Maghrib „Iftar“
 const shownName = (d, e) => (d.ramadanNext && e === d.next && e.prayer === 'maghrib' ? say('Iftar') : nameOf(e.prayer));
+const bare = (time) => time.replace(/[\s\u202f]*(?:[ap]\.?m\.?|[صم])$/i, ''); // „12:34 pm“ → „12:34“, wo wenig Platz ist
+/** Zwei Zeilen für Sperrbildschirm und CarPlay: [Name, Uhrzeit, Zeichen]. Im Ramadan zählt, was zum Fasten gehört: Suhoor und Iftar. */
+function pair(d) {
+  const e = d.next, n = d.after[0];
+  const one = (x) => x && [d.ram && x === d.iftar ? say('Iftar') : d.ram && x === d.suhoor ? say('Suhoor bis') : nameOf(x.prayer), fmt(x.at), x.prayer];
+  const first = [d.ramadanNext && !d.isNow && e.prayer === 'fajr' ? say('Suhoor bis') : shownName(d, e), focusTime(d), e.prayer];
+  const second = !d.ram ? one(n) : e.prayer === 'maghrib' ? one(n) : e.prayer === 'isha' ? one(d.suhoor || n) : one(d.iftar || n);
+  return [first, second];
+}
 
 function nextLabel(d) {
   if (!d.next) return '';
@@ -656,13 +685,18 @@ function hijriText(now, lang) {
 const gregText = (now, opts) => new Intl.DateTimeFormat(locale(), { timeZone: C.tz, ...opts }).format(now);
 
 // ---------- Himmel als Hintergrundbild (Farben wie in der App, Sterne, echter Mond) ----------
+// Größen aus Apples Tabelle (Human Interface Guidelines): Bildschirm → klein, Breite mittel/groß, Höhe groß.
+// Andere Geräte lieber etwas zu klein geschätzt: Den Rest füllen die Abstände.
+const POINTS = {
+  '320x568': [141, 292, 311], '360x780': [155, 329, 345], '375x667': [148, 321, 324], '375x812': [155, 329, 345], '390x844': [158, 338, 354], '393x852': [158, 338, 354],
+  '414x736': [157, 348, 357], '414x896': [169, 360, 379], '428x926': [170, 364, 382], '430x932': [170, 364, 382], '466x678': [158, 334, 354], '669x951': [158, 334, 354],
+  '744x1133': [141, 305, 305], '768x1024': [141, 305, 305], '810x1080': [146, 320, 320], '820x1180': [155, 342, 342], '834x1112': [150, 327, 327], '834x1194': [155, 342, 342], '1024x1366': [170, 378, 378],
+};
+function screen() { try { const s = Device.screenSize(), a = [Math.round(s.width), Math.round(s.height)].sort((x, y) => x - y); return a[0] ? a : [390, 844]; } catch { return [390, 844]; } }
+/** family: small, medium, large – dazu tall = ganze Seite auf dem iPhone (iOS 27), wide = extragroß auf dem iPad */
 function widgetSize(family) {
-  let W = 390;
-  try { const s = Device.screenSize(); W = Math.min(s.width, s.height); } catch { /* Standardgröße */ }
-  const s = Math.round(W * 0.405), mw = Math.round(W * 0.865);
-  if (family === 'small') return [s, s];
-  if (family === 'medium') return [mw, s];
-  return [mw, Math.round(mw * 1.048)];
+  const [W, H] = screen(), [s, mw, lh] = POINTS[`${W}x${H}`] || (W >= 700 ? [162, 350, 350] : [0.397, 0.852, 0.892].map((k) => Math.round(W * k)));
+  return { small: [s, s], medium: [mw, s], tall: [mw, 2 * lh - s], wide: [mw * 2 + 22, lh] }[family] || [mw, lh];
 }
 
 function rand(seed) {
@@ -673,17 +707,18 @@ const hexOf = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '
 const mixC = (a, b, f) => a.map((v, i) => v + (b[i] - v) * f);
 
 function skyImage(family, d) {
-  const [w, h] = widgetSize(family);
+  const q = family === 'tall' || family === 'wide' ? 2 : 1; // sehr große Bilder in doppelter statt dreifacher Schärfe: spart iOS Speicher
+  const [w, h] = widgetSize(family).map((v) => v * q);
   const now = d.now;
   const alt = sunAltitude(now, C.lat, C.lon);
   const evening = Number.isFinite(d.tt.dhuhr) ? now >= d.tt.dhuhr || now < d.tt.fajr - 6 * 3600000 : zonedParts(now, C.tz).h >= 12;
-  const c = skyAt(alt, evening, isRamadanNow(d));
+  const c = skyAt(alt, evening, !!d.ram);
   const ctx = new DrawContext();
   ctx.size = new Size(w, h);
   ctx.opaque = true;
-  ctx.respectScreenScale = true;
+  ctx.respectScreenScale = q === 1;
   // Verlauf oben → Mitte (52 %) → unten
-  const bands = Math.ceil(h / 2);
+  const bands = Math.ceil(h / 2 / q);
   for (let i = 0; i < bands; i++) {
     const f = (i + 0.5) / bands;
     const col = f < 0.52 ? mixC(c.top, c.mid, f / 0.52) : mixC(c.mid, c.low, (f - 0.52) / 0.48);
@@ -699,72 +734,40 @@ function skyImage(family, d) {
   }
   const [gr, gg, gb, ga] = c.glow;
   if (ga > 0.01) {
-    for (let i = 0; i < 12; i++) {
-      const k = 1 - i / 12, rx = w * 0.56 * k, ry = h * 0.4 * k;
-      ctx.setFillColor(new Color(hexOf([gr, gg, gb]), ga / 9));
+    for (let i = 0; i < 36; i++) {
+      const k = 1 - i / 36, rx = w * 0.62 * k, ry = h * 0.5 * k;
+      ctx.setFillColor(new Color(hexOf([gr, gg, gb]), ga / 26));
       ctx.fillEllipse(new Rect(fx * w - rx, fy * h - ry, rx * 2, ry * 2));
     }
   }
   // Sterne – je dunkler, desto mehr; Lage bleibt bei jeder Aktualisierung gleich
   if (c.stars > 0.05) {
     const r = rand(family.length * 7919 + Math.round(C.lat * 100));
-    const n = Math.round((w * h) / 950);
+    const n = Math.round((w * h) / 950 / (q * q));
     for (let i = 0; i < n; i++) {
       const x = r() * w, y = r() * h * 0.92, big = r() < 0.08;
-      const rad = big ? 1.1 + r() * 0.5 : 0.35 + r() * 0.65;
+      const rad = (big ? 1.1 + r() * 0.5 : 0.35 + r() * 0.65) * q;
       const a = (0.25 + r() * 0.65) * c.stars;
       if (big) { ctx.setFillColor(new Color('#FFFFFF', a * 0.18)); ctx.fillEllipse(new Rect(x - rad * 3, y - rad * 3, rad * 6, rad * 6)); }
       ctx.setFillColor(new Color('#FFFFFF', a));
       ctx.fillEllipse(new Rect(x - rad, y - rad, rad * 2, rad * 2));
     }
   }
-  drawMoon(ctx, family, w, h, now, alt > 0);
-  if (d.isNow) drawMakkah(ctx, family, w, h);
+  if (!d.ram && family === 'small') drawMoon(ctx, w - 17, 17, 7, now, alt > 0);
   return ctx.getImage();
 }
 
-// Zur Gebetszeit: Mekka am Horizont – Uhrturm, Minarette und Kaaba als Schattenriss mit goldenem Schein
-function drawMakkah(ctx, family, w, h) {
-  const H = h * (family === 'large' ? 0.36 : family === 'small' ? 0.55 : 0.7), base = h, cx = w * (family === 'small' ? 0.62 : 0.8), u = H / 100;
-  for (let i = 0; i < 10; i++) { // Schein hinter dem Turm
-    const k = 1 - i / 10, rx = H * 0.9 * k, ry = H * 0.75 * k;
-    ctx.setFillColor(new Color('#E8C27A', 0.035));
-    ctx.fillEllipse(new Rect(cx - rx, base - H * 0.55 - ry, rx * 2, ry * 2));
-  }
-  const dark = new Color('#040916', 0.72);
-  const rect = (x, y, rw, rh) => { ctx.setFillColor(dark); ctx.fillRect(new Rect(x, y, rw, rh)); };
-  const spire = (x, top, wd) => { const p = new Path(); p.move(new Point(x - wd, base)); p.addLine(new Point(x - wd, top + wd * 4)); p.addLine(new Point(x, top)); p.addLine(new Point(x + wd, top + wd * 4)); p.addLine(new Point(x + wd, base)); p.closeSubpath(); ctx.addPath(p); ctx.setFillColor(dark); ctx.fillPath(); };
-  // Uhrturm
-  rect(cx - 9 * u, base - 58 * u, 18 * u, 58 * u);
-  rect(cx - 6.5 * u, base - 72 * u, 13 * u, 15 * u);
-  rect(cx - 4.5 * u, base - 80 * u, 9 * u, 9 * u);
-  spire(cx, base - 100 * u, 1.2 * u);
-  ctx.setFillColor(new Color('#F3DBA4', 0.4)); ctx.fillEllipse(new Rect(cx - 4.2 * u, base - 69.5 * u, 8.4 * u, 8.4 * u)); // Uhr
-  ctx.setFillColor(new Color('#F3DBA4', 0.9)); ctx.fillEllipse(new Rect(cx - 1.4 * u, base - 103 * u, 2.8 * u, 2.8 * u)); // Mondsichel oben
-  // Nebentürme und Minarette
-  rect(cx - 21 * u, base - 36 * u, 10 * u, 36 * u);
-  rect(cx + 11 * u, base - 32 * u, 10 * u, 32 * u);
-  spire(cx - 30 * u, base - 52 * u, 1.3 * u);
-  spire(cx + 27 * u, base - 48 * u, 1.3 * u);
-  // Kaaba davor, mit goldenem Band
-  const kx = cx - 48 * u, kw = 15 * u;
-  rect(kx, base - 14 * u, kw, 14 * u);
-  ctx.setFillColor(new Color('#D8B26E', 0.9)); ctx.fillRect(new Rect(kx, base - 11.5 * u, kw, 1.6 * u));
+// Mond: Phase und Neigung der hellen Seite wie am Himmel über dem Ort; im kleinen Widget oben rechts, wenn er aufgegangen ist
+function moonImage(size, d) {
+  const g = canvas(size, size);
+  drawMoon(g.ctx, size / 2, size / 2, size / 2 - 0.5, d.now, false, true);
+  return g.image();
 }
-
-// Mond oben rechts: Phase und Neigung der hellen Seite wie am Himmel über dem Ort
-function drawMoon(ctx, family, w, h, now, isDay) {
+function drawMoon(ctx, cx, cy, r, now, isDay, plain = false) {
   const pos = moonPosition(now, C.lat, C.lon);
-  if (pos.altitude < -1) return;
+  if (!plain && pos.altitude < -1) return;
   const ill = moonIllumination(now);
-  const r = family === 'small' ? 7 : 8.5;
-  const cx = w - (family === 'small' ? 17 : 21), cy = family === 'small' ? 17 : 21;
-  const glow = 14 + 12 * ill.fraction;
-  for (let i = 0; i < 6; i++) {
-    const g = glow * (1 - i / 6);
-    ctx.setFillColor(new Color('#F4ECD8', (0.05 + 0.08 * ill.fraction) * (isDay ? 0.5 : 1)));
-    ctx.fillEllipse(new Rect(cx - g, cy - g, g * 2, g * 2));
-  }
+  if (!plain) halo({ dot(x, y, q, c) { ctx.setFillColor(c); ctx.fillEllipse(new Rect(x - q, y - q, q * 2, q * 2)); } }, cx, cy, 13 + 12 * ill.fraction, '#F4ECD8', (0.4 + 0.6 * ill.fraction) * (isDay ? 0.5 : 0.9));
   if (!isDay) { ctx.setFillColor(new Color('#0E1830', 0.92)); ctx.fillEllipse(new Rect(cx - r, cy - r, r * 2, r * 2)); }
   const f = Math.min(1, Math.max(0, ill.fraction));
   if (f < 0.01) return;
@@ -824,6 +827,205 @@ function logoImage(ramadan, pt = 22) {
   }
   return ctx.getImage();
 }
+// ---------- Zeichnungen: Tagesbogen, Laternenkette, Ring, Fenster ----------
+// Farben: [Farbe, Deckkraft]. Den Sperrbildschirm färbt iOS selbst ein und will dafür deckende Grautöne (heller = kräftiger).
+const LOCK = { body: ['#FFFFFF'], done: ['#E6E6E6'], rest: ['#8C8C8C'], ground: ['#7A7A7A'], town: ['#575757'], glass: ['#6A6A6A'] };
+const HOME = { body: ['#FFE7AE'], done: ['#D8B26E'], rest: ['#E9D6A8', 0.5], ground: ['#D8B26E', 0.55], town: ['#050B1E', 0.62], glass: ['#FFB84D', 0.5], halo: '#FFD98A' };
+const AMBER = { ...HOME, body: ['#FFE0A0'], done: ['#F2B54C'], ground: ['#F2B54C', 0.55], town: ['#0C0626', 0.62] }; // Ramadan
+const col = ([hex, a = 1], k = 1) => new Color(hex, a * k);
+
+// Zeichenhilfe in Punkten; respectScreenScale macht es auf jedem iPhone scharf
+function canvas(w, h) {
+  const ctx = new DrawContext();
+  ctx.size = new Size(w, h); ctx.opaque = false; ctx.respectScreenScale = true;
+  const path = (pts, close) => { const p = new Path(); pts.forEach(([x, y], i) => (i ? p.addLine(new Point(x, y)) : p.move(new Point(x, y)))); if (close) p.closeSubpath(); ctx.addPath(p); };
+  return {
+    ctx,
+    dot(x, y, r, c, ry = r) { ctx.setFillColor(c); ctx.fillEllipse(new Rect(x - r, y - ry, r * 2, ry * 2)); },
+    box(x, y, bw, bh, c) { ctx.setFillColor(c); ctx.fillRect(new Rect(x, y, bw, bh)); },
+    line(pts, width, c, close = false) { path(pts, close); ctx.setStrokeColor(c); ctx.setLineWidth(width); ctx.strokePath(); },
+    fill(pts, c) { path(pts, true); ctx.setFillColor(c); ctx.fillPath(); },
+    image: () => ctx.getImage(),
+  };
+}
+const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+const star = (x, y, r) => range(8, (i) => { const a = (i * Math.PI) / 4, q = i % 2 ? r * 0.36 : r; return [x + q * Math.sin(a), y - q * Math.cos(a)]; });
+
+// Umriss der Stadt (Kuppel, zwei Minarette) aus palette.js als Punkte; Bild 120 breit, Horizont bei y = 70
+const TOWN = (() => {
+  const out = []; let x = 0, y = 0;
+  for (const [, c, args] of CITY.matchAll(/([MVHvhlC])([^MVHvhlCz]*)/g)) {
+    const n = (args.match(/-?(?:\d+\.?\d*|\.\d+)/g) || []).map(Number);
+    if (c === 'C') {
+      for (let i = 0; i < n.length; i += 6) {
+        const [x0, y0] = [x, y], [a, b, e, f, g, h] = n.slice(i, i + 6);
+        for (let k = 1; k <= 8; k++) { const t = k / 8, u = 1 - t; x = u * u * u * x0 + 3 * u * u * t * a + 3 * u * t * t * e + t * t * t * g; y = u * u * u * y0 + 3 * u * u * t * b + 3 * u * t * t * f + t * t * t * h; out.push([x, y]); }
+      }
+      continue;
+    }
+    for (let i = 0; i < n.length; i += c === 'M' || c === 'l' ? 2 : 1) {
+      if (c === 'M') { x = n[i]; y = n[i + 1]; } else if (c === 'l') { x += n[i]; y += n[i + 1]; } else if (c === 'H') x = n[i]; else if (c === 'h') x += n[i]; else if (c === 'V') y = n[i]; else y += n[i];
+      out.push([x, y]);
+    }
+  }
+  return out;
+})();
+// Mekka: Uhrturm, Minarette und Kaaba – steht im Bogen, wenn eine Gebetszeit gerade begonnen hat
+const MAKKAH = [[10, 70], [10, 56], [26, 56], [26, 70], [33, 70], [33, 40], [35, 32], [37, 40], [37, 70], [44, 70], [44, 46], [51, 46], [51, 26], [54, 26], [54, 18], [57, 18], [60, 6], [63, 18], [66, 18], [66, 26], [69, 26], [69, 46], [76, 46], [76, 70], [84, 70], [84, 42], [86, 34], [88, 42], [88, 70], [98, 70], [98, 60], [112, 60], [112, 70]];
+
+function moonShape(x, y, height) {
+  const k = height / 0.249, out = [];
+  for (let i = 0; i < CRESCENT.length; i += 2) out.push([x + (CRESCENT[i] - 0.5) * k, y + (CRESCENT[i + 1] - 0.516) * k]);
+  return out;
+}
+function halo(g, x, y, r, c, strength = 1) { for (let i = 0; i < 16; i++) g.dot(x, y, r * (1 - i / 17), new Color(c, (0.008 + 0.0065 * i) * strength)); } // außen kaum sichtbar, innen hell
+function sunBody(g, x, y, s, ink, half) {
+  if (ink.halo) halo(g, x, y, 15 * s, ink.halo);
+  const c = col(ink.body), a0 = half ? 0 : -180;
+  for (let a = a0; a < (half ? 181 : 180); a += half ? 30 : 45) { const q = (a * Math.PI) / 180, p = [Math.cos(q), -Math.sin(q)]; g.line([[x + p[0] * 5.7 * s, y + p[1] * 5.7 * s], [x + p[0] * 7.5 * s, y + p[1] * 7.5 * s]], 1.2 * s, c); }
+  if (half) g.fill(range(17, (i) => [x + 4.3 * s * Math.cos((i * Math.PI) / 16), y - 4.3 * s * Math.sin((i * Math.PI) / 16)]), c); else g.dot(x, y, 4 * s, c);
+}
+
+/**
+ * Tagesbogen über der Stadt: tagsüber die Sonne von Shuruq bis Maghrib, nachts der Mond von Maghrib bis Shuruq. Das
+ * Gestirn steht dort, wo es beim nächsten Gebet stehen wird – so stimmt das Bild, bis iOS wieder neu zeichnet.
+ * s = Strichstärke/Größe der Zeichen, townH = Höhe der Stadt
+ */
+function arcScene(w, h, s, d, ink, townH = 0) {
+  const e = d.next, p = e?.prayer, { t, prev } = d, night = p === 'isha' || p === 'fajr';
+  const from = p === 'fajr' ? prev.sunset : night ? t.sunset : t.sunrise, to = p === 'isha' ? t.sunrise + DAY : night ? t.sunrise : t.sunset;
+  if (!(to > from)) return null; // Polartag oder Polarnacht: kein Bogen
+  const g = canvas(w, h), base = h - 1.6 * s, up = base - 8 * s, rx = w / 2 - 8.5 * s, cx = w / 2;
+  const at = (ms) => { const f = Math.PI * Math.min(1, Math.max(0, (ms - from) / (to - from))); return [cx - rx * Math.cos(f), base - up * Math.sin(f), f]; };
+  const [bx, by, goal] = at(e.at), edge = goal < 0.02 || goal > Math.PI - 0.02;
+  if (night) for (const [x, y, r] of [[0.2, 0.3, 1.2], [0.31, 0.62, 0.8], [0.39, 0.2, 0.9], [0.6, 0.42, 0.8], [0.68, 0.24, 1.2], [0.8, 0.56, 0.9], [0.07, 0.2, 0.8], [0.93, 0.16, 1]]) if (s < 1.5 || x < 0.15 || x > 0.85) g.fill(star(x * w, y * h, r * 1.7 * s), col(ink.rest));
+  // Stadt am Horizont, zur Gebetszeit Mekka
+  const makkah = d.isNow && s > 1.5, k = makkah ? (townH || up * 0.3) / 60 : Math.min((townH || up * 0.72) / 38, (w * 0.42) / 120), town = makkah ? MAKKAH : TOWN;
+  g.fill(town.map(([x, y]) => [cx + (Math.min(118, Math.max(2, x)) - 60) * k, base - (70 - Math.min(70, y)) * k]), col(ink.town));
+  if (makkah) g.box(cx + 38 * k, base - 8 * k, 14 * k, Math.max(0.8, 1.7 * k), col(ink.done)); // goldenes Band der Kaaba
+  g.box(0, base, w, 0.9 * s, col(ink.ground));
+  // Weg: bis zum Gestirn durchgezogen, danach gepunktet
+  const spot = (f) => [cx - rx * Math.cos(f), base - up * Math.sin(f)], clear = (pt, r) => Math.hypot(pt[0] - bx, pt[1] - by) > r * s;
+  const solid = range(61, (i) => spot((goal * i) / 60)).filter((pt) => clear(pt, 8.6));
+  if (solid.length > 1) g.line(solid, 1.5 * s, col(ink.done));
+  for (let f = goal, last = [bx, by]; f < Math.PI; f += 0.01) { const pt = spot(f); if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) >= 3.6 * s && clear(pt, 9)) { g.dot(pt[0], pt[1], 0.75 * s, col(ink.rest)); last = pt; } }
+  const marks = !night ? [t.sunrise, t.dhuhr, t.asr, t.maghrib] : p === 'fajr' ? [prev.maghrib, prev.isha, prev.lastThird, t.sunrise] : [t.maghrib, t.lastThird, t.fajr + DAY, t.sunrise + DAY];
+  for (const m of marks) { if (!Number.isFinite(m)) continue; const [x, y, f] = at(m); if (clear([x, y], 7)) g.dot(x, y, (f <= goal ? 2 : 1.7) * s, col(f <= goal ? ink.done : ink.rest)); }
+  if (d.isNow) { g.dot(bx, by, 9.6 * s, new Color(ink.halo || '#FFFFFF', 0.16)); g.dot(bx, by, 7.6 * s, new Color(ink.halo || '#FFFFFF', 0.2)); }
+  if (night) { if (ink.halo) halo(g, bx, by, 14 * s, '#F4ECD8', 0.8); g.fill(moonShape(bx, by - 0.4 * s, 10.5 * s), col(night && ink.halo ? ['#F7EFD9'] : ink.body)); } else sunBody(g, bx, by, s, ink, edge);
+  return g.image();
+}
+
+/** Laterne wie im Ramadan-Logo; x = Mitte, y = oben, height = Höhe */
+function lantern(g, x, y, height, ink, s, room) {
+  const k = height / 80, P = (a, b) => [x + (a - 20) * k * 1.5, y + (b - 24) * k], c = col(ink.done), body = [P(11, 30.5), P(29, 30.5), P(35, 44.5), P(35, 72.5), P(29, 83.5), P(11, 83.5), P(5, 72.5), P(5, 44.5)];
+  if (ink.halo) halo(g, x, y + height * 0.45, room + height * 0.55, '#FFB84D', 1.1);
+  g.fill(body, col(ink.glass)); g.line(body, Math.max(0.9, 0.9 * s), c, true);
+  g.dot(x, y + 34 * k, 8 * k, col(ink.body), 11.5 * k);
+  g.fill([P(12.5, 23), P(27.5, 23), P(24.8, 31), P(15.2, 31)], c); g.fill([P(14, 83), P(26, 83), P(23, 91), P(17, 91)], c);
+  g.dot(x, y + 73 * k, 2.6 * k, c);
+}
+/**
+ * Ramadan: eine Kette mit einer Perle für jeden Tag. Die Laterne hängt am heutigen und wandert so durch den Monat;
+ * ✦ = ungerade Tage der letzten zehn (Laylat al-Qadr). label steht neben der Laterne auf der freien Seite.
+ */
+function beadScene(w, h, s, ram, ink, label, font) {
+  const g = canvas(w, h), sag = h * 0.17, y0 = 2.8 * s, rtl = C.lang === 'ar';
+  const at = (u) => [(rtl ? 1 - u : u) * w, y0 + 4 * sag * u * (1 - u)], bead = (n) => at((n - 0.5) / ram.total);
+  g.line(range(41, (i) => at(i / 40)), 0.8 * s, col(ink.ground));
+  for (let n = 1; n <= ram.total; n++) {
+    const [x, y] = bead(n), done = n < ram.day, odd = n >= 21 && n % 2 === 1;
+    if (n === ram.day) continue;
+    if (odd) g.fill(star(x, y, 2.9 * s), col(done ? ink.body : ink.rest)); else g.dot(x, y, (done ? 1.75 : 1.4) * s, col(done ? ink.done : ink.rest));
+  }
+  const [x, y] = bead(ram.day), lx = Math.min(w - 7.6 * s, Math.max(7.6 * s, x));
+  g.line([[x, y], [lx, y + 4 * s]], 0.9 * s, col(ink.done)); g.dot(x, y, 2 * s, col(ink.body));
+  const low = ink.halo ? 6 * s : 0.4 * s; // Platz für den Schein
+  lantern(g, lx, y + 3 * s, h - y - 3 * s - low, ink, s, low);
+  const right = lx < w / 2, side = right ? lx - 9 * s : w - lx - 9 * s; // auf der anderen Seite hängt ein Mond, bei viel Platz auch ein Stern
+  const hang = (f, l, draw) => { const px = right ? side * f : w - side * f, u = px / w, py = at(rtl ? 1 - u : u)[1]; g.line([[px, py], [px, py + l * s]], 0.7 * s, col(ink.ground)); draw(px, py + l * s); };
+  if (side > 26 * s) hang(side > 46 * s ? 0.72 : 0.5, 5.5, (a, b) => g.fill(moonShape(a, b + 4 * s, 8.6 * s), col(ink.done)));
+  if (side > 46 * s) hang(0.3, 4, (a, b) => g.fill(star(a, b + 3.4 * s, 4 * s), col(ink.body)));
+  if (label) {
+    const gap = 10.5 * s, room = (right ? w - lx : lx) - gap, th = font.lineHeight, ty = h - low - th + 1;
+    const words = [].concat(label).find((x) => x.length * th * 0.45 <= room) || [].concat(label).pop();
+    g.ctx.setFont(font.font); g.ctx.setTextColor(col(ink.body));
+    if (right) g.ctx.setTextAlignedLeft(); else g.ctx.setTextAlignedRight();
+    g.ctx.drawTextInRect(words, new Rect(right ? lx + gap : 0, ty, room, th + 2));
+  }
+  return g.image();
+}
+/** Eid: Girlande mit Monden und Sternen; der Gruß steht in einem flachen Bild in der Mitte, sonst darunter */
+function feastScene(w, h, s, ink, label, font) {
+  const flat = label && w > h * 3.5, g = canvas(w, h), sag = h * (flat ? 0.12 : 0.1), at = (u) => [u * w, 2 * s + 4 * sag * u * (1 - u)];
+  g.line(range(41, (i) => at(i / 40)), 0.8 * s, col(ink.ground));
+  (flat ? [0.05, 0.13, 0.21, 0.79, 0.87, 0.95] : w < 80 * s ? [0.12, 0.31, 0.5, 0.69, 0.88] : [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92]).forEach((u, i) => {
+    const [x, y] = at(u), moon = flat ? i % 3 !== 1 : i % 2 === 0, l = (moon ? 5 : 3) * s;
+    g.line([[x, y], [x, y + l]], 0.7 * s, col(ink.ground));
+    if (moon) g.fill(moonShape(x, y + l + 3.6 * s, 7.4 * s), col(ink.done)); else { if (ink.halo) halo(g, x, y + l + 3 * s, 7 * s, ink.halo); g.fill(star(x, y + l + 3 * s, 3.8 * s), col(ink.body)); }
+  });
+  if (label) { g.ctx.setFont(font.font); g.ctx.setTextColor(col(ink.body)); g.ctx.setTextAlignedCenter(); g.ctx.drawTextInRect(label, flat ? new Rect(w * 0.22, Math.min(h - font.lineHeight - 1, sag + 6 * s), w * 0.56, font.lineHeight + 2) : new Rect(0, h - font.lineHeight, w, font.lineHeight + 2)); }
+  return g.image();
+}
+/** Das Bild zum Tag: im Ramadan die Laternenkette, an Eid die Girlande, sonst der Bogen */
+function motif(w, h, s, d, ink, label, font, townH) {
+  if (d.ram) return beadScene(w, h, s, d.ram, ink, label, font);
+  if (d.eid) return feastScene(w, h, s, ink, label, font);
+  return arcScene(w, h, s, d, ink, townH);
+}
+/** Ring für das runde Widget: 24 Stunden mit den Gebeten, im Ramadan eine Perle je Tag */
+function ringImage(size, d, ink) {
+  const g = canvas(size, size), c = size / 2, r = c - 3.2, at = (f, q = r) => [c + q * Math.sin(f * 2 * Math.PI), c - q * Math.cos(f * 2 * Math.PI)];
+  if (d.ram) {
+    for (let n = 1; n <= d.ram.total; n++) { const [x, y] = at((n - 1) / d.ram.total); if (n === d.ram.day) g.dot(x, y, 3.1, col(ink.body)); else g.dot(x, y, n < d.ram.day ? 1.75 : 1.3, col(n < d.ram.day ? ink.done : ink.rest)); }
+    return g.image();
+  }
+  const noon = d.t.dhuhr, pos = (ms) => (((ms - noon) / DAY) % 1 + 1) % 1; // Dhuhr oben, Mitternacht unten
+  const marks = ORDER.map((k) => d.times[k]).filter(Number.isFinite).map(pos), next = pos(d.next.at), back = Math.max(...marks.map((m) => { const x = (((m - next) % 1) + 1) % 1; return x > 0.999 || x < 0.001 ? 0 : x; })); // Gebet davor
+  for (let i = 0; i < 48; i++) { const [x, y] = at(i / 48); g.dot(x, y, 0.55, col(ink.rest)); }
+  g.line(range(31, (i) => at(next - (1 - back) * (1 - i / 30))), 1.8, col(ink.done));
+  for (const m of marks) { const [x, y] = at(m); g.dot(x, y, 1.9, col(ink.done)); }
+  const [x, y] = at(next); g.dot(x, y, 3.2, col(ink.body));
+  return g.image();
+}
+
+// Spitzbogen der Fenster (wie img/bogen-hoch.svg): halbe Breite in jeder Höhe
+const ARCH = (() => {
+  const pts = range(25, (i) => { const t = i / 24, u = 1 - t; return [3 * u * t * t * 0.26 + t * t * t * 0.5, u * u * u * 31 + 3 * u * u * t * 18 + 3 * u * t * t * 12]; }).reverse(); // [x links, y], von oben nach unten
+  return { pts, half(y, tip) { if (y >= tip) return 0.5; const q = (y / tip) * 31; for (let i = 1; i < pts.length; i++) if (pts[i][1] >= q) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], f = y1 > y0 ? (q - y0) / (y1 - y0) : 0; return 0.5 - (x0 + (x1 - x0) * f); } return 0.5; } };
+})();
+/** Ein Fenster bei (x0, y0): Himmel zur Tageszeit, Gestirn, Stadt, unten dunkler Platz für Name und Uhrzeit */
+function paneAt(g, x0, y0, w, h, k, state, ram, textH) {
+  const L = LOOK[k] || LOOK.isha, c = skyAt(k === 'qiyam' ? -40 : L.alt, !!L.evening, ram), sill = h - textH, z = Math.min(w / 120, sill / 60), ox = x0 + (w - 120 * z) / 2, top = sill - 69 * z, tip = Math.min(h * 0.31, w * 0.42);
+  const dim = state === 'passed' ? 0.55 : 1, shade = (v) => hexOf(v.map((q) => q * dim)), step = 0.5;
+  const span = (y, color, a = 1, l = -1e9, r = 1e9) => { const hw = ARCH.half(y + step / 2, tip) * w, x1 = Math.max(x0 + w / 2 - hw, l), x2 = Math.min(x0 + w / 2 + hw, r); if (x2 > x1) g.box(x1, y0 + y, x2 - x1, step + 0.15, new Color(color, a)); };
+  // Platz für die Schrift halb durchsichtig: Bei „klaren“ und getönten Symbolen malt iOS Bilder weiß aus – so bleibt sie lesbar
+  const ground = c.low.map((v, i) => v * 0.2 + [7, 17, 40][i] * 0.8), glass = state === 'passed' ? 0.26 : 0.34;
+  for (let y = 0; y < h; y += step) {
+    const f = (y - top) / (sill - top), sky = f < 0.45 ? mixC(c.top, c.mid, Math.max(0, f / 0.45)) : mixC(c.mid, c.low, (f - 0.45) / 0.55);
+    span(y, shade(y < sill ? sky : ground), y < sill ? 1 : glass);
+  }
+  // Lichtschein: Kreise Zeile für Zeile, damit nichts aus dem Bogen ragt
+  const light = L.moon ? [243, 235, 211] : k === 'dhuhr' ? [255, 246, 214] : k === 'maghrib' ? [255, 150, 84] : [255, 206, 128], gx = ox + L.glow[0] * z, gy = top + L.glow[1] * z;
+  const disc = (cx, cy, r, color, a) => { for (let y = Math.max(0, cy - r); y < Math.min(sill, cy + r); y += step) { const q = Math.sqrt(Math.max(0, r * r - (y + step / 2 - cy) ** 2)); span(y, color, a, cx - q, cx + q); } };
+  const rings = Math.min(14, Math.round(26 * z) + 5);
+  for (let i = 0; i < rings; i++) disc(gx, gy, (L.moon ? 32 : 54) * z * (1 - i / (rings + 0.5)), hexOf(light), ((L.moon ? 0.32 : 0.62) / rings) * dim);
+  for (const [x, y, r] of STARS.slice(0, k === 'qiyam' ? 11 : L.stars || 0)) { const py = top + y * z; if (py > 0 && Math.abs(x - 60) * z < ARCH.half(py, tip) * w - 1) g.dot(ox + x * z, y0 + py, Math.max(0.4, r * z * 1.3), new Color('#FFFFFF', 0.85 * dim)); }
+  if (L.sun) disc(ox + L.sun[0] * z, top + L.sun[1] * z, L.sun[2] * z * 1.15, k === 'maghrib' ? '#FFC482' : '#FFEEC4', dim);
+  if (L.moon) g.fill(moonShape(ox + (k === 'qiyam' ? 60 : L.moon[0]) * z, y0 + top + (k === 'qiyam' ? 24 : L.moon[1]) * z, Math.max(5, L.moon[2] * 2.3 * z)), new Color('#F3EBD3', dim));
+  g.fill([[x0, y0 + sill + 0.5], ...TOWN.map(([x, y]) => [Math.min(x0 + w, Math.max(x0, ox + (x < 0 ? -999 : x > 119 ? 999 : x) * z)), y0 + Math.min(sill + 0.5, top + y * z)])], new Color(shade(ground)));
+  // Rahmen
+  const line = ARCH.pts.map(([x, y]) => [x0 + x * w, y0 + (y / 31) * tip]), frame = [...line.slice().reverse(), ...line.map(([x, y]) => [2 * x0 + w - x, y]), [x0 + w, y0 + h - 2.5], [x0 + w - 2.5, y0 + h], [x0 + 2.5, y0 + h], [x0, y0 + h - 2.5]];
+  if (state === 'next') for (const [lw, a] of [[5, 0.1], [3, 0.2]]) g.line(frame, lw, new Color(ram ? '#F2B54C' : '#D8B26E', a), true);
+  g.line(frame, state === 'next' ? 1.5 : 0.8, new Color(ram ? '#F2B54C' : '#D8B26E', state === 'next' ? 1 : state === 'passed' ? 0.22 : 0.42), true);
+}
+/** Mehrere Fenster nebeneinander als ein Bild; rows = [[Gebet, …], …] */
+function panes(w, h, gap, rows, d, textH) {
+  const pad = 2.5, g = canvas(w + pad * 2, h + pad * 2), ph = (h - gap * (rows.length - 1)) / rows.length;
+  rows.forEach((keys, r) => { const pw = (w - gap * (keys.length - 1)) / keys.length; keys.forEach((k, i) => { const st = rowState(d, k); paneAt(g, pad + i * (pw + gap), pad + r * (ph + gap), pw, ph, k, st.isNext ? 'next' : st.passed ? 'passed' : '', !!d.ram, textH); }); });
+  return g.image();
+}
+
 // Kaaba als kleines Zeichen (für „jetzt“)
 function kaabaImage(pt, color) {
   const px = pt * 3, ctx = new DrawContext();
@@ -841,9 +1043,8 @@ function kaaba(stack, pt, color) {
   try { const img = stack.addImage(kaabaImage(pt, color)); img.imageSize = new Size(pt, pt); return img; } catch { return null; }
 }
 
-const isRamadanNow = (d) => hijriParts(d.now, C.tz, C.hijriAdj || 0).m === 9;
 function logo(stack, d, pt) {
-  try { const img = stack.addImage(logoImage(isRamadanNow(d), pt)); img.imageSize = new Size(pt, pt); return img; } catch { return null; }
+  try { const img = stack.addImage(logoImage(!!d.ram, pt)); img.imageSize = new Size(pt, pt); return img; } catch { return null; }
 }
 
 // ---------- Bausteine ----------
@@ -856,6 +1057,8 @@ function text(stack, s, font, color, opts = {}) {
   return t;
 }
 function hstack(parent, spacing = 0) { const s = parent.addStack(); s.layoutHorizontally(); s.centerAlignContent(); s.spacing = spacing; return s; }
+/** Feste Höhe: Schriften haben je nach Sprache andere Zeilenhöhen – so passt trotzdem immer alles */
+function fix(stack, height, width = 0) { stack.size = new Size(width, height); return stack; }
 function vstack(parent, spacing = 0) { const s = parent.addStack(); s.layoutVertically(); s.spacing = spacing; return s; }
 function symbol(stack, prayer, size, color) {
   try {
@@ -873,6 +1076,20 @@ const rowState = (d, k) => {
   return { at, isNext, passed: !isNext && Number.isFinite(at) && at <= d.now };
 };
 
+/** Bild in fester Größe, auf Wunsch mittig; scheitert das Zeichnen, fehlt nur das Bild */
+function picture(parent, make, w, h, centered = false) {
+  let img = null;
+  try { img = make(); } catch (e) { console.log('Bild: ' + e); }
+  if (!img) return null;
+  const row = centered ? hstack(parent) : parent;
+  if (centered) row.addSpacer();
+  const el = row.addImage(img); el.imageSize = new Size(w, h);
+  if (centered) row.addSpacer();
+  return el;
+}
+const inkOf = (d) => (d.ram ? AMBER : HOME);
+const accent = (d) => new Color(d.ram ? '#F2B54C' : '#D8B26E');
+
 function newWidget(family, d) {
   const w = new ListWidget();
   w.backgroundGradient = (() => { const g = new LinearGradient(); g.colors = [new Color('#030A1E'), new Color('#10244C')]; g.locations = [0, 1]; return g; })();
@@ -882,21 +1099,25 @@ function newWidget(family, d) {
 
 // ---------- Größen ----------
 function small(d) {
-  const w = newWidget('small', d);
+  const w = newWidget('small', d), W = widgetSize('small')[0], gold = accent(d), scene = W >= 155, size = scene ? 11 : 11.5; // iPhone SE: kein Platz für das Bild
+  const head = !d.ram || !scene, pic = !scene ? 0 : d.ram ? 33 : Math.min(26, W - 134), gap = scene ? 1 : 4, rowH = (W - 19 - (head ? 15 : 0) - pic - gap) / ORDER.length;
   w.setPadding(10, 11, 9, 11);
-  const head = hstack(w, 5);
-  logo(head, d, 14);
-  text(head, C.name || 'Athan', Font.semiboldSystemFont(11), INK2, { scale: 0.75 });
-  head.addSpacer(22); // Platz für den Mond
-  w.addSpacer(4);
+  if (head) {
+    const x = fix(hstack(w, 5), 15);
+    logo(x, d, 14);
+    text(x, C.name || 'Athan', Font.semiboldSystemFont(11), INK2, { scale: 0.75 });
+    x.addSpacer(22); // Platz für den Mond
+  }
+  if (scene) picture(w, () => motif(W - 22, pic, 0.92, d, inkOf(d), d.ram ? say('{n}. Ramadan', d.ram.day) : d.eid ? say('Eid Mubarak') : '', { font: Font.semiboldSystemFont(11), lineHeight: 13.2 }), W - 22, pic);
+  w.addSpacer(gap);
   for (const k of ORDER) {
-    const st = rowState(d, k);
-    const row = hstack(w);
-    row.setPadding(0.8, 5, 0.8, 5);
-    if (st.isNext) { row.backgroundColor = PILL; row.cornerRadius = 6; }
-    text(row, nameOf(k), serif(11.5, st.isNext), st.isNext ? GOLD : INK, { opacity: st.passed ? 0.5 : 1 });
+    const st = rowState(d, k), fast = d.ram && !st.isNext && (k === 'fajr' || k === 'maghrib');
+    const row = fix(hstack(w), rowH, W - 22);
+    row.setPadding(0, 5, 0, 5);
+    if (st.isNext) { row.backgroundColor = PILL; row.cornerRadius = 6; row.borderWidth = 0.7; row.borderColor = new Color('#D8B26E', 0.55); }
+    text(row, nameOf(k), serif(size, st.isNext), st.isNext || fast ? gold : INK, { opacity: st.passed ? 0.5 : 1 });
     row.addSpacer();
-    text(row, fmt(st.at), digits(11.5, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, { opacity: st.passed ? 0.5 : 1 });
+    text(row, fmt(st.at), digits(size, st.isNext ? 'bold' : 'semibold'), st.isNext || fast ? gold : INK, { opacity: st.passed ? 0.5 : 1 });
   }
   return w;
 }
@@ -911,150 +1132,183 @@ function glance(d) {
   text(head, C.name || 'Athan', Font.semiboldSystemFont(11), INK2, { scale: 0.7 });
   w.addSpacer();
   if (!d.next) return w;
-  const nm = hstack(w, 6);
-  if (d.isNow) kaaba(nm, 19, INK); else symbol(nm, d.next.prayer, 15, GOLD);
-  text(nm, shownName(d, d.next), serif(22, true), INK, { scale: 0.6 });
-  text(w, fmt(d.next.at), digits(38, 'semibold'), GOLD, { scale: 0.55 });
-  const n = d.after[0];
+  const nm = hstack(w, 6), [a, n] = pair(d), gold = accent(d);
+  if (d.isNow) kaaba(nm, 19, INK); else symbol(nm, d.next.prayer, 15, gold);
+  text(nm, a[0], serif(22, true), INK, { scale: 0.6 });
+  text(w, fmt(d.next.at), digits(38, 'semibold'), gold, { scale: 0.55 });
   if (n) {
     w.addSpacer(2);
     const b = hstack(w, 5);
-    text(b, nameOf(n.prayer), Font.mediumSystemFont(12), INK2, { scale: 0.7 });
+    text(b, n[0], Font.mediumSystemFont(12), INK2, { scale: 0.7 });
     b.addSpacer();
-    text(b, fmt(n.at), digits(12, 'medium'), INK2, { scale: 0.7 });
+    text(b, n[1], digits(12, 'medium'), INK2, { scale: 0.7 });
   }
   return w;
+}
+
+// Name und Uhrzeit auf den Fenstern; das Bild darunter malt panes()
+function paneTexts(parent, keys, d, pw, ph, gap, nameSize, timeSize) {
+  const row = parent.addStack(); row.layoutHorizontally(); row.spacing = gap;
+  for (const k of keys) {
+    const st = rowState(d, k), gold = accent(d), fast = d.ram && !st.isNext && (k === 'fajr' || k === 'maghrib'), op = { opacity: st.passed ? 0.55 : 1, scale: 0.55 };
+    const col = vstack(row, 0); col.size = new Size(pw, ph);
+    col.addSpacer();
+    const a = fix(hstack(col), nameSize * 1.25, pw); a.addSpacer(); text(a, nameOf(k), serif(nameSize, st.isNext), st.isNext ? gold : INK, op); a.addSpacer();
+    const b = fix(hstack(col), timeSize * 1.2, pw); b.addSpacer(); text(b, pw < 60 ? bare(fmt(st.at)) : fmt(st.at), digits(timeSize, st.isNext ? 'bold' : 'semibold'), st.isNext || fast ? gold : INK, op); b.addSpacer();
+    col.addSpacer(4);
+  }
+}
+/** Fenster wie auf der Startseite der App: ein Bild mit allen Bögen, darauf Namen und Zeiten */
+function windows(parent, rows, d, w, h, gap, nameSize, timeSize, textH) {
+  const box = parent.addStack(); box.size = new Size(w + 5, h + 5); box.layoutVertically(); box.setPadding(2.5, 2.5, 2.5, 2.5); box.spacing = gap;
+  try { box.backgroundImage = panes(w, h, gap, rows, d, textH); } catch (e) { console.log('Fenster: ' + e); }
+  const ph = (h - gap * (rows.length - 1)) / rows.length;
+  for (const keys of rows) paneTexts(box, keys, d, (w - gap * (keys.length - 1)) / keys.length, ph, gap, nameSize, timeSize);
 }
 
 function medium(d) {
-  const w = newWidget('medium', d);
-  w.setPadding(12, 14, 12, 14);
-  const head = hstack(w, 6);
-  logo(head, d, 16);
-  text(head, C.name || 'Athan', Font.semiboldSystemFont(12), INK2);
-  const rd = hijriParts(d.now, C.tz, C.hijriAdj || 0);
-  text(head, rd.m === 9 ? say('Ramadan, Tag {n}', rd.d) : gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(12), rd.m === 9 ? GOLD : INK3);
-  head.addSpacer(26); // Platz für den Mond
-  w.addSpacer(4);
-  if (d.next) {
-    const nx = hstack(w, 8);
+  const w = newWidget('medium', d), [W, H] = widgetSize('medium'), inner = W - 28, gold = accent(d);
+  w.setPadding(11, 11.5, 9, 11.5);
+  const hero = (parent) => {
+    const nx = fix(hstack(parent, 7), 26);
     if (d.isNow) kaaba(nx, 17, INK);
-    text(nx, shownName(d, d.next), serif(20, true), INK, { scale: 0.6 });
-    if (C.lang !== 'ar') text(nx, NAMES[d.next.prayer][1], arabic(13), GOLD); // auf Arabisch steht der Name schon da
-    nx.addSpacer();
-    const side = sideLabel(d);
-    if (side) text(nx, side, Font.regularSystemFont(10.5), INK3);
-    text(nx, focusTime(d), digits(17, 'semibold'), GOLD);
-  }
-  w.addSpacer();
-  const cols = hstack(w, 0);
-  for (const k of ORDER) {
-    const st = rowState(d, k);
-    const col = vstack(cols, 1);
-    col.setPadding(5, 1, 5, 1);
-    if (st.isNext) { col.backgroundColor = PILL; col.cornerRadius = 9; }
-    const op = { opacity: st.passed ? 0.48 : 1, scale: 0.55 };
-    const a = hstack(col); a.addSpacer(); text(a, nameOf(k), serif(10.5, st.isNext), st.isNext ? GOLD : INK2, op); a.addSpacer();
-    if (C.lang !== 'ar') { const b = hstack(col); b.addSpacer(); text(b, NAMES[k][1], arabic(9.5), GOLD, { ...op, opacity: st.passed ? 0.4 : 0.85 }); b.addSpacer(); }
-    const c = hstack(col); c.addSpacer(); text(c, fmt(st.at), digits(12.5, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, op); c.addSpacer();
-    if (k !== 'qiyam') cols.addSpacer(2);
-  }
-  return w;
-}
-
-function large(d) {
-  const w = newWidget('large', d);
-  const sp = specialDay(d.now, C.tz, C.hijriAdj || 0);
-  // kleine iPhones (SE) und Tage mit Hinweis (Ramadan, Eid …): enger setzen, damit alles Platz hat
-  const tight = widgetSize('large')[1] < 345 || !!sp;
-  const rowPad = tight ? 2.4 : 3.8, rowFont = tight ? 13 : 14;
-  w.setPadding(15, 16, 13, 16);
-  const head = hstack(w, 7);
-  logo(head, d, 20);
-  text(head, C.name || 'Athan', Font.semiboldSystemFont(13), INK2);
-  w.addSpacer(3);
-  text(w, gregText(d.now, { weekday: 'long', day: 'numeric', month: 'long' }), serif(16, false), INK);
-  const hj = hstack(w, 8);
-  text(hj, hijriText(d.now, C.lang || 'de'), Font.regularSystemFont(12), INK3, { scale: 0.75 });
-  if (C.lang !== 'ar') text(hj, hijriText(d.now, 'ar'), arabic(13), GOLD, { opacity: 0.9, scale: 0.75 });
-  if (sp) {
-    w.addSpacer(5);
-    const chip = hstack(w, 6);
-    chip.setPadding(3, 9, 3, 9); chip.cornerRadius = 10; chip.backgroundColor = PILL;
-    if (sp.kind === 'ramadan') {
-      text(chip, say('Ramadan, Tag {n}', sp.day), Font.mediumSystemFont(11), INK);
-      text(chip, `${say('Imsak')} ${fmt(d.times.imsak)} · ${say('Iftar')} ${fmt(d.times.maghrib)}`, digits(11, 'medium'), GOLD);
-    } else {
-      text(chip, say(sp.text, sp.n), Font.mediumSystemFont(11), INK);
-      if (C.lang !== 'ar') text(chip, sp.ar, arabic(11), GOLD);
+    text(nx, shownName(d, d.next), serif(21, true), INK, { scale: 0.6 });
+    if (C.lang !== 'ar' && !d.isNow) text(nx, NAMES[d.next.prayer][1], arabic(14), gold); // auf Arabisch steht der Name schon da
+    return nx;
+  };
+  if (d.ram) { // Laternenkette über die ganze Breite, darunter Name und Zeit
+    const day = say('Ramadan, Tag {n}', d.ram.day);
+    picture(w, () => motif(inner, 32, 1, d, AMBER, C.name ? [`${C.name}${C.lang === 'ar' ? '،' : ','} ${day}`, day] : day, { font: Font.semiboldSystemFont(11.5), lineHeight: 14 }), inner, 32, true);
+    if (d.next) {
+      const nx = hero(w), side = sideLabel(d); nx.setPadding(0, 2.5, 0, 2.5);
+      nx.addSpacer();
+      if (side) text(nx, side, Font.regularSystemFont(10.5), INK2);
+      text(nx, focusTime(d), digits(18, 'semibold'), gold);
     }
+  } else { // links Ort und Gebet, in der Mitte der Bogen, rechts Datum und Zeit
+    const top = hstack(w); top.setPadding(0, 2.5, 0, 2.5);
+    const left = vstack(top, 1), head = fix(hstack(left, 5), 15);
+    logo(head, d, 15);
+    text(head, C.name || 'Athan', Font.semiboldSystemFont(11.5), INK2);
+    if (d.next) hero(left);
+    top.addSpacer();
+    const aw = Math.round(inner * (d.isNow ? 0.25 : 0.3));
+    picture(top, () => motif(aw, 41, 1.05, d, HOME, d.eid ? say('Eid Mubarak') : '', { font: Font.semiboldSystemFont(11), lineHeight: 13.2 }), aw, 41);
+    top.addSpacer();
+    const right = vstack(top, 1); right.size = new Size(Math.round(inner * (d.isNow ? 0.32 : 0.25)), 0);
+    const line = (h, s, f, color) => { const x = fix(hstack(right), h); x.addSpacer(); text(x, s, f, color, { scale: 0.6 }); }; // auf einer Höhe mit Ort und Gebet
+    line(15, sideLabel(d) || gregText(d.now, { weekday: 'short', day: 'numeric', month: 'short' }), Font.regularSystemFont(11.5), INK3);
+    if (d.next) line(26, focusTime(d), digits(19, 'semibold'), gold);
   }
   w.addSpacer();
-  if (d.next) {
-    text(w, nextLabel(d), Font.regularSystemFont(11), INK3);
-    const nx = hstack(w, 8);
-    if (d.isNow) kaaba(nx, tight ? 18 : 20, INK);
-    text(nx, shownName(d, d.next), serif(tight ? 20 : 23, true), INK, { scale: 0.6 });
-    if (C.lang !== 'ar') text(nx, NAMES[d.next.prayer][1], arabic(tight ? 13 : 15), GOLD);
-    nx.addSpacer();
-    text(nx, focusTime(d), digits(tight ? 18 : 21, 'semibold'), GOLD);
-  }
-  w.addSpacer(tight ? 6 : 10);
-  const list = vstack(w, 1);
-  for (const k of ORDER) {
-    const st = rowState(d, k);
-    const row = hstack(list, 10);
-    row.setPadding(rowPad, 8, rowPad, 8);
-    if (st.isNext) { row.backgroundColor = PILL; row.cornerRadius = 8; }
-    const op = { opacity: st.passed ? 0.48 : 1 };
-    const nm = hstack(row); nm.size = new Size(92, 0);
-    text(nm, nameOf(k), serif(rowFont, st.isNext), st.isNext ? GOLD : INK, op); nm.addSpacer();
-    if (C.lang !== 'ar') text(row, NAMES[k][1], arabic(rowFont - 2), GOLD, { opacity: st.passed ? 0.4 : 0.85 });
-    row.addSpacer();
-    text(row, fmt(st.at), digits(rowFont, st.isNext ? 'bold' : 'semibold'), st.isNext ? GOLD : INK, op);
-  }
+  windows(w, [ORDER], d, inner, H - (d.ram ? 92 : 78), 4, 10, 12, 33);
   return w;
 }
 
-// Sperrbildschirm (iOS färbt selbst ein). Groß das nächste Gebet mit Symbol, darunter klein das danach;
-// zur Gebetszeit lädt das Widget neu und rückt eins weiter.
+// Groß; shape „tall“ = ganze Seite (iOS 27), „wide“ = extragroß auf dem iPad. k = Maßstab der Schrift
+function large(d, shape = 'large') {
+  const [W, H] = widgetSize(shape), tall = shape === 'tall', wide = shape === 'wide', tight = !tall && H < 350, k = tall ? 1.18 : tight ? 0.88 : 1; // tight: iPhone SE und mini
+  const w = newWidget(shape, d), inner = W - 30, gold = accent(d), sp = specialDay(d.now, C.tz, C.hijriAdj || 0);
+  w.setPadding(tall ? 17 : 13, 12.5, tall ? 14 : 11, 12.5);
+  const head = fix(hstack(w, 7), tall ? 36 : 30, inner + 5); head.setPadding(0, 2.5, 0, 2.5);
+  logo(head, d, tall ? 29 : 24);
+  const l = vstack(head, 0);
+  text(l, C.name || 'Athan', Font.semiboldSystemFont(tall ? 15 : 13), INK);
+  text(l, gregText(d.now, { weekday: 'long', day: 'numeric', month: 'long' }), Font.regularSystemFont(tall ? 12.5 : 11), INK2);
+  head.addSpacer();
+  const right = vstack(head, 0); right.size = new Size(tall ? 108 : 102, 0);
+  for (const [s, f, c] of [[hijriText(d.now, 'ar').replace(/\s*\d{4}$/, ''), arabic(tall ? 16 : 14), gold], ...(C.lang === 'ar' ? [] : [[hijriText(d.now, C.lang || 'de').replace(/\s*\d{4}$/, ''), Font.regularSystemFont(tall ? 12.5 : 11), INK2]])]) { const x = fix(hstack(right), C.lang === 'ar' || c === INK2 ? 14 : 17); x.addSpacer(); text(x, s, f, c, { scale: 0.7 }); }
+  w.addSpacer(tall ? 10 : tight ? 3 : 6);
+  const paneH = tall ? 240 : H < 315 ? 106 : tight ? 122 : 132, size = 23 * k;
+  if (d.ram) {
+    const h = tall ? 66 : tight ? 40 : 46;
+    picture(w, () => motif(inner, h, tall ? 1.6 : 1.25, d, AMBER, say('Ramadan, Tag {n}', d.ram.day), { font: Font.semiboldSystemFont(tall ? 16 : 13), lineHeight: tall ? 19 : 15.6 }), inner, h, true);
+    w.addSpacer();
+    if (d.next) {
+      const a = fix(hstack(w), tall ? 17 : 14); a.setPadding(0, 2.5, 0, 2.5); text(a, nextLabel(d), Font.regularSystemFont(tall ? 13 : 11), INK2);
+      const nx = fix(hstack(w, 8), tall ? 38 : 30, inner + 5); nx.setPadding(0, 2.5, 0, 2.5);
+      if (d.isNow) kaaba(nx, 20, INK);
+      text(nx, shownName(d, d.next), serif(tall ? 31 : 24, true), INK, { scale: 0.6 });
+      if (C.lang !== 'ar') text(nx, NAMES[d.next.prayer][1], arabic(tall ? 20 : 16), gold);
+      nx.addSpacer();
+      text(nx, focusTime(d), digits(tall ? 30 : 23, 'semibold'), gold);
+    }
+    w.addSpacer(tall ? 9 : tight ? 3 : 5);
+    const chips = fix(hstack(w, 7), tall ? 26 : 21); chips.setPadding(0, 2.5, 0, 2.5);
+    for (const e of d.fast) {
+      const c = hstack(chips, 5); c.setPadding(3 * k, 9, 3 * k, 9); c.cornerRadius = 11; c.backgroundColor = new Color('#F2B54C', 0.14); c.borderWidth = 0.7; c.borderColor = new Color('#F2B54C', 0.4);
+      text(c, say(e.prayer === 'fajr' ? 'Suhoor bis' : 'Iftar'), Font.mediumSystemFont(tall ? 13 : 11), INK2); text(c, fmt(e.at), digits(tall ? 14 : 12, 'semibold'), gold);
+    }
+    w.addSpacer();
+  } else {
+    // Bogen wie auf der Startseite, darin das nächste Gebet
+    const h = tall ? Math.min(210, H - paneH - 115) : H - paneH - (tight ? 87 : 92), s = tall ? 2.2 : tight ? 1.7 : 1.9, from = (tall ? (d.eid ? 26 : 24) : d.eid ? 21.5 : d.isNow ? 17.5 : 16) * s, end = from + 69 * k, box = w.addStack(); box.size = new Size(inner + 5, h); box.layoutVertically();
+    try { const img = motif(inner + 5, h, s, d, HOME, '', null, Math.max(12, Math.min(tall ? 74 : 60, h - end - 3))); if (img) box.backgroundImage = img; } catch (e) { console.log('Bogen: ' + e); }
+    const mid = (height, f) => { const x = fix(hstack(box, 7), height * k, inner + 5); x.addSpacer(); f(x); x.addSpacer(); };
+    box.addSpacer(from);
+    if (d.next) {
+      mid(14, (x) => text(x, d.eid ? say(sp.text, sp.n) : nextLabel(d), Font.regularSystemFont(Math.round(11 * k) - (tall && d.isNow ? 1 : 0)), INK2, { scale: 0.7 }));
+      mid(28, (x) => { text(x, shownName(d, d.next), serif(size, true), INK, { scale: 0.6 }); if (C.lang !== 'ar') text(x, NAMES[d.next.prayer][1], arabic(16 * k), gold); });
+      mid(27, (x) => text(x, focusTime(d), digits(size, 'semibold'), gold));
+    }
+    box.addSpacer();
+    w.addSpacer();
+  }
+  if (wide) windows(w, [ORDER], d, inner, paneH, 7, 14, 17, 45);
+  else windows(w, [['fajr', 'sunrise', 'dhuhr'], ['asr', 'maghrib', 'isha']], d, inner, paneH, tall ? 8 : 6, tall ? 15 : 12.5, tall ? 18 : 14.5, tall ? 46 : 37);
+  w.addSpacer(tall ? 9 : tight ? 3 : 5);
+  const foot = fix(hstack(w), tall ? 16 : 14, inner + 5); foot.setPadding(0, 4, 0, 4);
+  const small = tall ? 12.5 : 11, ill = moonIllumination(d.now), items = [[nameOf('qiyam'), fmt(d.times.qiyam)], [say('Mitternacht'), fmt(d.t.midnight)], [say('Mond'), `${Math.round(ill.fraction * 100)} %`]];
+  if (sp && sp.kind !== 'ramadan' && sp.kind !== 'eid') items.splice(1, 2, [say(sp.text, sp.n), '']); // z. B. „Noch 12 Tage bis Ramadan“
+  items.forEach(([n, v], i) => { if (i) foot.addSpacer(); const x = hstack(foot, 4); if (n === say('Mond')) picture(x, () => moonImage(13, d), 13, 13); text(x, n, Font.regularSystemFont(small), v ? INK3 : gold, { scale: 0.7 }); if (v) text(x, v, digits(small + 0.5, 'medium'), INK2); });
+  return w;
+}
+
+// Sperrbildschirm (iOS färbt selbst ein): oben der Tagesbogen, im Ramadan die Laternenkette, darunter groß das nächste
+// Gebet mit Symbol und klein das danach; zur Gebetszeit lädt das Widget neu und rückt eins weiter.
+const WHITE = new Color('#FFFFFF'), SILVER = new Color('#B4B4B4');
 function lockRect(d) {
   const w = new ListWidget();
-  w.setPadding(0, 2, 0, 2);
-  if (!d.next) { text(w, 'Athan', Font.semiboldSystemFont(15), Color.white()); return w; }
-  w.addSpacer();
-  const a = hstack(w, 5);
-  if (d.isNow) kaaba(a, 13, Color.white()); else symbol(a, d.next.prayer, 11, Color.white());
-  text(a, shownName(d, d.next), Font.semiboldSystemFont(15), Color.white(), { scale: 0.6 });
-  a.addSpacer();
-  text(a, focusTime(d), Font.semiboldRoundedSystemFont(15), Color.white(), { scale: 0.6 });
-  const n = d.after[0];
-  if (n) {
-    w.addSpacer(3);
-    const b = hstack(w, 5);
-    symbol(b, n.prayer, 9, new Color('#FFFFFF', 0.62));
-    text(b, nameOf(n.prayer), Font.mediumSystemFont(12), Color.white(), { opacity: 0.62 });
-    b.addSpacer();
-    text(b, fmt(n.at), Font.mediumRoundedSystemFont(12), Color.white(), { opacity: 0.62 });
+  w.setPadding(0, 1, 0, 1);
+  if (!d.next) { text(w, 'Athan', Font.semiboldSystemFont(15), WHITE); return w; }
+  const [W] = screen(), bw = Math.round(W > 450 ? 141 : W * 0.358), bh = W < 380 ? 25 : 27, [a, b] = pair(d); // zusammen höchstens 60 Punkte hoch
+  picture(w, () => motif(bw, bh, bh / 30, d, LOCK, d.ram ? say('{n}. Ramadan', d.ram.day) : d.eid ? say('Eid Mubarak') : '', { font: Font.semiboldSystemFont(11), lineHeight: 13.2 }), bw, bh, true);
+  const x = fix(hstack(w, 5), 18);
+  if (d.isNow) kaaba(x, 13, WHITE); else symbol(x, a[2], 11, WHITE);
+  text(x, a[0], Font.semiboldSystemFont(15), WHITE, { scale: 0.6 });
+  x.addSpacer();
+  text(x, a[1], Font.semiboldRoundedSystemFont(15), WHITE, { scale: 0.6 });
+  if (b) {
+    const y = fix(hstack(w, 5), 14);
+    symbol(y, b[2], 9, SILVER);
+    text(y, b[0], Font.mediumSystemFont(12), SILVER);
+    y.addSpacer();
+    text(y, b[1], Font.mediumRoundedSystemFont(12), SILVER);
   }
-  w.addSpacer();
   return w;
 }
 function lockCircle(d) {
   const w = new ListWidget();
   w.addAccessoryWidgetBackground = true;
-  w.setPadding(2, 2, 2, 2);
+  w.setPadding(0, 0, 0, 0);
   if (!d.next) return w;
-  const s = hstack(w); s.addSpacer(); if (d.isNow) kaaba(s, 13, Color.white()); else symbol(s, d.next.prayer, 11, Color.white()); s.addSpacer();
-  const b = hstack(w); b.addSpacer(); text(b, fmt(d.next.at), Font.semiboldRoundedSystemFont(13), Color.white(), { scale: 0.6 }); b.addSpacer();
-  const a = hstack(w); a.addSpacer(); text(a, shownName(d, d.next), Font.semiboldSystemFont(10), Color.white(), { scale: 0.6, opacity: 0.8 }); a.addSpacer();
+  const [a] = pair(d), size = screen()[0] < 380 ? 56 : 60, out = hstack(w); out.addSpacer();
+  const box = out.addStack(); box.size = new Size(size, size); box.layoutVertically(); out.addSpacer();
+  try { box.backgroundImage = ringImage(size, d, LOCK); } catch (e) { console.log('Ring: ' + e); }
+  const mid = (f) => { const x = hstack(box); x.addSpacer(); f(x); x.addSpacer(); };
+  box.addSpacer();
+  mid((x) => { if (d.isNow) kaaba(x, 12, WHITE); else symbol(x, d.next.prayer, 10, WHITE); });
+  mid((x) => text(x, bare(fmt(d.next.at)), Font.semiboldRoundedSystemFont(14), WHITE, { scale: 0.6 }));
+  mid((x) => text(x, a[0].replace(/ (bis|until)$/, ''), Font.semiboldSystemFont(9.5), new Color('#DADADA'), { scale: 0.6 }));
+  box.addSpacer();
   return w;
 }
 function lockInline(d) {
   const w = new ListWidget();
   if (!d.next) { w.addText('Athan'); return w; }
-  try { const img = w.addImage(SFSymbol.named(SYMBOL[d.next.prayer] || 'moon.stars.fill').image); img.imageSize = new Size(12, 12); } catch { /* ohne Symbol */ }
-  w.addText(`${shownName(d, d.next)} ${focusTime(d)}`);
+  const [a] = pair(d);
+  try { const img = w.addImage(SFSymbol.named(d.ram && !d.isNow ? 'moon.stars.fill' : SYMBOL[d.next.prayer] || 'moon.stars.fill').image); img.imageSize = new Size(12, 12); } catch { /* ohne Symbol */ }
+  w.addText(`${a[0]} ${a[1]}`);
   return w;
 }
 
@@ -1074,11 +1328,11 @@ function build(family, now = Date.now()) {
   let w;
   switch (family) {
     case 'medium': w = medium(d); break;
-    case 'large': case 'extraLarge': w = large(d); break;
     case 'accessoryRectangular': w = lockRect(d); break;
     case 'accessoryCircular': w = lockCircle(d); break;
     case 'accessoryInline': w = lockInline(d); break;
-    default: w = GLANCE ? glance(d) : small(d);
+    case 'small': w = GLANCE ? glance(d) : small(d); break;
+    default: w = large(d, /large./i.test(family) || family === 'extraLarge' ? (screen()[0] < 700 ? 'tall' : 'wide') : 'large'); // extragroß heißt auf dem iPhone „ganze Seite“ (iOS 27)
   }
   w.refreshAfterDate = new Date(refreshAt(family, d));
   return w;
@@ -1094,9 +1348,10 @@ function refreshAt(family, d) {
   if (d.isNow) marks.push(d.next.at + NOW_WINDOW);
   if (!marks.length) marks.push(now + 60 * MIN);
   let when = Math.min(...marks);
+  const z = zonedParts(now, C.tz), midnight = now + DAY - ((z.h * 60 + z.min) * MIN + (now % MIN));
+  if (d.ram || d.eid) when = Math.min(when, midnight); // die Laterne rückt weiter, auch auf dem Sperrbildschirm
   if (!family.startsWith('accessory')) {
-    const z = zonedParts(now, C.tz);
-    when = Math.min(when, now + DAY - ((z.h * 60 + z.min) * MIN + (now % MIN)));
+    when = Math.min(when, midnight);
     let last = sunAltitude(now, C.lat, C.lon);
     for (let t = now + 5 * MIN; t < when; t += 5 * MIN) {
       const alt = sunAltitude(t, C.lat, C.lon);

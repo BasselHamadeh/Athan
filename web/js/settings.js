@@ -7,7 +7,7 @@ import { saveCustom } from './audio.js';
 import { player, testAthan, forgetCustom } from './athan.js';
 import { renderIphone, bindIphone } from './iphone.js';
 import * as plat from './platform.js';
-import { $, $$, app, t as tx, AR, COMMA, INFO, MODES, BUILTIN, esc, setHTML, setText, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
+import { $, $$, app, t as tx, AR, COMMA, LOCALE, INFO, MODES, BUILTIN, esc, setHTML, setText, voiceById, voiceFor, pushSettings, commit, toast, openSheet, bindSheet } from './state.js';
 
 // ---------------- Mitteilungen ----------------
 const keyName = (key) => (key === 'test' ? tx('Die letzte Mitteilung') : key.startsWith('pre:') ? tx('Erinnerung {name}', { name: INFO[key.split(':')[1]]?.name || '' }) : INFO[key.split(':')[0]]?.name || '');
@@ -183,8 +183,8 @@ export function renderSettings() {
 
   $('#autostart').checked = !!app.desktop.autostart;
   $('#openOnAthan').checked = S.openOnAthan;
-  const build = $('meta[name="athan-build"]')?.content || '';
-  setText($('#versionLine'), `${tx(plat.isDesktop ? 'Version {v} für Windows' : 'Version {v}', { v: VERSION })}${/^[0-9a-f]{6,}$/.test(build) ? ` (${build.slice(0, 6)})` : ''}`);
+  const since = app.installedAt && ago(app.installedAt);
+  setText($('#versionLine'), since ? tx(plat.isDesktop ? 'Version {v} für Windows, {time} installiert' : 'Version {v}, {time} installiert', { v: VERSION, time: since }) : tx(plat.isDesktop ? 'Version {v} für Windows' : 'Version {v}', { v: VERSION }));
   // Kurzfassung unter „Mehr“
   const moved = PRAYERS.filter((k) => S.calc.adjust[k]).map((k) => `${INFO[k].name} ${S.calc.adjust[k] > 0 ? '+' : '−'}${Math.abs(S.calc.adjust[k])}`);
   setText($('#sumAdjust'), moved.join(COMMA) || tx('Minuten, helle Nächte, Koordinaten'));
@@ -194,6 +194,14 @@ export function renderSettings() {
   setText($('#sumIphone'), tx(S.bark.key ? 'Bark ist eingerichtet' : 'Mit der kostenlosen App Bark'));
   renderPlaying();
   renderIphone();
+}
+
+/** „vor 2 Stunden“, „gestern“, „letzte Woche“ */
+export function ago(at, now = Date.now()) {
+  const min = (now - at) / 60000;
+  if (min < 1) return tx('gerade eben');
+  const [unit, size] = [['minute', 1, 60], ['hour', 60, 1440], ['day', 1440, 10080], ['week', 10080, 43830], ['month', 43830, 525960], ['year', 525960, Infinity]].find((x) => min < x[2]);
+  return new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' }).format(-Math.floor(min / size), unit);
 }
 
 // ---------------- Ort ----------------
