@@ -4,6 +4,13 @@ param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
 $script:fail = 0
 function Check($name, $cond) { if ($cond) { Write-Host "OK   $name" } else { Write-Host "FAIL $name"; $script:fail++ } }
+# Wartet, bis etwas im Protokoll steht: Der Testrechner startet die Wiedergabe mal schneller, mal langsamer
+function Wait-Log($pattern, $seconds = 20) {
+  $file = Join-Path $env:LOCALAPPDATA 'Athan\athan.log'
+  $end = (Get-Date).AddSeconds($seconds)
+  do { Start-Sleep -Milliseconds 500; $m = [regex]::Match((Get-Content $file -Raw), $pattern) } until ($m.Success -or (Get-Date) -gt $end)
+  return $m
+}
 
 # Audiodienst starten (auf Windows Server standardmäßig aus)
 Set-Service -Name Audiosrv -StartupType Automatic -ErrorAction SilentlyContinue
@@ -73,9 +80,7 @@ $short = @{
 } | ConvertTo-Json -Depth 5
 Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body $short | Out-Null
 Invoke-RestMethod "$base/api/test-athan" -Method Post -Headers $h | Out-Null
-Start-Sleep 3
-$log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
-Check '1 Vers: kurzer Athan' ($log -match 'gekürzt \(1 Vers\) bis 27\.7 s')
+Check '1 Vers: kurzer Athan' (Wait-Log 'gekürzt \(1 Vers\) bis 27\.7 s').Success
 Check 'Kurzer Athan läuft' ($null -ne (Invoke-RestMethod "$base/api/status" -Headers $h).playing)
 Start-Sleep 30
 $p1 = (Invoke-RestMethod "$base/api/status" -Headers $h).playing
@@ -87,9 +92,7 @@ Check 'Nach der Dua ist Schluss' ($null -eq (Invoke-RestMethod "$base/api/status
 # „2 Verse“: länger als „1 Vers“, aber nicht der ganze Athan
 Invoke-RestMethod "$base/api/settings" -Method Put -Headers $h -ContentType 'application/json' -Body ($short -replace '"short"', '"medium"') | Out-Null
 Invoke-RestMethod "$base/api/test-athan" -Method Post -Headers $h | Out-Null
-Start-Sleep 3
-$log = Get-Content (Join-Path $env:LOCALAPPDATA 'Athan\athan.log') -Raw
-$m = [regex]::Match($log, 'gekürzt \(2 Verse\) bis ([\d.]+) s')
+$m = Wait-Log 'gekürzt \(2 Verse\) bis ([\d.]+) s'
 Check '2 Verse: mittlerer Athan' ($m.Success -and [double]::Parse($m.Groups[1].Value, [cultureinfo]::InvariantCulture) -gt 35)
 Invoke-RestMethod "$base/api/stop" -Method Post -Headers $h | Out-Null
 Start-Sleep 3
