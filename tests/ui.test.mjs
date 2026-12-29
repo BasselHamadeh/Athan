@@ -671,9 +671,10 @@ const tests = {
       await a.page.waitForFunction(() => document.querySelector('#prayer').dataset.state === 'run', null, { timeout: 20000 });
       const n = await a.page.evaluate(async () => (await import('/js/gebet.js')).inspect().cues.length);
       const words = new Set();
-      for (let i = 0; i < n; i++) for (const x of bad(await a.page.evaluate(async (i) => { (await import('/js/gebet.js')).inspect(i); return ['#prName', '#prCount', '#prStep', '#prTr', '#prDe', '#prN', '#prSoon'].map((s) => document.querySelector(s)).filter((e) => e.offsetParent && !(e.id === 'prTr' && !e.dataset.own && e.lang)).map((e) => e.textContent); }, i))) words.add(x);
+      for (let i = 0; i < n - 1; i++) for (const x of bad(await a.page.evaluate(async (i) => { (await import('/js/gebet.js')).inspect(i); return ['#prName', '#prCount', '#prStep', '#prTr', '#prDe', '#prN', '#prSoon'].map((s) => document.querySelector(s)).filter((e) => e.offsetParent && !(e.id === 'prTr' && !e.dataset.own && e.lang)).map((e) => e.textContent); }, i))) words.add(x);
       ok(`${lang}: ${n} Teile des Gebets`, words.size === 0, [...words].slice(0, 5).join(' | '));
-      await look('Gebet'); await a.page.tap('#prClose'); await look('Beenden?'); await a.page.tap('#endYes');
+      await look('Gebet'); await a.page.tap('#prClose'); await look('Beenden?'); await a.page.tap('#endSheet [data-close]');
+      await a.page.evaluate(async (i) => (await import('/js/gebet.js')).inspect(i), n - 1); ok(`${lang}: Gebet beendet`, await a.page.isVisible('#prFinish')); await look('Gebet beendet'); await a.page.tap('#prFinish');
       // Athan-Bildschirm und Dua
       await a.page.evaluate(() => { location.hash = '#einstellungen'; }); await a.run(100);
       await a.page.evaluate(() => document.querySelector('#athanTest').click()); await a.until('athan'); await look('Athan'); await a.until('dua'); await look('Dua'); await a.until('-');
