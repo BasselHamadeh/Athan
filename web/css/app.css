@@ -447,6 +447,9 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .qp-hub { fill: var(--gold); }
 .qp-kaaba { fill: #12100A; stroke: var(--gold); stroke-width: 1.4; }
 .qp-band { fill: none; stroke: var(--gold); stroke-width: 1.4; }
+.dial-sun circle { fill: #FFE3A0; }
+.dial-sun .ds-back { fill: #0C1B3C; }
+.dial-sun path { fill: none; stroke: #FFE3A0; stroke-width: 1.7; stroke-linecap: round; }
 .lubber { position: absolute; left: 50%; top: -12px; width: 0; height: 0; transform: translateX(-50%); border: solid transparent; border-width: 15px 9px 0; border-top-color: var(--iznik); }
 .compass.aligned .dial-rim { stroke: var(--iznik); stroke-width: 4; }
 .compass.aligned .lubber { border-top-color: var(--parchment); }
@@ -896,6 +899,7 @@ html.ramadan .next-name { text-shadow: 0 0 28px rgba(242, 181, 76, .25); }
 html.ramadan .day-chip { background: linear-gradient(90deg, rgba(242, 181, 76, .2), rgba(60, 197, 148, .14)); border-color: var(--gold-soft); }
 html.ramadan .ramadan-card { border-color: var(--gold-line); }
 html.ramadan .dial-face { fill: rgba(20, 11, 52, .72); }
+html.ramadan .dial-sun .ds-back { fill: #1A1040; }
 /* Girlande als eigener Streifen ganz oben (scrollt mit, liegt nie über Überschriften oder Zeiten) */
 .garland { position: absolute; top: calc(var(--safe-t) - 4px); left: 0; width: 100%; height: 48px; z-index: 0; pointer-events: none; overflow: visible; }
 html.deco .views { padding-top: calc(var(--safe-t) + 48px); }

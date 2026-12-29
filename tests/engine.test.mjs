@@ -40,3 +40,16 @@ show('Mekka 2026-11-09 Umm al-Qura', {y:2026,m:11,d:9}, {lat:21.4225, lon:39.826
   console.log(`Sonnenstand: Höhe ±${off.toFixed(2)}°, mittags ±${noon.toFixed(2)}° von Süden, ${n} Qibla-Zeiten geprüft: ${ok ? 'OK' : 'FEHLER'}`);
   if (!ok) process.exit(1);
 }
+
+// Missweisung für den Kompass: amtliche Prüfwerte des WMM2025 (NOAA) und das volle Modell (Grad 12) an bekannten Orten
+{
+  const { declination } = await import('../web/js/magnet.js'), at = (year) => Date.UTC(2025, 0, 1) + (year - 2025) * 31557600000;
+  const list = [[80, 0, 2025, 1.28], [0, 120, 2025, -0.16], [-80, 240, 2025, 68.78], [80, 0, 2027.5, 2.59], [0, 120, 2027.5, -0.24], [-80, 240, 2027.5, 68.49],
+    [49.2354, 6.9965, 2026.99, 3.36], [52.52, 13.4, 2026.99, 5.21], [51.5, -0.12, 2026.99, 1.25], [40.71, -74, 2026.99, -12.46], [34.05, -118.24, 2026.99, 11.32], [33.51, 36.29, 2026.99, 5.19],
+    [41.01, 28.98, 2026.99, 6.09], [24.71, 46.67, 2026.99, 3.09], [-6.2, 106.8, 2026.99, 0.65], [-33.87, 151.21, 2026.99, 12.83], [64.15, -21.94, 2026.99, -10.99], [-36.85, 174.76, 2026.99, 20.35]];
+  const worst = list.map(([lat, lon, year, want]) => [Math.abs(declination(lat, lon, at(year)) - want), lat, lon]).sort((a, b) => b[0] - a[0])[0];
+  let broken = 0;
+  for (let lat = -90; lat <= 90; lat += 10) for (let lon = -180; lon <= 180; lon += 20) if (!isFinite(declination(lat, lon, at(2040)))) broken++;
+  console.log(`Missweisung: ${list.length} Orte, höchstens ${worst[0].toFixed(2)}° daneben: ${worst[0] < 0.5 && !broken ? 'OK' : 'FEHLER'}`);
+  if (worst[0] >= 0.5 || broken) process.exit(1);
+}

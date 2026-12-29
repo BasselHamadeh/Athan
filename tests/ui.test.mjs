@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import worker, { Ledger } from '../cloudflare/worker.js';
 import { localEnv, assets } from '../server/local.mjs';
 import { computeDay, qiblaBearing, upcomingEvents } from '../web/js/praytimes.js';
+import { declination } from '../web/js/magnet.js';
+import { sunPosition } from '../web/js/sonne.js';
 import { phoneKeys } from './tools.mjs';
 
 const require = createRequire(process.env.PLAYWRIGHT_DIR ? path.join(process.env.PLAYWRIGHT_DIR, 'x.js') : import.meta.url);
@@ -70,6 +72,17 @@ const launch = async (args = []) => {
 const browser = await launch(['--autoplay-policy=no-user-gesture-required']);
 let users = 0;
 
+// Kompass-Erlaubnis wie in WebKit: ohne Berührung keine Nachfrage, danach gilt die Antwort, bis die App ganz geschlossen wird
+const webkitCompass = () => {
+  let tap = false; const end = new MessageChannel(); end.port1.onmessage = () => { tap = false; };
+  addEventListener('click', () => { tap = true; end.port2.postMessage(0); }, true);
+  if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => {
+    const s = sessionStorage;
+    if (s.answer) return s.answer;
+    if (!tap) throw new DOMException('', 'NotAllowedError');
+    s.asked = (+s.asked || 0) + 1; return (s.answer = window.__no ? 'denied' : 'granted');
+  };
+};
 async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, view = 'heute', perm = 'granted', standalone = true, query = '', init = null } = {}) {
   const ctx = await browser.newContext({ ...PHONES[phone], locale, timezoneId: 'Europe/Berlin', serviceWorkers: 'block' });
   const page = await ctx.newPage(), errors = [];
@@ -79,6 +92,7 @@ async function open({ phone = 'iphone', locale = 'de-DE', at, settings = {}, vie
   await page.route(/islamweb|archive\.org|open-meteo|openstreetmap/, (r) => r.abort());
   await page.clock.install({ time: at });
   const k = phoneKeys(), id = `ui-${++users}`;
+  if (!['android', 'computer'].includes(phone)) await page.addInitScript(webkitCompass);
   await page.addInitScript(([loc, extra, perm, standalone, endpoint, keys]) => {
     if (extra !== 'neu' && !localStorage.getItem('athan.settings.v1')) localStorage.setItem('athan.settings.v1', JSON.stringify({ v: 5, ...(loc ? { location: loc } : {}), ...extra }));
     if (standalone) Object.defineProperty(navigator, 'standalone', { value: true });
@@ -535,8 +549,33 @@ const tests = {
     const c = await open({ phone: 'android', at: t.asr + 5 * MIN });
     ok('Android: unverändert', (await look(c)) === '915 1 915', await look(c)); await c.done('Android');
   },
+  async 'Qibla fragt nur auf Knopfdruck'() {
+    const q = qiblaBearing(place.lat, place.lon), off = declination(place.lat, place.lon, t.asr);
+    const asked = (a) => a.page.evaluate(() => +sessionStorage.asked || 0), on = (a) => a.page.isVisible('#compassBtn');
+    const head = async (a, h) => { for (let i = 0; i < 30; i++) { await a.page.evaluate((h) => { const e = new Event('deviceorientation'); e.webkitCompassHeading = h; e.webkitCompassAccuracy = 10; dispatchEvent(e); }, h); await a.page.clock.runFor(40); } await sleep(50); };
+    const a = await open({ at: t.asr + 5 * MIN });
+    await a.page.tap('.nav [data-tab="qibla"]'); await a.run(2000);
+    ok('Beim Öffnen fragt nichts nach, der Kompass ist ein Knopf', (await asked(a)) === 0 && (await on(a)) && (await a.text('#compassBtn')) === 'Kompass einschalten' && (await a.text('#qiblaStatus')) === '');
+    const sun = await a.page.evaluate(() => { const [x, y] = document.querySelector('.dial-sun').getAttribute('transform').match(/[\d.]+/g).map(Number); return ((Math.atan2(x - 160, 160 - y) * 180) / Math.PI + 360) % 360; }), real = sunPosition(t.asr + 5 * MIN, place.lat, place.lon).azimuth;
+    ok('Ohne Kompass: Sonne auf der Scheibe, wo sie wirklich steht', Math.abs(sun - real) < 0.5 && /^Ohne Kompass: Dreh dich/.test(await a.text('#qiblaSun')), `${sun.toFixed(1)}° ${real.toFixed(1)}°`);
+    ok('Alles passt ohne Scrollen', await a.page.evaluate(() => document.documentElement.scrollHeight === innerHeight && document.querySelector('#qiblaSun').getBoundingClientRect().bottom <= document.querySelector('.nav').getBoundingClientRect().top));
+    await a.page.tap('#compass'); await a.run(200); ok('Die Scheibe antippen fragt auch nicht', (await asked(a)) === 0);
+    await a.page.tap('#compassBtn'); await a.run(200); await head(a, q - off);
+    ok('Knopf: einmal gefragt, dann läuft er', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
+    await head(a, q + 60); await head(a, q); ok('Magnetisch Nord ist nicht echt Nord: 3° Unterschied', /^Dreh dich [34]° nach links$/.test(await a.text('#qiblaStatus')), await a.text('#qiblaStatus'));
+    await a.page.tap('.nav [data-tab="heute"]'); await a.run(300); await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300); await head(a, q - off);
+    ok('Zurück zur Qibla: läuft weiter', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla');
+    await a.page.reload(); await a.page.waitForFunction(() => document.body.classList.contains('ready')); await a.run(300); await head(a, q - off);
+    ok('Neu geladen, aber nicht geschlossen: läuft ohne Nachfrage', (await asked(a)) === 1 && !(await on(a)) && (await a.text('#qiblaStatus')) === 'Du schaust in Richtung Qibla', await a.text('#qiblaStatus'));
+    await a.done('Kompass auf Knopfdruck');
+    const b = await open({ at: t.isha + 30 * MIN, view: 'qibla' });
+    await b.run(2000); ok('Neu geöffnet, nachts: fragt nicht, keine Sonne', (await asked(b)) === 0 && (await on(b)) && !(await b.page.locator('.dial-sun').count()) && /^(Heute|Morgen) um/.test(await b.text('#qiblaSun')));
+    await b.page.evaluate(() => { window.__no = true; }); await b.page.tap('#compassBtn'); await b.run(2000);
+    ok('Abgelehnt: erklärt, wie es doch geht', !(await on(b)) && /^Kompass nicht erlaubt/.test(await b.text('#qiblaStatus')));
+    await b.done('Kompass abgelehnt');
+  },
   async 'Qibla spürbar'() {
-    const q = qiblaBearing(place.lat, place.lon);
+    const q = qiblaBearing(place.lat, place.lon) - declination(place.lat, place.lon, t.asr); // so meldet es der Sensor: von magnetisch Nord aus
     const turn = async (a, h, n = 30) => { for (let i = 0; i < n; i++) { await a.page.evaluate((h) => { const e = new Event(/Android/.test(navigator.userAgent) ? 'deviceorientationabsolute' : 'deviceorientation'); e.alpha = 360 - h; if (e.type === 'deviceorientation') { e.webkitCompassHeading = h; e.webkitCompassAccuracy = 10; } dispatchEvent(e); }, h); await a.finger?.(); await a.page.clock.runFor(40); } await sleep(50); };
     // Android vibriert, einmal je Treffer
     const an = await open({ phone: 'android', at: t.asr + 5 * MIN, init: () => { window.__buzz = []; Navigator.prototype.vibrate = (x) => { window.__buzz.push(x.join()); return true; }; } });
@@ -565,7 +604,7 @@ const tests = {
       const touch = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [pos] });
       const down = async () => { await touch('touchStart'); pos.x += 25; await touch('touchMove'); let i = 0; a.finger = async () => { pos.x += i++ % 2 ? 1 : -1; await touch('touchMove'); }; }; // ein ruhender Daumen wackelt immer ein wenig
       const up = async () => { a.finger = null; await touch('touchEnd'); await a.run(50); };
-      await a.page.tap('.nav [data-tab="qibla"]'); await a.run(300);
+      await a.page.tap('.nav [data-tab="qibla"]'); await a.page.tap('#compassBtn'); await a.run(300);
       ok(`iPhone (${lang}): Fläche für den Daumen erst mit laufendem Kompass`, !(await a.page.isVisible('#qiblaFeel')));
       await turn(a, q + 60); await down(); await turn(a, q + 60); await turn(a, q + 9);
       ok(`iPhone (${lang}): falsche Richtung bleibt still`, (await ticks()) === 0 && (await a.page.isVisible('#qiblaFeel')) && (await a.page.evaluate(() => window.__tones)) === 0, await ticks());

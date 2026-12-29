@@ -31,7 +31,7 @@ function tick() {
   const now = Date.now();
   renderToday(now);
   checkSchedule(now);
-  if (minute !== (minute = Math.floor(now / 60000))) ({ beten: renderPray, monat: tickMonth })[view()]?.(); // welches Gebet dran ist
+  if (minute !== (minute = Math.floor(now / 60000))) ({ beten: renderPray, monat: tickMonth, qibla: renderQibla })[view()]?.(); // welches Gebet dran ist, wo die Sonne steht
 }
 function refresh() { resetToday(); resetPlan(); tick(); VIEWS[view()]?.(); }
 
